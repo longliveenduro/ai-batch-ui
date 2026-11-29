@@ -34,11 +34,10 @@ import streamlit as st
 
 from aibui.background import start_background
 from aibui.claude_batch import start_claude_batch, upload_file_claude
-from aibui.config import (BATCH_MAX_OUT, BG_DEFAULT_OUT, BG_MAX_OUT, CLAUDE_EFFORTS, CLAUDE_MAX_OUT,
-                          DEFAULT_NAME_MODEL, DEFAULT_NAME_THINK, DONE, FORM_KEYS, HINT, MAX_POLL_ERRORS, MODE_BATCH,
-                          MODE_BG, NAME_SOURCE_CHARS, NAME_THINK_LEVELS, OPENAI_EFFORTS, OPENAI_MAX_OUT, POLL_SECONDS,
-                          PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, PROVIDERS, SEPARATOR, TABS, TALK_NEW,
-                          THINK_LEVELS, prepare_folders)
+from aibui.config import (BATCH_MAX_OUT, BG_DEFAULT_OUT, BG_MAX_OUT, CLAUDE_MAX_OUT, DEFAULT_NAME_MODEL,
+                          DEFAULT_NAME_THINK, DONE, FORM_KEYS, HINT, MAX_POLL_ERRORS, MODE_BATCH, MODE_BG,
+                          NAME_SOURCE_CHARS, NAME_THINK_LEVELS, OPENAI_MAX_OUT, POLL_SECONDS, PROVIDER_CLAUDE,
+                          PROVIDER_GEMINI, PROVIDER_OPENAI, PROVIDERS, SEPARATOR, TABS, TALK_NEW, prepare_folders)
 from aibui.drive import drive_fetch, drive_id, drive_service
 from aibui.files import check_files, types_overview
 from aibui.forms import delete_entry, entry_label, generate_title, reuse_inputs, save_details
@@ -48,7 +47,7 @@ from aibui.naming import choose_label, default_label, search_jobs
 from aibui.openai_batch import start_openai_batch, upload_file_openai
 from aibui.providers import batch_info, entry_mode, entry_provider, make_client
 from aibui.talk import entry_group, parse_conversation
-from aibui.views import job_panel, model_field, show_costs
+from aibui.views import effort_field, job_panel, model_field, show_costs
 
 st.set_page_config(page_title="AI Batch UI", layout="wide")
 
@@ -185,22 +184,20 @@ with tab_new:
                    "Der Start klappt erst, wenn dort Text steht.")
     c1, c2, c3 = st.columns(3)
     if provider == PROVIDER_OPENAI:
-        st.session_state.setdefault("effort", "Standard")
-        think = c1.selectbox("Denktiefe", OPENAI_EFFORTS, key="effort",
-                             help="reasoning.effort der Responses API. „Standard“ sendet nichts, dann gilt die "
-                                  "Voreinstellung des Modells. Welche Stufen ein Modell kennt, hängt vom Modell ab "
-                                  "(z. B. kennt gpt-6-astra kein „none“). Andere Stufen lehnt die API ab, "
-                                  "der Fehler steht dann im Ergebnis.")
+        think = effort_field(c1, provider, model, key="effort", default="Standard", tooltip=(
+            "reasoning.effort der Responses API. „Standard“ sendet nichts, dann gilt die Voreinstellung des Modells. "
+            "Eine Stufe, die das Modell nicht kennt (z. B. „none“ bei gpt-6-astra), lehnt die API ab, der Fehler "
+            "steht dann im Ergebnis."))
     elif provider == PROVIDER_CLAUDE:
-        st.session_state.setdefault("effort_claude", "Standard")
-        think = c1.selectbox("Denktiefe", CLAUDE_EFFORTS, key="effort_claude",
-                             help="output_config.effort der Messages API. „Standard“ sendet nichts, dann gilt die "
-                                  "Voreinstellung des Modells (medium bei Opus 5.5 und Haiku 5.5, sonst high). Welche "
-                                  "Stufen ein Modell kennt, hängt vom Modell ab (xhigh gibt es nicht bei allen). Andere "
-                                  "Stufen lehnt die API ab, der Fehler steht dann im Ergebnis.")
+        think = effort_field(c1, provider, model, key="effort_claude", default="Standard", tooltip=(
+            "output_config.effort der Messages API. „Standard“ sendet nichts, dann gilt die Voreinstellung des "
+            "Modells (medium bei Opus 5.5 und Haiku 5.5, sonst high). Eine Stufe, die das Modell nicht kennt, lehnt "
+            "die API ab, der Fehler steht dann im Ergebnis."))
     else:
-        st.session_state.setdefault("think", "high")
-        think = c1.selectbox("Denktiefe", THINK_LEVELS, key="think")
+        think = effort_field(c1, provider, model, key="think", default="high", tooltip=(
+            "thinking_level der Gemini API. „Standard“ sendet nichts, dann gilt die Voreinstellung des Modells "
+            "(medium bei Carbon und Argon, high bei Neon und Hydrogen). Eine Stufe, die das Modell nicht kennt, lehnt "
+            "die API ab, der Fehler steht dann im Ergebnis."))
     if provider == PROVIDER_OPENAI:
         st.session_state.setdefault("max_openai", 32768)
         max_out = c2.number_input("Max. Ausgabe-Token", min_value=256, max_value=OPENAI_MAX_OUT, step=1024,

@@ -49,13 +49,15 @@ MAX_POLL_ERRORS = 3        # so viele Abruffehler hintereinander, dann stoppt di
 TABS = ["Neue Anfrage", "Jobs und Ergebnisse"]
 MODE_BATCH = "Batch (50 % Rabatt, Ergebnis nach Minuten bis Stunden)"
 MODE_BG = "Hintergrund (Long Decode, läuft bei Google, Standardpreis)"
-THINK_LEVELS = ["Standard", "low", "medium", "high"]
-# OpenAI: reasoning.effort. Welche Stufen ein Modell kennt, hängt vom Modell ab, die API lehnt andere ab.
+# Denktiefen (Issue #10): Diese drei Listen gelten für ein Modell, das efforts.EFFORTS nicht kennt. Welche Stufen ein
+# bekanntes Modell hat, steht dort. Gemini: thinking_level, alle Stufen der Gemini-4-Familie („minimal“ lehnt sie ab).
+THINK_LEVELS = ["Standard", "low", "medium", "high", "xhigh"]
+# OpenAI: reasoning.effort, alle Stufen, die das SDK kennt. Ein Modell kennt nur einen Teil davon.
 OPENAI_EFFORTS = ["Standard", "none", "minimal", "low", "medium", "high", "xhigh", "max"]
 OPENAI_ENDPOINT = "/v1/responses"  # Endpunkt der OpenAI Batch API (nimmt Denktiefe und Dateien als Datei-ID entgegen)
 OPENAI_MAX_OUT = 128_000   # größte Ausgabe-Obergrenze der aktuellen Modelle, je Modell kann sie niedriger sein
 OPENAI_FILE_TTL = 3 * 24 * 3600  # hochgeladene Dateien verfallen bei OpenAI nach 3 Tagen (erlaubt: 1 Stunde bis 30 Tage)
-# Claude: output_config.effort. Welche Stufen ein Modell kennt, hängt vom Modell ab, die API lehnt andere ab.
+# Claude: output_config.effort, alle Stufen, die das SDK kennt. Ältere Modelle kennen nur einen Teil davon.
 CLAUDE_EFFORTS = ["Standard", "low", "medium", "high", "xhigh", "max"]
 CLAUDE_MAX_OUT = 128_000   # größte max_tokens-Obergrenze der aktuellen Modelle, je Modell kann sie niedriger sein
 CLAUDE_FILE_TTL = 3 * 24 * 3600  # Dateien verfallen bei Anthropic nach 3 Tagen (erlaubt: 1 Stunde bis 90 Tage)

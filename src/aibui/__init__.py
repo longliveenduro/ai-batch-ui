@@ -13,6 +13,7 @@ Ein Modul importiert nur Module, die in dieser Liste über ihm stehen. So bleibt
     claude_batch   Claude: Dateien hochladen, Batch starten, Ergebnisse lesen
     providers      Anbieter: Client, Betriebsart eines Eintrags, Status holen und sichern, abbrechen
     pricing        Preise: Preistabelle je Anbieter und Modell, Kosten des gewählten Modells für die Infobox
+    efforts        Denktiefen: Stufen je Modell, Optionen und Hinweis für das Feld „Denktiefe“ (Issue #10)
     costs          Kosten eines Laufs: aus den Token der Ergebniszeilen und den Preisen geschätzt
     talk           Gesprächsverlauf als Text
     naming         Namen der Einträge: aus dem Prompt erzeugen, Standardname, Suche im Verlauf

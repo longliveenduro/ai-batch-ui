@@ -386,7 +386,7 @@ def test_openai_shows_its_own_defaults_and_no_mode_switch(use_openai):
     assert model_field(at).value == "gpt-6.2-astra"  # das beste Modell (Issue #45), nicht das teurere gpt-6-astra
     assert not [r for r in at.radio if r.key == "mode"]  # mit OpenAI gibt es nur Batch
     assert at.selectbox(key="effort").value == "Standard" and at.selectbox(key="effort").options == [
-        "Standard", "none", "minimal", "low", "medium", "high", "xhigh", "max"]
+        "Standard", "low", "medium", "high", "xhigh", "max"]  # gpt-6.2-astra lehnt „none“ ab (Issue #10)
     assert at.number_input(key="max_openai").value == 32768 and at.number_input(key="max_openai").max == 128000
     assert not [s for s in at.selectbox if s.key == "think"]
     assert any("nur der Batch-Modus" in c and "„Hintergrund“ ist Gemini vorbehalten" in c for c in captions(at))

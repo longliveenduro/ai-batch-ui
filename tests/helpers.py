@@ -165,6 +165,13 @@ def type_model(at, key, text):
     at.run()
 
 
+def type_effort(at, key, text):
+    """Tippt text in die Combobox „Denktiefe“ mit dem Schlüssel key (think, effort oder effort_claude) und lässt die App
+    laufen (Issue #10). Es gilt dasselbe wie bei type_model(): Ein Wert, der nicht zu den Optionen gehört, ist ein
+    Freitext, den AppTest nur kennt, wenn er zu den Optionen des Test-Elements dazukommt."""
+    type_model(at, key, text)
+
+
 def captions(at):
     return [c.value for c in at.caption]
 
