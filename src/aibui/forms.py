@@ -3,8 +3,8 @@ fortsetzen, Name und Beschreibung ändern, Eintrag löschen). Callbacks setzen W
 erzeugt wird."""
 import streamlit as st
 
-from .config import (BATCH_MAX_OUT, BG_MAX_OUT, CLAUDE_EFFORTS, CLAUDE_MAX_OUT, MODE_BATCH, MODE_BG, OPENAI_EFFORTS,
-                     OPENAI_MAX_OUT, PROVIDER_CLAUDE, PROVIDER_OPENAI, TABS, TALK_NEW, THINK_LEVELS)
+from .config import (BATCH_MAX_OUT, BG_MAX_OUT, CLAUDE_MAX_OUT, MODE_BATCH, MODE_BG, OPENAI_MAX_OUT, PROVIDER_CLAUDE,
+                     PROVIDER_OPENAI, TABS, TALK_NEW)
 from .history import mutate_jobs, runtime
 from .naming import generate_name, matches
 from .providers import entry_mode, entry_provider
@@ -25,23 +25,20 @@ def fill_form(j, raw, text):
     ss["provider"] = prov
     if j.get("model"):
         ss[{PROVIDER_OPENAI: "model_openai", PROVIDER_CLAUDE: "model_claude"}.get(prov, "model_gemini")] = j["model"]
+    effort = j.get("think")
+    if isinstance(effort, str) and effort.strip():  # jede Stufe, auch eine eigene (Issue #10): Das Feld nimmt sie auf
+        ss[{PROVIDER_OPENAI: "effort", PROVIDER_CLAUDE: "effort_claude"}.get(prov, "think")] = effort.strip()
     ss["mode"] = MODE_BG if background else MODE_BATCH
     ss["raw"] = raw
     ss["system"] = j.get("system", "")
     if prov == PROVIDER_OPENAI:
-        if j.get("think") in OPENAI_EFFORTS:
-            ss["effort"] = j["think"]
         if j.get("max_out"):
             ss["max_openai"] = max(256, min(int(j["max_out"]), OPENAI_MAX_OUT))
     elif prov == PROVIDER_CLAUDE:
-        if j.get("think") in CLAUDE_EFFORTS:
-            ss["effort_claude"] = j["think"]
         if j.get("max_out"):
             ss["max_claude"] = max(256, min(int(j["max_out"]), CLAUDE_MAX_OUT))
         ss["cache_claude"] = bool(j.get("cache"))
     else:
-        if j.get("think") in THINK_LEVELS:
-            ss["think"] = j["think"]
         if j.get("max_out"):
             cap, field = (BG_MAX_OUT, "max_bg") if background else (BATCH_MAX_OUT, "max_batch")
             ss[field] = max(256, min(int(j["max_out"]), cap))

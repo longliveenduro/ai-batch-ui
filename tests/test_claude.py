@@ -1259,15 +1259,17 @@ def test_reuse_inputs_clamps_the_stored_output_limit_to_the_claude_range(use_cla
 
 
 @ui
-def test_reuse_inputs_ignores_a_stored_effort_claude_does_not_know(use_claude, use_gemini, home):
-    entry = claude_entry(think="minimal")  # eine Stufe aus einem anderen Anbieter (kein Claude-Wert)
+def test_reuse_inputs_restores_a_stored_effort_claude_does_not_list(use_claude, use_gemini, home):
+    entry = claude_entry(think="minimal")  # keine Stufe von Claude, aber jede Stufe lässt sich eintippen (Issue #10)
     write_history(home, [entry])
     use_claude(), use_gemini()
     at = new_app(TAB_JOBS)
     at.run()
     at.button(key="reuse:" + entry["name"]).click()
     at.run()
-    assert not at.exception and at.selectbox(key="effort_claude").value == "Standard"
+    assert not at.exception and at.selectbox(key="effort_claude").value == "minimal"
+    assert "minimal" in at.selectbox(key="effort_claude").options  # der Wert bleibt sichtbar und wählbar
+    assert any("claude-sonnet-5-5 kennt laut Doku die Denktiefe „minimal“ nicht" in w.value for w in at.warning)
 
 
 @ui

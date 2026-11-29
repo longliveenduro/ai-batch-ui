@@ -1,12 +1,14 @@
 """Anzeige der Einträge und Ergebnisse. job_panel() läuft als Fragment (siehe Tab „Jobs und Ergebnisse“).
 model_field() zeichnet das Feld „Modell“ der Seitenleiste, show_costs() darunter die Infobox mit den Kosten des
-gewählten Modells, copy_button() das Symbol, das eine Antwort als Klartext in die Zwischenablage kopiert."""
+gewählten Modells, effort_field() das Feld „Denktiefe“ des Formulars, copy_button() das Symbol, das eine Antwort
+als Klartext in die Zwischenablage kopiert."""
 from datetime import datetime
 
 import streamlit as st
 
 from .config import BATCH_MAX_OUT, DONE, MAX_POLL_ERRORS, POLL_SECONDS, PROVIDER_GEMINI, TALK_NEW
 from .costs import costs_note, no_price_text, row_cost_text, run_cost_text, run_costs
+from .efforts import EFFORTS_AS_OF, STANDARD, effort_choices, effort_note
 from .forms import continue_conversation
 from .naming import file_stem
 from .plaintext import plain_text
@@ -50,6 +52,32 @@ def show_costs(provider, model):
     problems = current_prices().problems
     if problems:
         st.warning("\n".join(f"- {problem}" for problem in problems))
+
+
+EFFORT_HELP = ("Die Liste nennt die Stufen, die das gewählte Modell laut Anbieter kennt (Stand "
+               f"{EFFORTS_AS_OF:%d.%m.%Y}). Ein anderer Name lässt sich eintippen, falls sich die Stufen "
+               "geändert haben. ")
+
+
+def effort_field(container, provider, model, key, default, tooltip):
+    """Feld „Denktiefe“ des Formulars (Issue #10): eine Combobox mit „Standard“ und den Stufen, die das gewählte Modell
+    laut Anbieter kennt (efforts.effort_choices). Ein anderer Name lässt sich eintippen, damit die App benutzbar
+    bleibt, wenn ein Modell andere Stufen oder neue Namen hat, als die Tabelle weiß. Der Wert im Feld gehört immer zu
+    den Optionen, auch ein eigener (etwa aus einem Eintrag im Verlauf oder die Stufe eines vorigen Modells): So bleibt
+    er sichtbar. Kennt das Modell die Stufe laut Tabelle nicht, steht darunter ein Hinweis (efforts.effort_note), der
+    Start bleibt möglich. Das Feld lässt sich nicht leeren (required). container ist die Spalte, in die das Feld kommt,
+    key sein Schlüssel (er steht in FORM_KEYS), default der Wert beim ersten Lauf, tooltip der Text des Anbieters für
+    das Fragezeichen am Feld, ihm geht EFFORT_HELP voraus. Gibt die Stufe zurück, ohne Leerzeichen am Rand, bei einem
+    leeren Wert „Standard“."""
+    st.session_state.setdefault(key, default)
+    current = st.session_state[key]
+    value = container.selectbox("Denktiefe", effort_choices(provider, model, current), key=key,
+                                accept_new_options=True, required=True, help=EFFORT_HELP + tooltip)
+    value = (value or "").strip() or STANDARD
+    note = effort_note(provider, model, value)
+    if note:
+        container.warning(note)
+    return value
 
 
 COPY_TITLE, COPY_DONE, COPY_FAILED = "Antwort als Text kopieren", "Kopiert", "Kopieren nicht möglich"
