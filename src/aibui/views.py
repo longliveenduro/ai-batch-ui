@@ -2,6 +2,7 @@
 model_field() zeichnet das Feld „Modell“ der Seitenleiste, show_costs() darunter die Infobox mit den Kosten des
 gewählten Modells, effort_field() das Feld „Denktiefe“ des Formulars, copy_button() das Symbol, das eine Antwort
 als Klartext in die Zwischenablage kopiert."""
+import logging
 from datetime import datetime
 
 import streamlit as st
@@ -10,6 +11,7 @@ from .config import BATCH_MAX_OUT, DONE, MAX_POLL_ERRORS, POLL_SECONDS, PROVIDER
 from .costs import costs_note, no_price_text, row_cost_text, run_cost_text, run_costs
 from .efforts import EFFORTS_AS_OF, STANDARD, effort_choices, effort_note
 from .forms import continue_conversation
+from .logs import error_text
 from .naming import file_stem
 from .plaintext import plain_text
 from .pricing import (costs_caption, costs_help, costs_markdown, current_prices, default_model, model_choices,
@@ -17,6 +19,7 @@ from .pricing import (costs_caption, costs_help, costs_markdown, current_prices,
 from .providers import batch_info, cancel_batch, entry_mode, entry_provider, refresh
 from .talk import conversation_text, entry_group, history_turns, parse_conversation, short_prompt
 
+log = logging.getLogger(__name__)
 
 MODEL_HELP = ("Die Liste nennt die aktuellen Modelle, das teuerste zuerst. Vorausgewählt ist das beste Modell des "
               "Anbieters (nicht unbedingt das teuerste). Ein anderer Name lässt sich eintippen. ")
@@ -295,7 +298,8 @@ def job_panel(client, j, polling):
             cancel_batch(client, j)
             st.warning("Abbruch angefordert. Der Status wird gleich aktualisiert.")
         except Exception as e:
-            st.error(f"Abbruch fehlgeschlagen: {e}")
+            log.exception("Abbruch von %s fehlgeschlagen", name)
+            st.error(f"Abbruch fehlgeschlagen: {error_text(e)}")
     if (manual or polling) and not no_client:
         try:
             refresh(client, j)
@@ -305,7 +309,10 @@ def job_panel(client, j, polling):
             # OpenAI als status_code.
             fatal = getattr(e, "code", None) in (403, 404) or getattr(e, "status_code", None) in (403, 404)
             st.session_state[errn_key] = MAX_POLL_ERRORS if fatal else st.session_state.get(errn_key, 0) + 1
-            st.session_state[err_key] = str(e)
+            log.warning("Abruf von %s fehlgeschlagen (%d. Fehler in Folge%s): %s", name, st.session_state[errn_key],
+                        ", nicht behebbar, die automatische Prüfung stoppt" if fatal else "", error_text(e),
+                        exc_info=True)
+            st.session_state[err_key] = error_text(e)
     info = batch_info(j)
     stopped = st.session_state.get(errn_key, 0) >= MAX_POLL_ERRORS
     if polling and ((info and info["state"] in DONE) or stopped):

@@ -32,6 +32,8 @@ HISTORY = DATA_DIR / "batch_jobs.json"
 FILES_DB = DATA_DIR / "pdf_files.json"  # Datei-Hash -> Name der Datei in der Gemini Files API (Name aus der Zeit der PDFs)
 OPENAI_FILES_DB = DATA_DIR / "openai_files.json"  # Datei-Hash -> ID der Datei in der OpenAI Files API
 CLAUDE_FILES_DB = DATA_DIR / "claude_files.json"  # Datei-Hash -> ID der Datei in der Files API von Anthropic
+LOG_DIR = DATA_DIR / "logs"  # Protokoll der App (Issue #52)
+LOG_FILE = LOG_DIR / "ai-batch-ui.log"  # dazu kommen ai-batch-ui.log.1 bis .3, die älteren Teile
 PROVIDER_GEMINI = "Gemini"
 PROVIDER_OPENAI = "OpenAI"
 PROVIDER_CLAUDE = "Claude"
@@ -46,6 +48,16 @@ BG_MAX_OUT = 1_048_576     # Hintergrund (Interactions API, background=true): Lo
 BG_DEFAULT_OUT = 262_144   # Voreinstellung im Hintergrund: Google empfiehlt für schwere Aufgaben 262.144 als Start
 BG_RUNNING = {"in_progress", "queued"}  # Status einer Hintergrund-Interaktion, solange sie läuft (alles andere ist Ende)
 MAX_POLL_ERRORS = 3        # so viele Abruffehler hintereinander, dann stoppt die automatische Prüfung
+GEMINI_TIMEOUT_MS = 120_000  # Zeitlimit je HTTP-Anfrage an Gemini (Issue #52): Das SDK hat von sich aus keines, bei einem
+                             # stummen Server wartet die App sonst ewig. Gilt für jeden Aufruf des Gemini-Clients, je Phase
+                             # (Verbinden, Senden, Warten auf die Antwort) und beim Verbinden je Adresse des Servers
+IPV4_FIRST_HOSTS = (".googleapis.com", ".openai.com", ".anthropic.com")  # Server, zu denen die App IPv4 vor IPv6 versucht
+                             # (Issue #52, network.py). Eine leere Liste () schaltet das ab
+FILE_PROCESSING_SECONDS = 600  # so lange wartet die App, bis Gemini eine hochgeladene Datei verarbeitet hat
+FILE_POLL_SECONDS = 2      # Abstand der Abfragen währenddessen
+LOG_MAX_BYTES = 1_000_000  # ab dieser Größe beginnt eine neue Protokolldatei
+LOG_BACKUPS = 3            # so viele ältere Dateien bleiben, noch ältere werden gelöscht
+LOG_LEVEL = "INFO"         # DEBUG, INFO, WARNING oder ERROR: ab welcher Stufe das Protokoll Meldungen aufnimmt
 TABS = ["Neue Anfrage", "Jobs und Ergebnisse"]
 MODE_BATCH = "Batch (50 % Rabatt, Ergebnis nach Minuten bis Stunden)"
 MODE_BG = "Hintergrund (Long Decode, läuft bei Google, Standardpreis)"

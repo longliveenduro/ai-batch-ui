@@ -14,7 +14,7 @@ Kosten:   Unter dem Feld „Modell“ nennt eine Infobox die Preise des gewählt
           aibui/pricing.py.
 Ordner:   conf/ (Zugangsdaten, geheim: credentials.json, token.json) und data/ (batch_jobs.json = Verlauf und
           Ergebnisse, pdf_files.json, openai_files.json und claude_files.json = hochgeladene Dateien,
-          requests_*.jsonl = gesendete Batch-Anfragen).
+          requests_*.jsonl = gesendete Batch-Anfragen, logs/ai-batch-ui.log = Protokoll der App).
           Beide liegen im Projektordner neben src/ (dem Ordner dieser Datei), oder unter dem Ordner aus der
           Umgebungsvariable AI_BATCH_UI_HOME.
 Drive:    (optional) In der Google Cloud Console die Drive API aktivieren, eine OAuth-Client-ID
@@ -27,6 +27,7 @@ Aufbau:   Diese Datei enthält nur die Oberfläche (Seitenleiste, Tabs, Formular
           im Paket aibui/ neben dieser Datei (Übersicht in der README, Abschnitt 8).
 """
 import hashlib
+import logging
 import os
 from datetime import datetime
 
@@ -43,7 +44,9 @@ from aibui.files import check_files, types_overview
 from aibui.forms import delete_entry, entry_label, generate_title, reuse_inputs, save_details
 from aibui.gemini import start_batch, upload_file
 from aibui.history import load_jobs, mutate_jobs, runtime
+from aibui.logs import error_text, log_hint, setup_logging
 from aibui.naming import choose_label, default_label, search_jobs
+from aibui.network import prefer_ipv4
 from aibui.openai_batch import start_openai_batch, upload_file_openai
 from aibui.providers import batch_info, entry_mode, entry_provider, make_client
 from aibui.talk import entry_group, parse_conversation
@@ -52,6 +55,9 @@ from aibui.views import effort_field, job_panel, model_field, show_costs
 st.set_page_config(page_title="AI Batch UI", layout="wide")
 
 prepare_folders()
+setup_logging()  # Protokoll in data/logs/ai-batch-ui.log und im Terminal (Issue #52), bei jedem Rerun billig
+prefer_ipv4()  # zu den Servern der Anbieter IPv4 vor IPv6 (Issue #52): defektes IPv6 ließ den Start sonst hängen
+log = logging.getLogger("aibui.app")
 for key in FORM_KEYS:  # hält die Werte am Leben und schickt sie beim erneuten Zeichnen an den Browser
     if key in st.session_state:
         st.session_state[key] = st.session_state[key]
@@ -150,7 +156,9 @@ with tab_new:
                 ).execute()
                 st.session_state["drive_pdfs"] = {f"{f['name']} [{f['id'][:6]}]": f["id"] for f in res["files"]}
             except Exception as e:
-                st.error(f"Drive-Zugriff fehlgeschlagen: {e}. Falls der Login hängt, conf/token.json löschen.")
+                log.exception("Drive-Zugriff fehlgeschlagen")
+                st.error(f"Drive-Zugriff fehlgeschlagen: {error_text(e)}. Falls der Login hängt, "
+                         "conf/token.json löschen.")
         drive_list = st.session_state.get("drive_pdfs", {})
         chosen = st.multiselect("Zuletzt geänderte PDFs", list(drive_list), placeholder="PDFs auswählen") if drive_list else []
         links = st.text_area("Oder Drive-Links / Datei-IDs einfügen (eine pro Zeile)", height=80)
@@ -287,11 +295,22 @@ with tab_new:
         st.error(f"Nicht gestartet: Unter „{TALK_NEW}“ fehlt noch dein neuer Prompt "
                  f"(Prompt {', '.join(map(str, unfinished))}).")
     elif start:
+        log.info("Start: %s, %s, Modell %s, %d Prompt(s), %d Datei(en) und %d aus Drive, Denktiefe %s, max. %d "
+                 "Ausgabe-Token", provider, "Hintergrund" if bg else "Batch", model, len(prompts), len(uploads),
+                 len(drive_refs), think, int(max_out))
+        step = {"text": "Bereite Anfragen vor …"}  # der Schritt, an dem ein Fehler auftritt (Issue #52)
+        status = None
+
+        def go(text):
+            """Zeigt den Schritt im Statusfeld und merkt ihn für die Fehlermeldung."""
+            step["text"] = text
+            status.update(label=text + HINT)
+
         try:
             with st.status("Bereite Anfragen vor …" + HINT) as status:
                 files = [(f.name, f.getvalue()) for f in uploads]
                 if drive_refs:
-                    status.update(label="Lade PDFs aus Google Drive …" + HINT)
+                    go("Lade PDFs aus Google Drive …")
                     files += [drive_fetch(ref) for ref in drive_refs]
                 unique, seen = [], set()
                 for fname, data in files:  # gleiche Dateien nur einmal senden
@@ -303,13 +322,13 @@ with tab_new:
                 upload = {PROVIDER_OPENAI: upload_file_openai, PROVIDER_CLAUDE: upload_file_claude}.get(provider,
                                                                                                     upload_file)
                 for k, (fname, data) in enumerate(unique, 1):
-                    status.update(label=f"Lade Datei {k} von {len(unique)} zu {provider} hoch …" + HINT)
+                    go(f"Lade Datei {k} von {len(unique)} zu {provider} hoch …")
                     uploaded.append(upload(client, fname, data))
                 if naming_on and not label.strip():
-                    status.update(label="Erzeuge den Namen …" + HINT)
+                    go("Erzeuge den Namen …")
                 title, generated, name_error = choose_label(label, kind, prompts, gemini_client, name_model, name_think,
                                                             auto_name)
-                status.update(label="Starte …" + HINT)
+                go("Starte …")
                 if bg:
                     entry = start_background(client, rt, model, uploaded, names, prompts, system.strip(), think,
                                              max_out, title)
@@ -338,6 +357,7 @@ with tab_new:
                              "created": datetime.now().isoformat(timespec="seconds")}
                     mutate_jobs(rt.lock, lambda jobs: jobs.insert(0, entry))
                 status.update(label="Gestartet", state="complete")
+            log.info("Gestartet: %s (%s)", entry["name"], provider)
             st.session_state["sel"] = entry_label(entry)  # der neue Eintrag ist im Jobs-Tab vorausgewählt
             st.session_state["jobs_search"] = ""  # und eine Suche dort würde ihn vielleicht verstecken
             if bg:
@@ -353,7 +373,11 @@ with tab_new:
                 st.caption(f"Name aus dem Prompt erzeugt: „{title}“. Im Tab „Jobs und Ergebnisse“ lässt er sich "
                            "ändern.")
         except Exception as e:
-            st.error(f"Start fehlgeschlagen: {e}")
+            shown = step["text"].rstrip(" …")
+            log.exception("Start fehlgeschlagen bei „%s“", shown)
+            if status is not None:  # sonst bliebe „bitte den Tab nicht wechseln“ stehen, obwohl nichts mehr läuft
+                status.update(label=f"Fehlgeschlagen: {shown}", state="error")
+            st.error(f"Start fehlgeschlagen bei „{shown}“: {error_text(e)} {log_hint()}")
 
 with tab_jobs:
     all_jobs = load_jobs()

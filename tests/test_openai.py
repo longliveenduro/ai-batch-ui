@@ -66,7 +66,9 @@ def test_make_client_builds_the_client_of_the_provider(app, monkeypatch):
     openai_fake = install_openai(monkeypatch, FakeOpenAI())
     gemini_fake = install(monkeypatch, FakeGemini())
     assert app.make_client(PROVIDER_OPENAI, "sk-1") is openai_fake and openai_fake.client_kwargs == [{"api_key": "sk-1"}]
-    assert app.make_client(PROVIDER_GEMINI, "g-1") is gemini_fake and gemini_fake.client_kwargs == [{"api_key": "g-1"}]
+    assert app.make_client(PROVIDER_GEMINI, "g-1") is gemini_fake
+    # dazu kommt das Zeitlimit, siehe test_timeouts.py
+    assert [kwargs["api_key"] for kwargs in gemini_fake.client_kwargs] == ["g-1"]
 
 
 def test_openai_client_explains_a_missing_package(app, monkeypatch):

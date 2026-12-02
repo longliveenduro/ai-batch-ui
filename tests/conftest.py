@@ -5,7 +5,9 @@ import os
 os.environ.setdefault("STREAMLIT_LOGGER_LEVEL", "error")
 
 import importlib  # noqa: E402
+import logging  # noqa: E402
 import pkgutil  # noqa: E402
+import socket  # noqa: E402
 import sys  # noqa: E402
 import threading  # noqa: E402
 import time as real_time  # noqa: E402
@@ -70,14 +72,29 @@ def forget_package():
         del sys.modules[name]
 
 
+def forget_logging():
+    """Entfernt die Handler, die setup_logging() am Logger der App angelegt hat, und schließt ihre Dateien. Der Logger
+    gehört dem Prozess und nicht dem Paket: Er überlebt forget_package() und schriebe sonst in die Ordner früherer Tests."""
+    logger = logging.getLogger(PACKAGE)
+    for handler in list(logger.handlers):
+        logger.removeHandler(handler)
+        handler.close()
+    logger.setLevel(logging.NOTSET)
+
+
 @pytest.fixture(autouse=True)
 def fresh_package(home):
     """Die Module von aibui berechnen ihre Ordner beim Import aus AI_BATCH_UI_HOME. Damit jeder Test seinen eigenen Ordner
     sieht, fliegen sie vor und nach jedem Test aus dem Importspeicher. Das gilt auch für die Oberflächentests: Deren
-    Hauptskript importiert die Module selbst, und zwar in jedem Test neu."""
+    Hauptskript importiert die Module selbst, und zwar in jedem Test neu. Dasselbe gilt für das Protokoll und für
+    socket.getaddrinfo, das prefer_ipv4() des Hauptskripts ersetzt: Beides gehört dem Prozess und nicht dem Paket."""
+    resolver = socket.getaddrinfo
     forget_package()
+    forget_logging()
     yield
+    socket.getaddrinfo = resolver
     forget_package()
+    forget_logging()
 
 
 @pytest.fixture(autouse=True)
@@ -119,16 +136,22 @@ def use_all(monkeypatch):
 
 
 class StubTime:
-    """Ersatz für das Modul time: keine echten Pausen (sleep wird nur notiert), aber echte Uhr."""
+    """Ersatz für das Modul time: keine echten Pausen (sleep wird nur notiert), aber echte Uhr für time(). monotonic()
+    ist eine eigene Uhr, die nur durch sleep() weiterläuft: So lässt sich eine Frist prüfen, ohne zu warten."""
 
     def __init__(self):
         self.sleeps = []
+        self.clock = 0.0
 
     def sleep(self, seconds):
         self.sleeps.append(seconds)
+        self.clock += seconds
 
     def time(self):
         return real_time.time()
+
+    def monotonic(self):
+        return self.clock
 
 
 class AppModule:

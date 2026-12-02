@@ -1,6 +1,7 @@
 """Claude (nur Batch, Message Batches API): Dateien hochladen, Batch starten, Ergebnisse lesen."""
 import hashlib
 import json
+import logging
 import re
 import time
 from datetime import datetime, timedelta, timezone
@@ -9,7 +10,10 @@ from pathlib import PurePath
 from .config import (CLAUDE_CACHE_TTL, CLAUDE_FILE_MIN_LEFT, CLAUDE_FILE_TTL, CLAUDE_FILES_DB, DATA_DIR,
                      PROVIDER_CLAUDE)
 from .files import PDF_MIME, check_files, file_info
+from .logs import error_text, size_text
 from .rows import as_dict, pick, sort_rows
+
+log = logging.getLogger(__name__)
 
 # Zeichen, die die Files API in Dateinamen ablehnt (Windows-typische Zeichen und Steuerzeichen)
 FORBIDDEN_NAME_CHARS = re.compile(r'[<>:"|?*\\/\x00-\x1f]+')
@@ -73,10 +77,15 @@ def upload_file_claude(client, name, data):
         try:
             f = client.files.retrieve_metadata(db[key])
             if file_alive(f):
+                log.info("Claude: „%s“ liegt schon bei Anthropic (%s), wird wiederverwendet", name, db[key])
                 return f
-        except Exception:  # gelöscht oder aus einem anderen Workspace: neu hochladen
-            pass
+            log.info("Claude: Die gemerkte Datei %s zu „%s“ läuft bald ab, sie wird neu hochgeladen", db[key], name)
+        except Exception as e:  # gelöscht oder aus einem anderen Workspace: neu hochladen
+            log.info("Claude: Die gemerkte Datei %s zu „%s“ ist nicht abrufbar (%s), sie wird neu hochgeladen",
+                     db[key], name, error_text(e))
+    log.info("Claude: lade „%s“ hoch (%s, %s)", name, mime, size_text(len(data)))
     f = client.files.upload(file=(claude_filename(name), data, mime), expires_in_seconds=CLAUDE_FILE_TTL)
+    log.info("Claude: „%s“ ist oben (%s)", name, f.id)
     db[key] = f.id
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     CLAUDE_FILES_DB.write_text(json.dumps(db), "utf-8")
@@ -118,7 +127,10 @@ def start_claude_batch(client, model, files, prompts, system, effort, max_out, c
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     path = DATA_DIR / f"requests_claude_{int(time.time())}.jsonl"
     path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in requests), "utf-8")
+    log.info("Claude: lege einen Batch mit %d Anfrage(n) an (Modell %s, %s)", len(requests), model,
+             size_text(path.stat().st_size))
     batch = client.messages.batches.create(requests=requests)
+    log.info("Claude: Batch angelegt: %s", batch.id)
     return batch.id, keyed
 
 

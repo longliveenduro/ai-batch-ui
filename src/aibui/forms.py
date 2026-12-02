@@ -1,14 +1,19 @@
 """Formular „Neue Anfrage“ und Verlaufseinträge: Beschriftung und Callbacks (Eingaben übernehmen, Gespräch
 fortsetzen, Name und Beschreibung ändern, Eintrag löschen). Callbacks setzen Widget-Werte, bevor das Widget im Lauf
 erzeugt wird."""
+import logging
+
 import streamlit as st
 
 from .config import (BATCH_MAX_OUT, BG_MAX_OUT, CLAUDE_MAX_OUT, MODE_BATCH, MODE_BG, OPENAI_MAX_OUT, PROVIDER_CLAUDE,
                      PROVIDER_OPENAI, TABS, TALK_NEW)
 from .history import mutate_jobs, runtime
+from .logs import error_text
 from .naming import generate_name, matches
 from .providers import entry_mode, entry_provider
 from .talk import conversation_text
+
+log = logging.getLogger(__name__)
 
 
 def entry_label(x):
@@ -117,7 +122,8 @@ def generate_title(j, get_client, model, think):
         if not title:
             raise RuntimeError("Das Modell hat keinen Namen geliefert.")
     except Exception as e:  # jeder Fehler wird gemeldet, nichts bricht ab
-        ss["name_note"] = f"Der Name ließ sich nicht aus dem Prompt erzeugen: {e}"
+        log.warning("Der Name von %s ließ sich nicht aus dem Prompt erzeugen: %s", j["name"], error_text(e))
+        ss["name_note"] = f"Der Name ließ sich nicht aus dem Prompt erzeugen: {error_text(e)}"
         return
     update_entry(j["name"], label=title)
     ss["title:" + j["name"]] = title

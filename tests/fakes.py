@@ -26,6 +26,17 @@ class ApiError(Exception):
         self.code = code
 
 
+class ReadTimeout(Exception):
+    """Ähnelt httpx.ReadTimeout, das das Gemini-SDK unverändert durchreicht: Der Text sagt nur „timed out“."""
+
+    def __init__(self, message="timed out"):
+        super().__init__(message)
+
+
+class ConnectTimeout(ReadTimeout):
+    """Ähnelt httpx.ConnectTimeout: Das Verbinden dauerte zu lange."""
+
+
 class InteractionsError(Exception):
     """Ähnelt den Fehlern des Interactions-SDK (APIStatusError): trägt den HTTP-Code im Attribut status_code."""
 
@@ -76,6 +87,8 @@ class _Files:
 
     def upload(self, file, config):
         p = self.p
+        if p.upload_error:
+            raise p.upload_error
         if hasattr(file, "read"):  # Datei-Bytes (PDF, Bild, Text …)
             p.uploads.append(file.read())
             p.upload_mimes.append(config.mime_type)
@@ -190,6 +203,7 @@ class FakeGemini:
     batch_state / get_error: Zustand bzw. Fehler von batches.get. create_error: Fehler von batches.create.
     batch_cached: Cache-Token in Batch-Ergebnissen.
     upload_state / get_states: Dateizustände der Files API (z. B. "PROCESSING", Exception für „abgelaufen“).
+    upload_error: Fehler von files.upload (Dateien und JSONL-Datei), z. B. ReadTimeout.
     uploads / upload_mimes: Inhalt und MIME-Typ jeder hochgeladenen Datei. files.get meldet den MIME-Typ wieder.
     interaction_results: je Interaktion (Reihenfolge der Anlage) die Argumente für make_interaction, mit denen
             interactions.get antwortet (z. B. {"status": "in_progress"}), oder eine Exception. Fehlt ein Eintrag, ist
@@ -202,12 +216,13 @@ class FakeGemini:
     def __init__(self, *, batch_state="JOB_STATE_SUCCEEDED", get_error=None, batch_cached=0, batch_text=None,
                  upload_state=None, get_states=None, create_error=None, interaction_results=None,
                  interaction_create_errors=None, interaction_cancel_error=None, name_text="Name aus dem Prompt",
-                 name_error=None):
+                 name_error=None, upload_error=None):
         self.batch_state = batch_state
         self.get_error = get_error
         self.batch_cached = batch_cached
         self.batch_text = batch_text
         self.upload_state = upload_state
+        self.upload_error = upload_error
         self.get_states = list(get_states or [])
         self.create_error = create_error
         self.client_kwargs = []  # Argumente der Client-Erzeugung (z. B. api_key)

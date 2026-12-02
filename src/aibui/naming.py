@@ -1,11 +1,15 @@
 """Namen der Einträge: aus dem Prompt erzeugen (ein kleines, günstiges Gemini-Modell, ähnlich den Titeln im Verlauf
 eines Chatbots), Standardname, Dateiname und Suche im Verlauf. Kein Streamlit-Aufruf in diesem Modul."""
+import logging
 import re
 from datetime import datetime
 
 from .config import (NAME_INSTRUCTION, NAME_MAX_CHARS, NAME_MAX_OUT, NAME_SOURCE_CHARS, NAME_SOURCE_PROMPTS,
                      NAME_TIMEOUT_MS)
+from .logs import error_text
 from .talk import parse_conversation
+
+log = logging.getLogger(__name__)
 
 
 def default_label(kind, now=None):
@@ -69,7 +73,8 @@ def choose_label(typed, kind, prompts, get_client, model, think, auto=True):
             return fallback, False, None
         name = generate_name(client, prompts, model, think)
     except Exception as e:  # jeder Fehler der Namensvergabe: Standardname statt Abbruch
-        return fallback, False, f"Der Name ließ sich nicht aus dem Prompt erzeugen ({e})."
+        log.warning("Der Name ließ sich nicht aus dem Prompt erzeugen, es gilt %s: %s", fallback, error_text(e))
+        return fallback, False, f"Der Name ließ sich nicht aus dem Prompt erzeugen ({error_text(e)})."
     if not name:
         return fallback, False, "Das Modell hat keinen Namen geliefert."
     return name, True, None

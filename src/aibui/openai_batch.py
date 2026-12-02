@@ -2,11 +2,15 @@
 import hashlib
 import io
 import json
+import logging
 import time
 
 from .config import DATA_DIR, DONE, OPENAI_ENDPOINT, OPENAI_FILE_TTL, OPENAI_FILES_DB
 from .files import file_info
+from .logs import error_text, size_text
 from .rows import parse_results, pick
+
+log = logging.getLogger(__name__)
 
 
 def openai_client(api_key):
@@ -29,14 +33,18 @@ def upload_file_openai(client, name, data):
         try:
             f = client.files.retrieve(db[key])
             if getattr(f, "status", None) != "error":
+                log.info("OpenAI: „%s“ liegt schon bei OpenAI (%s), wird wiederverwendet", name, db[key])
                 return f
-        except Exception:  # abgelaufen, gelöscht oder aus einem anderen Projekt: neu hochladen
-            pass
+        except Exception as e:  # abgelaufen, gelöscht oder aus einem anderen Projekt: neu hochladen
+            log.info("OpenAI: Die gemerkte Datei %s zu „%s“ ist nicht abrufbar (%s), sie wird neu hochgeladen",
+                     db[key], name, error_text(e))
+    log.info("OpenAI: lade „%s“ hoch (%s, %s)", name, mime, size_text(len(data)))
     f = client.files.create(
         file=(name, io.BytesIO(data), mime),
         purpose="vision" if kind == "image" else "user_data",
         expires_after={"anchor": "created_at", "seconds": OPENAI_FILE_TTL},
     )
+    log.info("OpenAI: „%s“ ist oben (%s)", name, f.id)
     db[key] = f.id
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     OPENAI_FILES_DB.write_text(json.dumps(db), "utf-8")
@@ -73,10 +81,12 @@ def start_openai_batch(client, model, files, prompts, system, effort, max_out, l
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     path = DATA_DIR / f"requests_openai_{int(time.time())}.jsonl"
     path.write_text("\n".join(lines), "utf-8")
+    log.info("OpenAI: lade %d Anfrage(n) als %s hoch (%s)", len(lines), path.name, size_text(path.stat().st_size))
     with path.open("rb") as f:
         jf = client.files.create(file=f, purpose="batch")
     batch = client.batches.create(input_file_id=jf.id, endpoint=OPENAI_ENDPOINT, completion_window="24h",
                                   metadata={"description": label[:512]})
+    log.info("OpenAI: Batch angelegt: %s (Modell %s, Anfragen in %s)", batch.id, model, jf.id)
     return batch.id, keyed
 
 
