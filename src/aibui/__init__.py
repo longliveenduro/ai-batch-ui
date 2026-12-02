@@ -3,6 +3,8 @@
 Ein Modul importiert nur Module, die in dieser Liste über ihm stehen. So bleibt die Reihenfolge ohne Zyklen:
 
     config         Konstanten, Ordner conf/ und data/
+    logs           Protokoll in data/logs/ (Issue #52): einrichten, Schlüssel maskieren, Fehlertexte
+    network        IPv4 vor IPv6 bei den Servern der Anbieter (Issue #52)
     files          Dateien als Eingabe: erlaubte Typen mit MIME-Typ und Art, Prüfung je Anbieter
     history        Verlauf in data/batch_jobs.json (Sperre, Lesen, atomares Schreiben)
     rows           Ergebniszeilen: gemeinsame Zeilenform, Parser für Gemini, Sortierung

@@ -1,7 +1,10 @@
 """Google Drive (optional): Anmeldung, Datei-ID aus einem Link, PDF laden oder als PDF exportieren."""
+import logging
 import re
 
 from .config import CONF_DIR, CREDENTIALS_FILE, SCOPES, TOKEN_FILE
+
+log = logging.getLogger(__name__)
 
 
 def drive_service():
@@ -37,10 +40,12 @@ def drive_fetch(file_id):
     svc = drive_service()
     meta = svc.files().get(fileId=file_id, fields="name,mimeType", supportsAllDrives=True).execute()
     mime, name = meta["mimeType"], meta["name"]
+    log.info("Drive: lade „%s“ (%s)", name, mime)
     if mime.startswith("application/vnd.google-apps"):  # Docs, Slides usw. werden als PDF exportiert
         data = svc.files().export_media(fileId=file_id, mimeType="application/pdf").execute()
     elif mime == "application/pdf":
         data = svc.files().get_media(fileId=file_id, supportsAllDrives=True).execute()
     else:
         raise ValueError(f"„{name}“ ist kein PDF (Typ: {mime}).")
+    log.info("Drive: „%s“ geladen (%d Byte)", name, len(data))
     return (name if name.lower().endswith(".pdf") else name + ".pdf"), data

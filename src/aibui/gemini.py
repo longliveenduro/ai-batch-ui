@@ -2,17 +2,23 @@
 import hashlib
 import io
 import json
+import logging
 import time
 
 from google.genai import types
 
-from .config import DATA_DIR, FILES_DB
+from .config import DATA_DIR, FILE_POLL_SECONDS, FILE_PROCESSING_SECONDS, FILES_DB
 from .files import file_info, file_mime
+from .logs import error_text, size_text
+
+log = logging.getLogger(__name__)
 
 
 def upload_file(client, name, data):
     """Datei in die Files API laden, mit dem MIME-Typ, den ihre Endung vorgibt (ValueError bei unbekanntem Typ, siehe
-    file_info()). Gleicher Inhalt: gleiche Datei, solange die Files API sie hält."""
+    file_info()). Gleicher Inhalt: gleiche Datei, solange die Files API sie hält. Danach wartet sie, bis Google die
+    Datei verarbeitet hat, aber höchstens FILE_PROCESSING_SECONDS (dann RuntimeError, Issue #52): Ohne Frist hing der
+    Start endlos, wenn eine Datei bei Google im Status PROCESSING stehen blieb."""
     _kind, mime = file_info(name)
     key = hashlib.sha256(data).hexdigest()
     db = json.loads(FILES_DB.read_text("utf-8")) if FILES_DB.exists() else {}
@@ -20,18 +26,41 @@ def upload_file(client, name, data):
         try:
             f = client.files.get(name=db[key])
             if not f.state or f.state.name == "ACTIVE":
+                log.info("Gemini: „%s“ liegt schon bei Google (%s), wird wiederverwendet", name, db[key])
                 return f
-        except Exception:
-            pass
+            log.info("Gemini: Die gemerkte Datei %s zu „%s“ hat den Status %s, sie wird neu hochgeladen",
+                     db[key], name, f.state.name)
+        except Exception as e:
+            log.info("Gemini: Die gemerkte Datei %s zu „%s“ ist nicht abrufbar (%s), sie wird neu hochgeladen",
+                     db[key], name, error_text(e))
+    log.info("Gemini: lade „%s“ hoch (%s, %s)", name, mime, size_text(len(data)))
+    started = time.monotonic()
     f = client.files.upload(
         file=io.BytesIO(data),
         config=types.UploadFileConfig(mime_type=mime, display_name=name[:100]),
     )
+    since = time.monotonic()
+    log.info("Gemini: „%s“ ist oben nach %.1f s (%s, Status %s)", name, since - started, f.name,
+             f.state.name if f.state else "ohne Angabe")
+    report = since + 30  # alle 30 s eine Zeile im Protokoll: Man sieht, dass die App noch wartet und worauf
     while f.state and f.state.name == "PROCESSING":
-        time.sleep(2)
+        now = time.monotonic()
+        if now - since >= FILE_PROCESSING_SECONDS:
+            log.error("Gemini: „%s“ (%s) steht nach %.0f s noch im Status PROCESSING, die App gibt auf", name, f.name,
+                      now - since)
+            raise RuntimeError(
+                f"Gemini hat „{name}“ nach {FILE_PROCESSING_SECONDS} Sekunden noch nicht fertig verarbeitet (Status "
+                "PROCESSING). Das liegt meist an einer Störung bei Google. Später noch einmal starten. Die Wartezeit "
+                "steht in FILE_PROCESSING_SECONDS (src/aibui/config.py).")
+        if now >= report:
+            log.info("Gemini: „%s“ wird seit %.0f s verarbeitet (Status PROCESSING)", name, now - since)
+            report += 30
+        time.sleep(FILE_POLL_SECONDS)
         f = client.files.get(name=f.name)
     if f.state and f.state.name != "ACTIVE":
+        log.error("Gemini: „%s“ (%s) hat den Status %s", name, f.name, f.state.name)
         raise RuntimeError(f"Gemini konnte „{name}“ nicht verarbeiten (Status {f.state.name}).")
+    log.info("Gemini: „%s“ ist fertig (%s, %.1f s seit dem Hochladen)", name, f.name, time.monotonic() - since)
     db[key] = f.name
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     FILES_DB.write_text(json.dumps(db), "utf-8")
@@ -60,6 +89,8 @@ def start_batch(client, model, files, prompts, system, think, max_out, label):
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     path = DATA_DIR / f"requests_{int(time.time())}.jsonl"
     path.write_text("\n".join(lines), "utf-8")
+    log.info("Gemini: lade %d Anfrage(n) als %s hoch (%s)", len(lines), path.name, size_text(path.stat().st_size))
     jf = client.files.upload(file=str(path), config=types.UploadFileConfig(display_name=label, mime_type="jsonl"))
     job = client.batches.create(model=model, src=jf.name, config={"display_name": label})
+    log.info("Gemini: Batch angelegt: %s (Modell %s, Anfragen in %s)", job.name, model, jf.name)
     return job, keyed

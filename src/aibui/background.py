@@ -3,6 +3,7 @@ API). Nur so geht Long Decode über 65.536 Ausgabe-Token: Die Server setzen die 
 (bis 1.048.576 Token minus Eingabe) und fügen sie zu einer Antwort zusammen. Die App muss dafür nicht laufen. Sie fragt wie
 bei einem Batch nur den Stand ab. Die Batch API kennt kein Long Decode, die Interactions API keinen Batch-Rabatt: Es gilt
 der Standardpreis. Kein Streamlit-Aufruf in diesem Modul."""
+import logging
 import time
 import uuid
 from datetime import datetime
@@ -10,7 +11,10 @@ from datetime import datetime
 from .config import BG_RUNNING, PROVIDER_GEMINI
 from .files import file_mime, mime_kind
 from .history import mutate_jobs
+from .logs import error_text
 from .rows import as_dict, parse_interaction
+
+log = logging.getLogger(__name__)
 
 RETRY_CODES = (429,)  # nur Ratenbegrenzung. Nach einem 5xx könnte die Interaktion schon angelegt sein: Ein zweiter
                       # Aufruf würde sie doppelt berechnen (das SDK wiederholt 5xx selbst, kurz und höchstens zweimal)
@@ -54,6 +58,7 @@ def create_interaction(client, request):
             return client.interactions.create(**request)
         except Exception as e:
             if attempt < 2 and http_code(e) in RETRY_CODES:
+                log.warning("Gemini: Ratenbegrenzung (%s), neuer Versuch in %d s", http_code(e), 10 * (attempt + 1))
                 time.sleep(10 * (attempt + 1))
                 continue
             raise
@@ -66,6 +71,7 @@ def cancel_interactions(client, ids):
         try:
             client.interactions.cancel(id=interaction_id)
         except Exception as e:
+            log.warning("Gemini: Abbruch von %s gescheitert: %s", interaction_id, error_text(e))
             errors.append(e)
     return errors
 
@@ -79,7 +85,10 @@ def start_background(client, rt, model, files, names, prompts, system, think, ma
         for key, prompt in keyed.items():
             created = create_interaction(client, interaction_request(model, files, prompt, system, think, max_out))
             started[key] = created.id
+            log.info("Gemini: Hintergrund-Lauf %d von %d gestartet: %s", len(started), len(keyed), created.id)
     except Exception as e:
+        log.error("Gemini: Prompt %d von %d ließ sich nicht starten, die %d gestarteten Läufe werden abgebrochen: %s",
+                  len(started) + 1, len(keyed), len(started), error_text(e))
         cancel_interactions(client, started.values())
         if not started:
             raise
@@ -91,6 +100,7 @@ def start_background(client, rt, model, files, names, prompts, system, think, ma
              "pdfs": list(names), "prompts": keyed, "system": system, "think": think, "max_out": int(max_out),
              "interactions": started, "created": datetime.now().isoformat(timespec="seconds")}
     mutate_jobs(rt.lock, lambda jobs: jobs.insert(0, entry))
+    log.info("Gemini: Eintrag %s mit %d Hintergrund-Lauf/-Läufen gespeichert", entry["name"], len(started))
     return entry
 
 
@@ -108,6 +118,7 @@ def fetch_background(client, j, known=None):
         except Exception as e:
             if http_code(e) != 404:
                 raise
+            log.warning("Gemini: Die Interaktion %s gibt es bei Google nicht mehr (404)", interaction_id)
             d = {"status": "failed", "errors": [{"message": "Die Interaktion gibt es bei Google nicht mehr "
                                                             "(gelöscht oder abgelaufen)."}]}
         if d.get("status") in BG_RUNNING:
