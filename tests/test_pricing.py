@@ -10,8 +10,8 @@ from decimal import Decimal as D
 
 import pytest
 
-from helpers import (APP_PATH, PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, ROOT, new_app, new_claude_app,
-                     new_openai_app, type_model)
+from helpers import (APP_PATH, PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, docs_text, new_app,
+                     new_claude_app, new_openai_app, type_model)
 
 ui = pytest.mark.ui
 BEFORE, CHANGE = date(2026, 11, 20), date(2026, 12, 1)  # Tag vor dem Preiswechsel bei Gemini 4 und sein erster Tag
@@ -195,10 +195,10 @@ def test_the_caption_names_the_date_of_the_prices_and_the_help_the_differences_o
 
 
 def test_the_date_of_the_prices_is_named_with_its_constant_in_the_readme(pricing):
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    docs = docs_text()
     day = f"{pricing.PRICES_AS_OF:%d.%m.%Y}"
-    assert re.search(rf"{day}[^\n]*`PRICES_AS_OF`|`PRICES_AS_OF`[^\n]*{day}", readme), (
-        f"Die README muss den Stand {day} der Preise nennen, zusammen mit `PRICES_AS_OF`")
+    assert re.search(rf"{day}[^\n]*`PRICES_AS_OF`|`PRICES_AS_OF`[^\n]*{day}", docs), (
+        f"Die Doku muss den Stand {day} der Preise nennen, zusammen mit `PRICES_AS_OF`")
 
 
 # ---------- Oberfläche ----------
