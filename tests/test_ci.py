@@ -4,10 +4,10 @@ import re
 import pytest
 import yaml
 
-from helpers import ROOT
+from helpers import ROOT, docs_text
 
 WORKFLOW = ROOT / ".github" / "workflows" / "tests.yml"
-README = (ROOT / "README.md").read_text("utf-8")
+DOCS = docs_text()  # README und docs/: Der Workflow steht in Abschnitt 9.5, die Python-Versionen in Abschnitt 3
 
 
 @pytest.fixture(scope="module")
@@ -24,7 +24,7 @@ def steps(workflow):
 
 
 def test_workflow_is_documented_in_the_readme():
-    assert ".github/workflows/tests.yml" in README
+    assert ".github/workflows/tests.yml" in DOCS
 
 
 def test_workflow_runs_on_push_pull_request_and_by_hand(workflow):
@@ -39,9 +39,9 @@ def test_workflow_installs_the_dev_requirements_and_runs_pytest(workflow):
 
 def test_workflow_tests_the_python_versions_named_in_the_readme(workflow):
     versions = set(workflow["jobs"]["pytest"]["strategy"]["matrix"]["python-version"])
-    minimum = re.search(r"mindestens Python (3\.\d+)", README).group(1)
-    used = re.search(r"Python (3\.\d+) \(vom Besitzer genutzt\)", README).group(1)
-    assert {minimum, used} <= versions, f"README nennt {minimum} und {used}, der Workflow testet {sorted(versions)}"
+    minimum = re.search(r"mindestens Python (3\.\d+)", DOCS).group(1)
+    used = re.search(r"Python (3\.\d+) \(vom Besitzer genutzt\)", DOCS).group(1)
+    assert {minimum, used} <= versions, f"Die Doku nennt {minimum} und {used}, der Workflow testet {sorted(versions)}"
 
 
 def test_workflow_uses_least_privilege_and_versioned_actions(workflow):

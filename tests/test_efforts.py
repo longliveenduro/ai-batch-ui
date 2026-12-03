@@ -11,9 +11,9 @@ import typing
 import pytest
 
 from fakes import FakeClaude, FakeGemini, FakeOpenAI, install, install_claude, install_openai
-from helpers import (PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, ROOT, TAB_JOBS, batch_entry, button,
-                     claude_entry, click, model_field, new_app, new_claude_app, new_openai_app, openai_entry,
-                     sent_to_browser, set_prompts, type_effort, type_model, write_history)
+from helpers import (PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, TAB_JOBS, batch_entry, button,
+                     claude_entry, click, docs_text, model_field, new_app, new_claude_app, new_openai_app,
+                     openai_entry, sent_to_browser, set_prompts, type_effort, type_model, write_history)
 
 ui = pytest.mark.ui
 EFFORT_KEYS = {PROVIDER_GEMINI: "think", PROVIDER_OPENAI: "effort", PROVIDER_CLAUDE: "effort_claude"}
@@ -126,7 +126,7 @@ def test_there_is_no_note_for_standard_for_a_listed_level_or_for_a_model_without
     assert efforts.effort_note(PROVIDER_GEMINI, "gemini-4-carbon", "xhigh")  # nur Neon und Hydrogen kennen sie
 
 
-# ---------- Abgleich mit dem Schema der SDKs und der README ----------
+# ---------- Abgleich mit dem Schema der SDKs und der Doku ----------
 def sdk_levels(provider):
     """Die Stufen, die das installierte SDK in seinen Typen kennt (alle Modelle zusammen, nicht je Modell)."""
     if provider == PROVIDER_OPENAI:
@@ -157,10 +157,10 @@ def test_the_levels_are_ones_the_sdk_schema_knows(efforts, provider):
 
 
 def test_the_date_of_the_table_is_named_with_its_constant_in_the_readme(efforts):
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    docs = docs_text()
     day = f"{efforts.EFFORTS_AS_OF:%d.%m.%Y}"
-    assert re.search(rf"{day}[^\n]*`EFFORTS_AS_OF`|`EFFORTS_AS_OF`[^\n]*{day}", readme), (
-        f"Die README muss den Stand {day} der Denktiefen nennen, zusammen mit `EFFORTS_AS_OF`")
+    assert re.search(rf"{day}[^\n]*`EFFORTS_AS_OF`|`EFFORTS_AS_OF`[^\n]*{day}", docs), (
+        f"Die Doku muss den Stand {day} der Denktiefen nennen, zusammen mit `EFFORTS_AS_OF`")
 
 
 # ---------- Oberfläche: die Liste folgt dem Modell ----------

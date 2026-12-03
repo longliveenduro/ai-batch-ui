@@ -15,9 +15,9 @@ from decimal import Decimal as D
 import pytest
 
 from fakes import make_claude_message
-from helpers import (PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, ROOT, TAB_JOBS, background_entry, batch_entry,
-                     captions, finished_background, finished_batch, finished_claude_batch, finished_openai_batch,
-                     model_field, new_app, row, sync_entry, type_model, write_history)
+from helpers import (PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, TAB_JOBS, background_entry, batch_entry,
+                     captions, docs_text, finished_background, finished_batch, finished_claude_batch,
+                     finished_openai_batch, model_field, new_app, row, sync_entry, type_model, write_history)
 
 ui = pytest.mark.ui
 BEFORE, CHANGE = date(2026, 11, 20), date(2026, 12, 1)  # Tag vor dem Preiswechsel bei Gemini 4 und sein erster Tag
@@ -806,11 +806,11 @@ def test_without_a_price_file_there_is_no_warning(use_all, home):
     assert not at.exception and not at.sidebar.warning and not at.warning
 
 
-# ---------- README ----------
+# ---------- Doku ----------
 def test_the_example_of_the_price_file_in_the_readme_is_valid(home, pricing):
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    section = re.search(r"\n### 6\.6[^\n]*\n(.*?)\n##+ ", readme, re.S)  # bis zur nächsten Überschrift
-    assert section, "Der Abschnitt 6.6 der README fehlt"
+    docs = docs_text()
+    section = re.search(r"\n##+ 6\.6[^\n]*\n(.*?)\n##+ ", docs, re.S)  # bis zur nächsten Überschrift
+    assert section, "Der Abschnitt 6.6 der Doku fehlt"
     example = re.search(r"```toml\n(.*?)```", section.group(1), re.S)
     assert example, "Der Abschnitt 6.6 braucht ein Beispiel für conf/prices.toml (```toml)"
     write_prices(home, example.group(1))

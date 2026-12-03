@@ -10,12 +10,21 @@ APP_PATH = SRC_DIR / "ai_batch_ui.py"  # Hauptskript: nur die Oberfläche
 PACKAGE = "aibui"  # die Logik ohne Oberfläche, nach Thema in Module geteilt
 PACKAGE_DIR = SRC_DIR / PACKAGE
 SOURCE_FILES = [APP_PATH, *sorted(PACKAGE_DIR.glob("*.py"))]  # aller Quelltext der App
+README_FILE = ROOT / "README.md"  # Kurzfassung: Überblick, Funktionen, Schnellstart, Inhaltsverzeichnis
+DOCS_DIR = ROOT / "docs"  # die Abschnitte 4 bis 13 der Doku, eine Datei je Abschnitt
+DOC_FILES = [README_FILE, *sorted(DOCS_DIR.glob("*.md"))]  # die ganze Doku
 
 # Texte der Oberfläche, auf die sich Tests stützen. test_logic prüft, dass sie mit der App übereinstimmen.
 PROVIDER_GEMINI, PROVIDER_OPENAI, PROVIDER_CLAUDE = "Gemini", "OpenAI", "Claude"
 MODE_BATCH = "Batch (50 % Rabatt, Ergebnis nach Minuten bis Stunden)"
 MODE_BG = "Hintergrund (Long Decode, läuft bei Google, Standardpreis)"
 TAB_NEW, TAB_JOBS = "Neue Anfrage", "Jobs und Ergebnisse"
+
+
+# ---------- Doku ----------
+def docs_text():
+    """Der Text der ganzen Doku: README.md und alle Dateien in docs/, hintereinander."""
+    return "\n".join(p.read_text("utf-8") for p in DOC_FILES)
 
 
 # ---------- Verlauf ----------
