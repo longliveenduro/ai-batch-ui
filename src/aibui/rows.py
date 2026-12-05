@@ -1,7 +1,9 @@
-"""Ergebniszeilen: die gemeinsame Zeilenform aller Modi und Anbieter und die Parser für Gemini (parse_line für den
-Batch, parse_interaction für den Hintergrund-Modus). Die Parser für OpenAI (parse_openai_line) und Claude
-(parse_claude_line) liefern dieselbe Form."""
+"""Ergebniszeilen: die Parser für Gemini (parse_line für den Batch, parse_interaction für den Hintergrund-Modus) und
+die Sortierung. Die gemeinsame Zeilenform aller Modi und Anbieter ist Row in records.py: Auch die Parser für OpenAI
+(parse_openai_line) und Claude (parse_claude_line) bauen ihre Zeile mit new_row()."""
 import json
+
+from .records import Row, new_row
 
 
 def pick(d, *names, default=0):
@@ -11,7 +13,7 @@ def pick(d, *names, default=0):
     return default
 
 
-def parse_line(o, prompts):
+def parse_line(o, prompts) -> Row:
     """Eine Ergebniszeile des Batches (JSONL) in eine Tabellenzeile überführen."""
     resp = o.get("response") or {}
     usage = pick(resp, "usageMetadata", "usage_metadata", default={})
@@ -19,20 +21,20 @@ def parse_line(o, prompts):
     parts = (cand.get("content") or {}).get("parts") or []
     text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
     reason = pick(cand, "finishReason", "finish_reason", default="unbekannt")
-    return {
-        "key": o.get("key", "?"),
-        "prompt": prompts.get(o.get("key"), ""),
-        "text": text,
-        "model": pick(resp, "modelVersion", "model_version", default="unbekannt"),
-        "finish": reason,
-        "usage": usage,
-        "error": o.get("error") or (None if text else f"Keine Antwort (finishReason: {reason})"),
-        "in": pick(usage, "promptTokenCount", "prompt_token_count"),
-        "cached": pick(usage, "cachedContentTokenCount", "cached_content_token_count",
-                       "totalCachedTokens", "total_cached_tokens"),
-        "think": pick(usage, "thoughtsTokenCount", "thoughts_token_count"),
-        "out": pick(usage, "candidatesTokenCount", "candidates_token_count"),
-    }
+    return new_row(
+        key=o.get("key", "?"),
+        prompt=prompts.get(o.get("key"), ""),
+        text=text,
+        model=pick(resp, "modelVersion", "model_version", default="unbekannt"),
+        finish=reason,
+        usage=usage,
+        error=o.get("error") or (None if text else f"Keine Antwort (finishReason: {reason})"),
+        in_=pick(usage, "promptTokenCount", "prompt_token_count"),
+        cached=pick(usage, "cachedContentTokenCount", "cached_content_token_count",
+                    "totalCachedTokens", "total_cached_tokens"),
+        think=pick(usage, "thoughtsTokenCount", "thoughts_token_count"),
+        out=pick(usage, "candidatesTokenCount", "candidates_token_count"),
+    )
 
 
 def sort_rows(rows):
@@ -79,27 +81,27 @@ def interaction_errors(d):
     return "; ".join(texts)
 
 
-def parse_interaction(o, key, prompts):
-    """Eine beendete Interaktion (Interactions API, background=true) in eine Tabellenzeile überführen, dieselbe Form wie
-    parse_line(). Status completed gilt als STOP, incomplete (alle max_output_tokens verbraucht) als MAX_TOKENS, jeder
-    andere Status erscheint in Großbuchstaben als Abschlussgrund. Die Token stehen in usage (bei Long Decode über alle
-    Teilschritte: total_input_tokens zählt die Eingabe jedes Teilschritts erneut mit)."""
+def parse_interaction(o, key, prompts) -> Row:
+    """Eine beendete Interaktion (Interactions API, background=true) in eine Tabellenzeile (Row) überführen. Status
+    completed gilt als STOP, incomplete (alle max_output_tokens verbraucht) als MAX_TOKENS, jeder andere Status
+    erscheint in Großbuchstaben als Abschlussgrund. Die Token stehen in usage (bei Long Decode über alle Teilschritte:
+    total_input_tokens zählt die Eingabe jedes Teilschritts erneut mit)."""
     d = as_dict(o)
     status = d.get("status") or "unbekannt"
     usage = d.get("usage") or {}
     text = interaction_text(d)
     finish = {"completed": "STOP", "incomplete": "MAX_TOKENS"}.get(status, status.upper())
     error = interaction_errors(d) or ("Die Interaktion ist fehlgeschlagen." if status == "failed" else "")
-    return {
-        "key": key,
-        "prompt": prompts.get(key, ""),
-        "text": text,
-        "model": d.get("model") or "unbekannt",
-        "finish": finish,
-        "usage": usage,
-        "error": error or (None if text else f"Keine Antwort (finishReason: {finish})"),
-        "in": pick(usage, "total_input_tokens", "totalInputTokens"),
-        "cached": pick(usage, "total_cached_tokens", "totalCachedTokens"),
-        "think": pick(usage, "total_thought_tokens", "totalThoughtTokens"),
-        "out": pick(usage, "total_output_tokens", "totalOutputTokens"),
-    }
+    return new_row(
+        key=key,
+        prompt=prompts.get(key, ""),
+        text=text,
+        model=d.get("model") or "unbekannt",
+        finish=finish,
+        usage=usage,
+        error=error or (None if text else f"Keine Antwort (finishReason: {finish})"),
+        in_=pick(usage, "total_input_tokens", "totalInputTokens"),
+        cached=pick(usage, "total_cached_tokens", "totalCachedTokens"),
+        think=pick(usage, "total_thought_tokens", "totalThoughtTokens"),
+        out=pick(usage, "total_output_tokens", "totalOutputTokens"),
+    )

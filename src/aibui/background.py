@@ -12,6 +12,7 @@ from .config import BG_RUNNING, PROVIDER_GEMINI
 from .files import file_mime, mime_kind
 from .history import mutate_jobs
 from .logs import error_text
+from .records import Entry, new_entry
 from .rows import as_dict, parse_interaction
 
 log = logging.getLogger(__name__)
@@ -76,7 +77,7 @@ def cancel_interactions(client, ids):
     return errors
 
 
-def start_background(client, rt, model, files, names, prompts, system, think, max_out, label):
+def start_background(client, rt, model, files, names, prompts, system, think, max_out, label) -> Entry:
     """Jeden Prompt als Hintergrund-Interaktion starten (alle gleichzeitig) und den Eintrag im Verlauf speichern. Scheitert
     einer, werden die schon gestarteten wieder abgebrochen, damit nichts unbeobachtet Kosten verursacht."""
     keyed = {f"prompt-{i}": p for i, p in enumerate(prompts, 1)}
@@ -94,11 +95,9 @@ def start_background(client, rt, model, files, names, prompts, system, think, ma
             raise
         raise RuntimeError(f"Prompt {len(started) + 1} von {len(keyed)} ließ sich nicht starten ({e}). "
                            f"Die {len(started)} schon gestarteten Läufe wurden abgebrochen.") from e
-    # pdf und pdfs heißen aus Kompatibilität mit älteren Einträgen noch so, enthalten aber die Namen aller Dateien
-    entry = {"name": f"bg-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:4]}", "provider": PROVIDER_GEMINI,
-             "mode": "background", "label": label, "model": model, "pdf": ", ".join(names) or None,
-             "pdfs": list(names), "prompts": keyed, "system": system, "think": think, "max_out": int(max_out),
-             "interactions": started, "created": datetime.now().isoformat(timespec="seconds")}
+    entry = new_entry(name=f"bg-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:4]}", provider=PROVIDER_GEMINI,
+                      mode="background", label=label, model=model, names=names, prompts=keyed, system=system,
+                      think=think, max_out=max_out, interactions=started)
     mutate_jobs(rt.lock, lambda jobs: jobs.insert(0, entry))
     log.info("Gemini: Eintrag %s mit %d Hintergrund-Lauf/-Läufen gespeichert", entry["name"], len(started))
     return entry

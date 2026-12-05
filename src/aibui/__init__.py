@@ -7,7 +7,8 @@ Ein Modul importiert nur Module, die in dieser Liste über ihm stehen. So bleibt
     network        IPv4 vor IPv6 bei den Servern der Anbieter (Issue #52)
     files          Dateien als Eingabe: erlaubte Typen mit MIME-Typ und Art, Prüfung je Anbieter
     history        Verlauf in data/batch_jobs.json (Sperre, Lesen, atomares Schreiben)
-    rows           Ergebniszeilen: gemeinsame Zeilenform, Parser für Gemini, Sortierung
+    records        Zeilen und Einträge als benannte Strukturen (Row, Entry) mit Konstruktoren (Issue #60)
+    rows           Ergebniszeilen: Parser für Gemini, Sortierung
     drive          Google Drive
     gemini         Gemini: Dateien hochladen, Batch starten
     background     Gemini: Hintergrund-Modus (Interactions API, Long Decode), starten, abfragen, abbrechen
