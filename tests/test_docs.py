@@ -71,6 +71,24 @@ def test_session_and_widget_keys_in_the_readme_exist_in_the_code():
     assert not unknown, f"In der Doku genannte Schlüssel fehlen im Code: {unknown}"
 
 
+def test_the_field_tables_in_section_7_list_exactly_the_fields_of_Entry_and_Row(app):
+    """Abschnitt 7 beschreibt jedes Feld einmal. Die Namen stehen in den Tabellen und in den Typen in records.py."""
+    for heading, type_ in (("Felder eines Eintrags", app.Entry), ("Felder einer Ergebniszeile", app.Row)):
+        rest = doc_with(heading).split(f"### {heading}")[1]
+        section = re.split(r"\n#{1,3} ", rest, maxsplit=1)[0]  # bis zur nächsten Überschrift (gleiche oder höhere Ebene)
+        named = []
+        for line in section.splitlines():
+            match = re.match(r"\|\s*((?:`[^`]+`(?:,\s*)?)+)\s*\|", line)
+            if match:
+                named += re.findall(r"`([^`]+)`", match.group(1))
+        assert named, f"Tabelle „{heading}“ nicht gefunden"
+        assert len(named) == len(set(named)), f"In „{heading}“ ist ein Feld doppelt beschrieben"
+        fields = set(type_.__annotations__)
+        assert set(named) == fields, (f"„{heading}“ (Abschnitt 7) und {type_.__name__} (records.py) nennen nicht "
+                                      f"dieselben Felder: nur in der Doku {sorted(set(named) - fields)}, "
+                                      f"nur im Typ {sorted(fields - set(named))}")
+
+
 def test_requirement_versions_are_documented():
     requirements = (ROOT / "requirements.txt").read_text()
     pinned = re.findall(r"^(streamlit|google-genai|openai|anthropic|markdown-it-py)(>=[0-9.]+)", requirements, flags=re.M)

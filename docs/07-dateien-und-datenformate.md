@@ -51,7 +51,9 @@ __pycache__/
 
 ## `data/batch_jobs.json`: Liste von Einträgen, neueste zuerst
 
-Batch-Eintrag (Felder `state`, `rows`, `error`, `api_model` kommen erst, wenn der Batch einen Endzustand hat. `provider` ist ein Pflichtfeld, siehe unten):
+Ein Eintrag ist ein JSON-Objekt, eine Zeile seiner Ergebnisse ein weiteres. Beide haben im Code einen Namen: `Entry` und `Row` in `src/aibui/records.py` (Issue #60). Es sind `TypedDict`s, zur Laufzeit also gewöhnliche dicts: Das JSON blieb dabei unverändert, und beim Lesen und Schreiben wird nichts geprüft. Welchen Typ ein Feld hat, steht nur dort. Hier steht, was die Felder bedeuten, jedes einmal (ein Test gleicht die Feldnamen mit den Typen ab). Gebaut werden Einträge und Zeilen nur von `new_entry()` und `new_row()`, nie als Dict-Literal.
+
+Ein Batch-Eintrag von Gemini mit Endzustand (die Felder `state`, `rows`, `error` und `api_model` kommen erst, wenn der Batch einen Endzustand hat):
 
 ```json
 {
@@ -73,68 +75,33 @@ Batch-Eintrag (Felder `state`, `rows`, `error`, `api_model` kommen erst, wenn de
 }
 ```
 
-`pdf` und `pdfs` heißen so aus der Zeit, als nur PDFs möglich waren. Seit Issue #16 enthalten sie die Namen **aller** angehängten Dateien (Dokumente, Text, Bilder, Audio, Video), in der Reihenfolge der Anfrage. Die Namen blieben, damit ältere Einträge ohne Umstellung lesbar sind.
+### Felder eines Eintrags
 
-OpenAI-Eintrag (nur Batch): dieselben Felder, `provider` ist hier `OpenAI`. `name` ist die Batch-ID, `state` der Status der Batch API in Kleinbuchstaben (`completed`, `failed`, `expired`, `cancelled`), `api_model` der von OpenAI gemeldete Modellname:
+| Feld | Bedeutung |
+|---|---|
+| `name` | die ID des Laufs. Bei einem Batch die ID beim Anbieter (Gemini `batches/…`, OpenAI `batch_…`, Claude `msgbatch_…`), im Hintergrund-Modus ein lokaler Name `bg-<Datum>-<Uhrzeit>-<Zufall>`. |
+| `provider` | **Pflichtfeld** (Issue #8): `Gemini` (`PROVIDER_GEMINI`), `OpenAI` (`PROVIDER_OPENAI`) oder `Claude` (`PROVIDER_CLAUDE`), in Batch-, Hintergrund-, OpenAI- und Claude-Einträgen. Neue Einträge schreiben es immer. Einträge von vor Issue #8 haben das Feld nicht und stammen alle von Gemini (auch die älteren synchronen). Die App ergänzt es nicht nachträglich (seit Issue #34 gibt es keine Migrationen mehr), liest solche Einträge aber als Gemini-Einträge: `entry_provider()` liest das Feld mit `.get()` und nennt Gemini, wenn es fehlt oder der Wert unbekannt ist. |
+| `label` | der Name des Eintrags: eingetippt, aus dem Prompt erzeugt oder der Standardname `<Art>-<Datum>-<Uhrzeit>` (Art: `gemini` für einen Gemini-Batch, `background-gemini` im Hintergrund, `openai` oder `claude`; Gemini-Batches von vor Issue #7 heißen `batch-…` und Hintergrund-Einträge von vor Issue #32 `background-…`, beide behalten ihren Namen). Ihn ändert nur der Tab „Jobs und Ergebnisse“, der Anbieter behält den Namen vom Start (Claude bekommt nie einen). |
+| `model` | das Modell, das gesendet wurde. |
+| `pdf`, `pdfs` | die Dateien des Laufs in der Reihenfolge der Anfrage: `pdfs` als Liste der Namen, `pdf` als ein Text mit den Namen, durch Komma getrennt (`null` ohne Dateien). Die Felder heißen so aus der Zeit, als nur PDFs möglich waren. Seit Issue #16 enthalten sie die Namen **aller** angehängten Dateien (Dokumente, Text, Bilder, Audio, Video). Die Namen blieben, damit ältere Einträge ohne Umstellung lesbar sind. |
+| `prompts` | die gesendeten Prompts, je Schlüssel (`prompt-1`, `prompt-2`, …) ein Text. |
+| `system` | die Systemanweisung, leer ohne. |
+| `think` | die Denktiefe, wie gesendet. |
+| `max_out` | die Grenze für die Ausgabe-Token, wie gesendet. |
+| `created` | der Zeitpunkt des Starts, auf die Sekunde. Der Preisstand dieses Tages gilt für die geschätzten Kosten. |
+| `mode` | `background` im Hintergrund-Modus, `sync` bei älteren synchronen Einträgen. Ein Batch-Eintrag hat das Feld nicht: `entry_mode()` liest ihn dann als `batch`. |
+| `interactions` | nur im Hintergrund-Modus: ordnet jedem Prompt-Schlüssel die ID seiner Interaktion bei Google zu. |
+| `cache` | nur bei Claude: `true`, wenn die Dateien eine Cache-Marke trugen. Einträge ohne das Feld gelten als „aus“. |
+| `description` | eine freie Beschreibung. Sie fehlt, bis im Tab „Jobs und Ergebnisse“ einmal „Speichern“ geklickt wurde (leer ist erlaubt). |
+| `state` | der Endzustand des Laufs. Gemini-Batch: der Zustand der Batch API, wie im Beispiel oben. OpenAI: der Status der Batch API in Kleinbuchstaben (`completed`, `failed`, `expired`, `cancelled`). Claude: der `processing_status` der Message Batches API, gesichert wird nur der Endzustand `ended`. Hintergrund: `completed`, `cancelled` oder `failed` (klein geschrieben, wie bei OpenAI). Er steht, wie `rows`, `error` und `api_model`, erst in der Datei, wenn der Lauf einen Endzustand hat, im Hintergrund also, wenn alle Interaktionen beendet sind. Ältere synchrone Einträge: siehe unten. |
+| `rows` | die Ergebniszeilen, eine je Prompt (siehe „Felder einer Ergebniszeile“). |
+| `error` | der Fehlertext des ganzen Laufs, sonst `null`. Bei Claude steht hier immer `null`: Die Message Batches API kennt keinen Fehler für den ganzen Batch, jeder Fehler gehört zu einer Zeile in `rows`. |
+| `api_model` | das Modell, das die API gemeldet hat: bei Gemini und OpenAI aus den Batch-Daten (`models/gemini-4-carbon`, `gpt-6-astra-<datum>`), bei Claude aus den Antworten, denn die Batch-Daten selbst nennen keines, im Hintergrund aus den Interaktionen. |
+| `group`, `chat` | nur ältere synchrone Einträge: die Zahl der Prompts pro Gespräch (`group`). Die ältesten kennen nur `chat` (alles ein Gespräch). |
 
-```json
-{
-  "name": "batch_<id>",
-  "provider": "OpenAI",
-  "label": "openai-20261110-0930",
-  "model": "gpt-6-astra",
-  "think": "high",
-  "max_out": 32768,
-  "state": "completed",
-  "api_model": "gpt-6-astra-<datum>"
-}
-```
+### Hintergrund-Einträge
 
-Die übrigen Felder (`pdf`, `pdfs`, `prompts`, `system`, `created`, `rows`, `error`) sind wie beim Batch-Eintrag oben.
-
-Claude-Eintrag (nur Batch): dieselben Felder, `provider` ist hier `Claude`. `name` ist die Batch-ID (`msgbatch_…`), `state` der `processing_status` der Message Batches API (gesichert wird nur der Endzustand `ended`), `api_model` das in den Antworten gemeldete Modell (die Batch-Daten selbst nennen keines). Dazu kommt das Feld `cache`: `true`, wenn die Dateien eine Cache-Marke trugen. Einträge ohne das Feld gelten als „aus“. Ein Feld `error` für den ganzen Batch gibt es bei Claude nicht, jeder Fehler gehört zu einer Zeile in `rows`:
-
-```json
-{
-  "name": "msgbatch_<id>",
-  "provider": "Claude",
-  "label": "claude-20261118-1050",
-  "model": "claude-sonnet-5-5",
-  "think": "high",
-  "max_out": 32768,
-  "cache": false,
-  "state": "ended",
-  "api_model": "claude-sonnet-5-5"
-}
-```
-
-**`provider` ist ein Pflichtfeld** (Issue #8): `Gemini` (`PROVIDER_GEMINI`), `OpenAI` (`PROVIDER_OPENAI`) oder `Claude` (`PROVIDER_CLAUDE`), in Batch-, Hintergrund-, OpenAI- und Claude-Einträgen. Neue Einträge schreiben es immer. Einträge von vor Issue #8 haben das Feld nicht und stammen alle von Gemini (auch die älteren synchronen). Die App ergänzt es nicht nachträglich (seit Issue #34 gibt es keine Migrationen mehr), liest solche Einträge aber als Gemini-Einträge: `entry_provider()` nennt Gemini, wenn das Feld fehlt oder der Wert unbekannt ist.
-
-Älterer synchroner Eintrag (den Modus gibt es nicht mehr, vorhandene Einträge bleiben les- und löschbar. Seine Zeilen wuchsen live):
-
-```json
-{
-  "name": "sync-20261028-143015-3f9a",
-  "provider": "Gemini",
-  "mode": "sync",
-  "state": "RUNNING",
-  "label": "sync-20261028-1430",
-  "model": "gemini-4-carbon",
-  "pdf": "Buch.pdf",
-  "pdfs": ["Buch.pdf"],
-  "prompts": {"prompt-1": "…", "prompt-2": "…"},
-  "system": "",
-  "think": "high",
-  "max_out": 65536,
-  "group": 2,
-  "rows": [],
-  "created": "2026-10-28T14:30:15"
-}
-```
-
-`state` schrieb zuletzt der Thread der alten App: `RUNNING`, `DONE`, `FAILED` (mit Feld `error`), `CANCELLED`. `INTERRUPTED` wird **nicht gespeichert**, sondern in `legacy_sync_panel()` abgeleitet: Steht `RUNNING` in der Datei (oder fehlt `state`), wurde der Lauf mit der App beendet, ein Thread lebt nicht mehr. Neue synchrone Einträge entstehen nicht. Der Eintrag wird weder abgefragt noch verändert, nur gelesen, übernommen, fortgesetzt oder gelöscht.
-
-Hintergrund-Eintrag (die Felder `state`, `rows`, `error`, `api_model` kommen erst, wenn alle Interaktionen beendet sind, wie beim Batch):
+Ein Hintergrund-Eintrag hat zusätzlich `mode` und `interactions`, `state` kommt wie beim Batch erst am Ende:
 
 ```json
 {
@@ -158,9 +125,15 @@ Hintergrund-Eintrag (die Felder `state`, `rows`, `error`, `api_model` kommen ers
 }
 ```
 
-`name` ist ein lokaler Name (`bg-<Datum>-<Uhrzeit>-<Zufall>`), `interactions` ordnet jedem Prompt-Schlüssel die ID seiner Interaktion bei Google zu. `state` ist `completed`, `cancelled` oder `failed` (klein geschrieben, wie bei OpenAI), solange eine Interaktion läuft, steht es nicht in der Datei. `api_model` ist das von der API gemeldete Modell. Google bewahrt die Interaktionen bei kostenpflichtigen Konten bis zu 55 Tage auf (in AI Studio auf 7, 14, 28 oder 55 Tage einstellbar), bei kostenlosen 1 Tag. Danach sind sie dort weg, das lokal gesicherte Endergebnis bleibt.
+Solange eine Interaktion läuft, steht `state` nicht in der Datei. Google bewahrt die Interaktionen bei kostenpflichtigen Konten bis zu 55 Tage auf (in AI Studio auf 7, 14, 28 oder 55 Tage einstellbar), bei kostenlosen 1 Tag. Danach sind sie dort weg, das lokal gesicherte Endergebnis bleibt.
 
-Eine Zeile in `rows` (alle Modi und Anbieter, erzeugt von `parse_line()`, bei OpenAI von `parse_openai_line()`, bei Claude von `parse_claude_line()` und im Hintergrund von `parse_interaction()`, dieselbe Form):
+### Ältere synchrone Einträge
+
+Den Modus gibt es nicht mehr, vorhandene Einträge bleiben les- und löschbar. Ihre Zeilen wuchsen live. `state` schrieb zuletzt der Thread der alten App: `RUNNING`, `DONE`, `FAILED` (mit Feld `error`), `CANCELLED`. `INTERRUPTED` wird **nicht gespeichert**, sondern in `legacy_sync_panel()` abgeleitet: Steht `RUNNING` in der Datei (oder fehlt `state`), wurde der Lauf mit der App beendet, ein Thread lebt nicht mehr. Neue synchrone Einträge entstehen nicht. Der Eintrag wird weder abgefragt noch verändert, nur gelesen, übernommen, fortgesetzt oder gelöscht.
+
+### Felder einer Ergebniszeile
+
+Eine Zeile in `rows` gilt für alle Modi und Anbieter und hat dieselbe Form. Erzeugt wird sie von `parse_line()` (Gemini-Batch), `parse_openai_line()` (OpenAI), `parse_claude_line()` (Claude) und `parse_interaction()` (Hintergrund), und alle vier bauen sie mit `new_row()`: Ein Test prüft, dass jeder genau die Felder von `Row` liefert.
 
 ```json
 {
@@ -176,11 +149,28 @@ Eine Zeile in `rows` (alle Modi und Anbieter, erzeugt von `parse_line()`, bei Op
 }
 ```
 
-`secs` gibt es nur in Zeilen älterer synchroner Einträge. `error` ist ein Text (bei Gemini auch das Fehlerobjekt der API, bei OpenAI immer als Text `code: Meldung`, bei Claude als Text `Art: Meldung (request_id: …)`). Bei OpenAI ist `usage` das `usage`-Objekt der Antwort, `out` die Ausgabe ohne Denk-Token, `finish` ist `STOP` (Status `completed`), `MAX_TOKENS` (`incomplete` wegen `max_output_tokens`) oder sonst der Grund bzw. Status. Bei Claude ist `usage` das `usage`-Objekt der Antwort, `in` die Summe aus `input_tokens`, `cache_read_input_tokens` und `cache_creation_input_tokens`, `cached` der gelesene Teil, `think` der Wert `output_tokens_details.thinking_tokens` (0, wenn er fehlt) und `out` die Ausgabe ohne Denk-Token. `finish` ist `STOP` (`end_turn`), `MAX_TOKENS` (`max_tokens`) oder sonst der `stop_reason` in Großbuchstaben, bei Anfragen ohne Antwort (Fehler, Abbruch, Ablauf) `unbekannt`. Abgebrochene und abgelaufene Anfragen tragen als `error` „Abgebrochen …“ bzw. „Abgelaufen …“. Im Hintergrund ist `usage` das `usage`-Objekt der Interaktion (`total_input_tokens` usw., über alle Schritte), der Text die Summe aller Schritte vom Typ `model_output`, `finish` ist `STOP` (Status `completed`), `MAX_TOKENS` (`incomplete`) oder der Status in Großbuchstaben. Übersprungene Prompts eines abgebrochenen Gesprächs (nur ältere synchrone Einträge) haben `error` = „Übersprungen: …“.
+| Feld | Bedeutung |
+|---|---|
+| `key` | der Schlüssel des Prompts im Eintrag (`prompt-1`, …), `?`, wenn die Ergebniszeile des Anbieters keinen nennt. |
+| `prompt` | der gesendete Prompt, leer, wenn der Eintrag den Schlüssel nicht kennt. |
+| `text` | der Antworttext ohne Denk-Teile. |
+| `model` | das Modell laut Antwort, `unbekannt`, wenn sie keines nennt. |
+| `finish` | der Abschlussgrund: `STOP`, `MAX_TOKENS` oder sonst der Grund der API (je Anbieter unten). |
+| `usage` | die Nutzungsdaten der Antwort, wie die API sie nennt. |
+| `error` | ein Text, bei Gemini auch das Fehlerobjekt der API, ohne Fehler `null` (je Anbieter unten). |
+| `in`, `cached`, `think`, `out` | die Token: Eingabe (einschließlich der aus dem Cache), davon aus dem Cache, Denken und Ausgabe ohne Denken. |
+| `secs` | nur in Zeilen älterer synchroner Einträge: die Dauer in Sekunden. |
 
-`label` ist der Name des Eintrags: eingetippt, aus dem Prompt erzeugt oder der Standardname `<Art>-<Datum>-<Uhrzeit>` (Art: `gemini` für einen Gemini-Batch, `background-gemini` im Hintergrund, `openai` oder `claude`; Gemini-Batches von vor Issue #7 heißen `batch-…` und Hintergrund-Einträge von vor Issue #32 `background-…`, beide behalten ihren Namen). `description` ist eine freie Beschreibung. Sie fehlt, bis im Tab „Jobs und Ergebnisse“ einmal „Speichern“ geklickt wurde (leer ist erlaubt). Beide ändert nur dieser Tab, der Anbieter behält den Namen vom Start (Claude bekommt nie einen).
+Was die vier Leser je Anbieter eintragen:
 
-Ältere Einträge können Felder nicht haben (`system`, `pdfs`, `think`, `group`, `description`, `state`, `rows` …). Neue Felder deshalb **immer optional** lesen (`.get()`). Ausnahme beim Schreiben ist `provider`: Es ist Pflicht (siehe oben). Gelesen wird es trotzdem mit `.get()` (`entry_provider()`), als Sicherheitsnetz.
+- **OpenAI** (`parse_openai_line()`): `error` ist immer ein Text `code: Meldung`. `usage` ist das `usage`-Objekt der Antwort, `out` die Ausgabe ohne Denk-Token. `finish` ist `STOP` (Status `completed`), `MAX_TOKENS` (`incomplete` wegen `max_output_tokens`) oder sonst der Grund bzw. Status.
+- **Claude** (`parse_claude_line()`): `error` ist ein Text `Art: Meldung (request_id: …)`. `usage` ist das `usage`-Objekt der Antwort, `in` die Summe aus `input_tokens`, `cache_read_input_tokens` und `cache_creation_input_tokens`, `cached` der gelesene Teil, `think` der Wert `output_tokens_details.thinking_tokens` (0, wenn er fehlt) und `out` die Ausgabe ohne Denk-Token. `finish` ist `STOP` (`end_turn`), `MAX_TOKENS` (`max_tokens`) oder sonst der `stop_reason` in Großbuchstaben, bei Anfragen ohne Antwort (Fehler, Abbruch, Ablauf) `unbekannt`. Abgebrochene und abgelaufene Anfragen tragen als `error` „Abgebrochen …“ bzw. „Abgelaufen …“.
+- **Hintergrund** (`parse_interaction()`): `usage` ist das `usage`-Objekt der Interaktion (`total_input_tokens` usw., über alle Schritte), der Text die Summe aller Schritte vom Typ `model_output`. `finish` ist `STOP` (Status `completed`), `MAX_TOKENS` (`incomplete`) oder der Status in Großbuchstaben.
+- **Ältere synchrone Einträge**: Übersprungene Prompts eines abgebrochenen Gesprächs haben `error` = „Übersprungen: …“.
+
+### Ältere Einträge und Zeilen
+
+Ältere Einträge können Felder nicht haben (`system`, `pdfs`, `think`, `group`, `description`, `state`, `rows` …), ältere Zeilen auch nicht (`model`, `finish`, `usage`). `Entry` und `Row` beschreiben, was die aktuelle Fassung schreibt, gelesen wird deshalb **immer optional** (`.get()`). Wie neue Felder dazukommen, steht in Abschnitt 9.1, Regel 3 und 4.
 
 ## `data/pdf_files.json`
 

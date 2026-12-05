@@ -29,7 +29,6 @@ Aufbau:   Diese Datei enthält nur die Oberfläche (Seitenleiste, Tabs, Formular
 import hashlib
 import logging
 import os
-from datetime import datetime
 
 import streamlit as st
 
@@ -49,6 +48,7 @@ from aibui.naming import choose_label, default_label, search_jobs
 from aibui.network import prefer_ipv4
 from aibui.openai_batch import start_openai_batch, upload_file_openai
 from aibui.providers import batch_info, entry_mode, entry_provider, make_client
+from aibui.records import new_entry
 from aibui.talk import entry_group, parse_conversation
 from aibui.views import effort_field, job_panel, model_field, show_costs
 
@@ -335,26 +335,19 @@ with tab_new:
                 elif provider == PROVIDER_OPENAI:
                     batch_id, keyed = start_openai_batch(client, model, uploaded, prompts, system.strip(), think,
                                                          max_out, title)
-                    # pdf und pdfs heißen aus Kompatibilität mit älteren Einträgen noch so, enthalten aber alle Dateinamen
-                    entry = {"name": batch_id, "provider": PROVIDER_OPENAI, "label": title, "model": model,
-                             "pdf": ", ".join(names) or None, "pdfs": names, "prompts": keyed, "system": system.strip(),
-                             "think": think, "max_out": int(max_out),
-                             "created": datetime.now().isoformat(timespec="seconds")}
+                    entry = new_entry(name=batch_id, provider=PROVIDER_OPENAI, label=title, model=model, names=names,
+                                      prompts=keyed, system=system.strip(), think=think, max_out=max_out)
                     mutate_jobs(rt.lock, lambda jobs: jobs.insert(0, entry))
                 elif provider == PROVIDER_CLAUDE:
                     batch_id, keyed = start_claude_batch(client, model, uploaded, prompts, system.strip(), think,
                                                          max_out, cache)
-                    entry = {"name": batch_id, "provider": PROVIDER_CLAUDE, "label": title, "model": model,
-                             "pdf": ", ".join(names) or None, "pdfs": names, "prompts": keyed, "system": system.strip(),
-                             "think": think, "max_out": int(max_out), "cache": cache,
-                             "created": datetime.now().isoformat(timespec="seconds")}
+                    entry = new_entry(name=batch_id, provider=PROVIDER_CLAUDE, label=title, model=model, names=names,
+                                      prompts=keyed, system=system.strip(), think=think, max_out=max_out, cache=cache)
                     mutate_jobs(rt.lock, lambda jobs: jobs.insert(0, entry))
                 else:
                     job, keyed = start_batch(client, model, uploaded, prompts, system.strip(), think, max_out, title)
-                    entry = {"name": job.name, "provider": PROVIDER_GEMINI, "label": title, "model": model,
-                             "pdf": ", ".join(names) or None, "pdfs": names, "prompts": keyed,
-                             "system": system.strip(), "think": think, "max_out": int(max_out),
-                             "created": datetime.now().isoformat(timespec="seconds")}
+                    entry = new_entry(name=job.name, provider=PROVIDER_GEMINI, label=title, model=model, names=names,
+                                      prompts=keyed, system=system.strip(), think=think, max_out=max_out)
                     mutate_jobs(rt.lock, lambda jobs: jobs.insert(0, entry))
                 status.update(label="Gestartet", state="complete")
             log.info("Gestartet: %s (%s)", entry["name"], provider)

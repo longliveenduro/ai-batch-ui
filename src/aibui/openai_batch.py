@@ -8,6 +8,7 @@ import time
 from .config import DATA_DIR, DONE, OPENAI_ENDPOINT, OPENAI_FILE_TTL, OPENAI_FILES_DB
 from .files import file_info
 from .logs import error_text, size_text
+from .records import Row, new_row
 from .rows import parse_results, pick
 
 log = logging.getLogger(__name__)
@@ -97,9 +98,9 @@ def openai_error_text(err):
     return str(err)
 
 
-def parse_openai_line(o, prompts):
-    """Eine Ergebniszeile des OpenAI-Batches (Ausgabe- oder Fehlerdatei) in eine Tabellenzeile überführen, in der Form
-    von parse_line(). OpenAI rechnet Denk-Token in output_tokens ein, die Zeile trennt sie: „Ausgabe“ ohne Denken."""
+def parse_openai_line(o, prompts) -> Row:
+    """Eine Ergebniszeile des OpenAI-Batches (Ausgabe- oder Fehlerdatei) in eine Tabellenzeile (Row) überführen. OpenAI
+    rechnet Denk-Token in output_tokens ein, die Zeile trennt sie: „Ausgabe“ ohne Denken."""
     key = o.get("custom_id", "?")
     resp = o.get("response") or {}
     body = resp.get("body") or {}
@@ -125,19 +126,19 @@ def parse_openai_line(o, prompts):
         err = f"Keine Antwort (Abschlussgrund: {finish})"
     usage = body.get("usage") or {}
     think = pick(usage.get("output_tokens_details") or {}, "reasoning_tokens")
-    return {
-        "key": key,
-        "prompt": prompts.get(key, ""),
-        "text": text,
-        "model": body.get("model") or "unbekannt",
-        "finish": finish,
-        "usage": usage,
-        "error": err,
-        "in": pick(usage, "input_tokens"),
-        "cached": pick(usage.get("input_tokens_details") or {}, "cached_tokens"),
-        "think": think,
-        "out": max(pick(usage, "output_tokens") - think, 0),
-    }
+    return new_row(
+        key=key,
+        prompt=prompts.get(key, ""),
+        text=text,
+        model=body.get("model") or "unbekannt",
+        finish=finish,
+        usage=usage,
+        error=err,
+        in_=pick(usage, "input_tokens"),
+        cached=pick(usage.get("input_tokens_details") or {}, "cached_tokens"),
+        think=think,
+        out=max(pick(usage, "output_tokens") - think, 0),
+    )
 
 
 def fetch_openai_batch(client, j):

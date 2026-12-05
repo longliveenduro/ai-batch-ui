@@ -11,6 +11,7 @@ from .config import (CLAUDE_CACHE_TTL, CLAUDE_FILE_MIN_LEFT, CLAUDE_FILE_TTL, CL
                      PROVIDER_CLAUDE)
 from .files import PDF_MIME, check_files, file_info
 from .logs import error_text, size_text
+from .records import Row, new_row
 from .rows import as_dict, pick, sort_rows
 
 log = logging.getLogger(__name__)
@@ -152,11 +153,11 @@ def claude_refusal_text(message):
     return f"Das Modell hat abgelehnt{category}" + (f": {details['explanation']}" if details.get("explanation") else ".")
 
 
-def parse_claude_line(o, prompts):
-    """Ein Ergebnis des Claude-Batches ({"custom_id": …, "result": {"type": …}}) in eine Tabellenzeile überführen,
-    in der Form von parse_line(). Eingabe zählt alle Eingabe-Token (auch die aus dem Cache gelesenen und die für den
-    Cache geschriebenen), „aus dem Cache“ nur die gelesenen. Claude rechnet Denk-Token in output_tokens ein, die
-    Zeile trennt sie, wenn die API sie ausweist: „Ausgabe“ ohne Denken."""
+def parse_claude_line(o, prompts) -> Row:
+    """Ein Ergebnis des Claude-Batches ({"custom_id": …, "result": {"type": …}}) in eine Tabellenzeile (Row)
+    überführen. Eingabe zählt alle Eingabe-Token (auch die aus dem Cache gelesenen und die für den Cache
+    geschriebenen), „aus dem Cache“ nur die gelesenen. Claude rechnet Denk-Token in output_tokens ein, die Zeile
+    trennt sie, wenn die API sie ausweist: „Ausgabe“ ohne Denken."""
     key = o.get("custom_id", "?")
     result = o.get("result") or {}
     kind = result.get("type")
@@ -179,19 +180,19 @@ def parse_claude_line(o, prompts):
     usage = message.get("usage") or {}
     cached = pick(usage, "cache_read_input_tokens")
     think = pick(usage.get("output_tokens_details") or {}, "thinking_tokens")
-    return {
-        "key": key,
-        "prompt": prompts.get(key, ""),
-        "text": text,
-        "model": message.get("model") or "unbekannt",
-        "finish": finish,
-        "usage": usage,
-        "error": err,
-        "in": pick(usage, "input_tokens") + cached + pick(usage, "cache_creation_input_tokens"),
-        "cached": cached,
-        "think": think,
-        "out": max(pick(usage, "output_tokens") - think, 0),
-    }
+    return new_row(
+        key=key,
+        prompt=prompts.get(key, ""),
+        text=text,
+        model=message.get("model") or "unbekannt",
+        finish=finish,
+        usage=usage,
+        error=err,
+        in_=pick(usage, "input_tokens") + cached + pick(usage, "cache_creation_input_tokens"),
+        cached=cached,
+        think=think,
+        out=max(pick(usage, "output_tokens") - think, 0),
+    )
 
 
 def fetch_claude_batch(client, j):

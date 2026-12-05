@@ -1,0 +1,89 @@
+"""Ergebniszeilen und Verlaufseinträge als benannte Strukturen (Issue #60): die Typen Row und Entry und die
+Konstruktoren new_row() und new_entry(). Parser und Start bauen Zeilen und Einträge nur über sie, nie als Dict-Literal.
+
+Ein TypedDict ist zur Laufzeit ein gewöhnliches dict: Das JSON in data/batch_jobs.json und die Feldnamen bleiben, wie
+sie waren, und zur Laufzeit wird nichts geprüft. Die Typen nennen jedes Feld einmal mit seinem Typ (für Editor und
+Typprüfer), die Konstruktoren setzen die Standardwerte, und ein falsch geschriebener Name beim Bauen ist ein TypeError.
+Was die Felder bedeuten, steht in Abschnitt 7. Das Modul kommt ohne Streamlit und ohne andere Module von aibui aus.
+"""
+from datetime import datetime
+from typing import Any, NotRequired, TypedDict, cast
+
+# Funktionale Schreibweise, weil „in“ ein reserviertes Wort ist: Die Klassenschreibweise lässt es nicht zu.
+Row = TypedDict("Row", {
+    "key": str,
+    "prompt": str,
+    "text": str,
+    "model": str,
+    "finish": str,
+    "usage": dict[str, Any],
+    "error": str | dict[str, Any] | None,  # bei Gemini auch das Fehlerobjekt der API
+    "in": int,
+    "cached": int,
+    "think": int,
+    "out": int,
+    "secs": NotRequired[int],  # nur in Zeilen älterer synchroner Einträge
+})
+
+
+class Entry(TypedDict):
+    # Pflichtfelder: new_entry() schreibt sie bei jedem neuen Eintrag. Ältere Einträge haben nicht alle (provider,
+    # pdfs, system, think, max_out), darum wird mit .get() gelesen (Abschnitt 9.1, Regel 3).
+    name: str
+    provider: str
+    label: str
+    model: str
+    pdf: str | None
+    pdfs: list[str]
+    prompts: dict[str, str]
+    system: str
+    think: str
+    max_out: int
+    created: str
+    # je nach Betriebsart oder Anbieter
+    mode: NotRequired[str]
+    interactions: NotRequired[dict[str, str]]
+    cache: NotRequired[bool]
+    # kommen später dazu: Beschreibung ändern, Endzustand sichern
+    description: NotRequired[str]
+    state: NotRequired[str]
+    rows: NotRequired[list[Row]]
+    error: NotRequired[str | None]
+    api_model: NotRequired[str | None]
+    # nur ältere synchrone Einträge
+    group: NotRequired[int]
+    chat: NotRequired[bool]
+
+
+def new_row(*, key: str, model: str, finish: str, prompt: str = "", text: str = "",
+            usage: dict[str, Any] | None = None, error: str | dict[str, Any] | None = None, in_: int = 0,
+            cached: int = 0, think: int = 0, out: int = 0) -> Row:
+    """Eine Ergebniszeile. Alle Angaben sind benannt, ein falsch geschriebener Name ist ein TypeError. in_ ist das Feld
+    „in“ (Eingabe-Token), denn das Wort ist in Python reserviert. Ohne Angabe sind die Texte leer, die Token 0, usage
+    leer und error None."""
+    return {"key": key, "prompt": prompt, "text": text, "model": model, "finish": finish,
+            "usage": {} if usage is None else usage, "error": error, "in": in_, "cached": cached, "think": think,
+            "out": out}
+
+
+def new_entry(*, name: str, provider: str, label: str, model: str, names: list[str], prompts: dict[str, str],
+              system: str, think: str, max_out: int, mode: str | None = None,
+              interactions: dict[str, str] | None = None, cache: bool | None = None,
+              created: str | None = None) -> Entry:
+    """Ein neuer Verlaufseintrag ohne Endzustand (state, rows, error und api_model kommen später). names sind die Namen
+    aller angehängten Dateien in der Reihenfolge der Anfrage: pdf (durch Komma getrennt, ohne Dateien None) und pdfs
+    heißen aus der Zeit, als nur PDFs möglich waren, noch so (Abschnitt 7). mode, interactions und cache stehen nur im
+    Eintrag, wenn sie angegeben sind, auch cache=False. created ist ohne Angabe der Zeitpunkt jetzt, auf die Sekunde."""
+    # Die Reihenfolge der Felder ist die der früheren Literale: So sieht data/batch_jobs.json unverändert aus. Der
+    # Eintrag wächst darum Schritt für Schritt, ein Literal mit bedingten Feldern kennt der Typprüfer nicht.
+    entry: dict[str, Any] = {"name": name, "provider": provider}
+    if mode is not None:
+        entry["mode"] = mode
+    entry |= {"label": label, "model": model, "pdf": ", ".join(names) or None, "pdfs": list(names),
+              "prompts": prompts, "system": system, "think": think, "max_out": int(max_out)}
+    if cache is not None:
+        entry["cache"] = cache
+    if interactions is not None:
+        entry["interactions"] = interactions
+    entry["created"] = created or datetime.now().isoformat(timespec="seconds")
+    return cast(Entry, entry)
