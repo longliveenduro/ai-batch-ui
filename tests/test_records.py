@@ -1,5 +1,6 @@
 """Ergebniszeilen und Verlaufseinträge als benannte Strukturen (Issue #60): Row, Entry, new_row() und new_entry() in
-records.py. Die Typen ändern nichts am Format: Zur Laufzeit sind sie gewöhnliche dicts, das JSON im Verlauf bleibt."""
+records.py. Die Typen ändern nichts am Format: Zur Laufzeit sind sie gewöhnliche dicts, das JSON im Verlauf bleibt.
+Dazu (Issue #69) eine Prüfung der Lesezugriffe im Quelltext gegen die Felder der Typen."""
 import ast
 import json
 import re
@@ -8,9 +9,10 @@ from datetime import datetime
 import pytest
 
 from fakes import claude_errored, make_claude_message, make_interaction, make_openai_body
-from helpers import (PACKAGE_DIR, PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, SOURCE_FILES, background_entry,
-                     batch_entry, claude_entry, finished_background, finished_batch, finished_claude_batch,
-                     finished_openai_batch, openai_entry, read_history, row, sync_entry, write_history)
+from helpers import (PACKAGE_DIR, PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, ROOT, SOURCE_FILES,
+                     background_entry, batch_entry, claude_entry, finished_background, finished_batch,
+                     finished_claude_batch, finished_openai_batch, openai_entry, read_history, row, sync_entry,
+                     write_history)
 
 PROMPTS = {"prompt-1": "Frage"}
 
@@ -212,6 +214,50 @@ def test_the_entries_of_the_helpers_include_ones_that_lack_required_fields(app):
 def test_the_row_of_the_test_helper_uses_only_fields_of_Row(app):
     assert set(row()) == app.Row.__required_keys__
     assert set(row(secs=7)) == app.Row.__required_keys__ | {"secs"} and set(row(secs=7)) <= set(app.Row.__annotations__)
+
+
+# ---------- Lesen: jeder gelesene Schlüssel ist ein Feld von Entry bzw. Row (Issue #69) ----------
+# Beim Bauen ist ein falsch geschriebener Feldname ein TypeError, beim Lesen bleibt er stumm: j.get("provder") liefert
+# nur None (Abschnitt 9.1, Regel 3 verlangt .get() für Felder, die ältere Einträge nicht haben), und auch ein Typprüfer
+# meldet es nicht. Die Variablennamen im Code dagegen sind verlässlich. Darum sucht der Test mit ast jeden Zugriff
+# name["…"] und name.get("…") mit einem Text als Schlüssel und prüft, dass der Schlüssel ein Feld des Typs ist, den der
+# Name trägt. Kommt ein neuer Variablenname für einen Eintrag oder eine Zeile dazu, gehört er in diese Tabelle. Andere
+# Dicts (z. B. der Ergebnisstand info) bleiben außen vor.
+RECORD_VARIABLES = {"j": "Entry", "x": "Entry", "entry": "Entry", "r": "Row", "row": "Row"}
+
+
+def record_reads(source):
+    """Die lesenden Zugriffe name["…"] und name.get("…") mit einem Text als Schlüssel auf einen Namen aus
+    RECORD_VARIABLES, als (Typ, Name, Schlüssel, Zeile) nach Zeile geordnet. Schreibende Zugriffe (name["…"] = …) und
+    Schlüssel, die kein Text-Literal sind (name[feld]), zählen nicht."""
+    reads = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load):
+            owner, key = node.value, node.slice
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get"
+              and node.args):
+            owner, key = node.func.value, node.args[0]
+        else:
+            continue
+        if (isinstance(owner, ast.Name) and owner.id in RECORD_VARIABLES and isinstance(key, ast.Constant)
+                and isinstance(key.value, str)):
+            reads.append((RECORD_VARIABLES[owner.id], owner.id, key.value, key.lineno))
+    return sorted(reads, key=lambda read: read[3])
+
+
+def test_every_read_of_an_entry_or_a_row_names_a_field_of_Entry_or_Row(app):
+    """Ein Tippfehler wie j.get("provder") liefert nur None und fiele sonst nie auf (Abschnitt 9.1, Regel 3 und 4)."""
+    fields = {name: {*type_.__required_keys__, *type_.__optional_keys__}
+              for name, type_ in (("Entry", app.Entry), ("Row", app.Row))}
+    seen, wrong = set(), []
+    for path in SOURCE_FILES:  # das Hauptskript und alle Module von aibui
+        for type_name, variable, key, line in record_reads(path.read_text("utf-8")):
+            seen.add(type_name)
+            if key not in fields[type_name]:
+                wrong.append(f"{path.relative_to(ROOT).as_posix()}:{line}: „{key}“ ist kein Feld von {type_name} "
+                             f"(gelesen über {variable})")
+    assert seen == set(fields), f"Zugriffe nur auf {sorted(seen)} gefunden: Stimmen die Namen in RECORD_VARIABLES noch?"
+    assert not wrong, "\n".join(wrong)
 
 
 # ---------- Aufbau des Moduls ----------
