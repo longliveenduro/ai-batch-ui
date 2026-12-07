@@ -22,9 +22,8 @@ Dokumentationsstand: 01.11.2026 (Python 3.12, Streamlit 1.66, google-genai 2.34)
 9. [Weiterentwickeln](docs/09-weiterentwickeln.md): Spielregeln, Rezepte, Tests, Checkliste, GitHub Actions
 10. [Fehlersuche](docs/10-fehlersuche.md)
 11. [Bekannte Einschränkungen und Ideen](docs/11-einschraenkungen-und-ideen.md)
-12. [Sicherheit und Datenschutz](docs/12-sicherheit-und-datenschutz.md)
-13. [Verifikationsstand und Quellen](docs/13-verifikationsstand-und-quellen.md): womit die Aussagen geprüft sind, Quellen der Anbieter
-14. [Glossar](docs/14-glossar.md): Begriffe wie Prompt-Cache, Long Decode, Fragment und Klartext
+12. [Verifikationsstand und Quellen](docs/13-verifikationsstand-und-quellen.md): womit die Aussagen geprüft sind, Quellen der Anbieter
+13. [Glossar](docs/14-glossar.md): Begriffe wie Prompt-Cache, Long Decode, Fragment und Klartext
 
 Die Abschnitte 2 und 4 bis 14 stehen als eigene Dateien im Ordner `docs/`, der Dateiname beginnt mit der Abschnittsnummer. Die Nummern bleiben gültig: Ein Verweis wie „Abschnitt 6.6“ in der Doku, im Quelltext oder in den Tests meint `docs/06-konfiguration.md`. Wer die App nur benutzt, braucht meist die Abschnitte 3, 4 und 10. Wer sie weiterentwickelt (von Hand oder mit Claude), beginnt mit Abschnitt 9.
 
