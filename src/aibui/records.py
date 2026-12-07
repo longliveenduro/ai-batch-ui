@@ -1,5 +1,6 @@
 """Ergebniszeilen und Verlaufseinträge als benannte Strukturen (Issue #60): die Typen Row und Entry und die
 Konstruktoren new_row() und new_entry(). Parser und Start bauen Zeilen und Einträge nur über sie, nie als Dict-Literal.
+Dazu keyed_prompts(): der Schlüssel jeder Einzelanfrage (Issue #61), an der einen Stelle, an der er entsteht.
 
 Ein TypedDict ist zur Laufzeit ein gewöhnliches dict: Das JSON in data/batch_jobs.json und die Feldnamen bleiben, wie
 sie waren, und zur Laufzeit wird nichts geprüft. Die Typen nennen jedes Feld einmal mit seinem Typ (für Editor und
@@ -64,6 +65,14 @@ def new_row(*, key: str, model: str, finish: str, prompt: str = "", text: str = 
     return {"key": key, "prompt": prompt, "text": text, "model": model, "finish": finish,
             "usage": {} if usage is None else usage, "error": error, "in": in_, "cached": cached, "think": think,
             "out": out}
+
+
+def keyed_prompts(prompts: list[str]) -> dict[str, str]:
+    """Die Prompts eines Laufs je Schlüssel: prompt-1, prompt-2, … in der Reihenfolge der Liste. Der Schlüssel ist bei
+    jedem Anbieter die Kennung der Einzelanfrage (key bei Gemini, custom_id bei OpenAI und Claude, der Schlüssel der
+    Interaktion im Hintergrund-Modus), steht im Feld prompts des Eintrags und kommt als Feld key in der Ergebniszeile
+    zurück. sort_rows() in rows.py liest die Nummer wieder heraus. Alle vier Starts nehmen ihn von hier (Issue #61)."""
+    return {f"prompt-{i}": p for i, p in enumerate(prompts, 1)}
 
 
 def new_entry(*, name: str, provider: str, label: str, model: str, names: list[str], prompts: dict[str, str],

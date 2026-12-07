@@ -8,7 +8,7 @@ import time
 from .config import DATA_DIR, DONE, OPENAI_ENDPOINT, OPENAI_FILE_TTL, OPENAI_FILES_DB
 from .files import file_info
 from .logs import error_text, size_text
-from .records import Row, new_row
+from .records import Row, keyed_prompts, new_row
 from .rows import parse_results, pick
 
 log = logging.getLogger(__name__)
@@ -72,10 +72,8 @@ def openai_request(model, files, prompt, system, effort, max_out):
 
 def start_openai_batch(client, model, files, prompts, system, effort, max_out, label):
     """JSONL bauen (je Prompt eine Zeile), hochladen, Batch anlegen. Gibt (Batch-ID, Prompts je Schlüssel) zurück."""
-    lines, keyed = [], {}
-    for i, p in enumerate(prompts, 1):
-        key = f"prompt-{i}"
-        keyed[key] = p
+    lines, keyed = [], keyed_prompts(prompts)
+    for key, p in keyed.items():
         body = openai_request(model, files, p, system, effort, max_out)
         lines.append(json.dumps({"custom_id": key, "method": "POST", "url": OPENAI_ENDPOINT, "body": body},
                                 ensure_ascii=False))

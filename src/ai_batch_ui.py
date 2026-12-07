@@ -26,29 +26,24 @@ Namen:    Ist das Feld „Name“ leer, erzeugt ein kleines Gemini-Modell (Vorei
 Aufbau:   Diese Datei enthält nur die Oberfläche (Seitenleiste, Tabs, Formular, Start-Handler). Die Logik steht
           im Paket aibui/ neben dieser Datei (Übersicht in der README, Abschnitt 8).
 """
-import hashlib
 import logging
 import os
 
 import streamlit as st
 
-from aibui.background import start_background
-from aibui.claude_batch import start_claude_batch, upload_file_claude
 from aibui.config import (BATCH_MAX_OUT, BG_DEFAULT_OUT, BG_MAX_OUT, CLAUDE_MAX_OUT, DEFAULT_NAME_MODEL,
                           DEFAULT_NAME_THINK, DONE, FORM_KEYS, HINT, MAX_POLL_ERRORS, MODE_BATCH, MODE_BG,
                           NAME_SOURCE_CHARS, NAME_THINK_LEVELS, OPENAI_MAX_OUT, POLL_SECONDS, PROVIDER_CLAUDE,
                           PROVIDER_GEMINI, PROVIDER_OPENAI, PROVIDERS, SEPARATOR, TABS, TALK_NEW, prepare_folders)
-from aibui.drive import drive_fetch, drive_id, drive_service
+from aibui.drive import drive_id, recent_pdfs
 from aibui.files import check_files, types_overview
 from aibui.forms import delete_entry, entry_label, generate_title, reuse_inputs, save_details
-from aibui.gemini import start_batch, upload_file
-from aibui.history import load_jobs, mutate_jobs, runtime
+from aibui.history import load_jobs, runtime
 from aibui.logs import error_text, log_hint, setup_logging
-from aibui.naming import choose_label, default_label, search_jobs
+from aibui.naming import default_label, label_kind, search_jobs
 from aibui.network import prefer_ipv4
-from aibui.openai_batch import start_openai_batch, upload_file_openai
 from aibui.providers import batch_info, entry_mode, entry_provider, make_client
-from aibui.records import new_entry
+from aibui.starts import NamingSettings, StartRequest, run_start
 from aibui.talk import entry_group, parse_conversation
 from aibui.views import effort_field, job_panel, model_field, show_costs
 
@@ -150,11 +145,7 @@ with tab_new:
         st.markdown("**PDFs aus Google Drive hinzufügen** (optional)")
         if st.button("Meine PDFs aus Drive laden"):
             try:
-                res = drive_service().files().list(
-                    q="mimeType='application/pdf' and trashed=false", orderBy="modifiedTime desc",
-                    pageSize=50, fields="files(id,name)", supportsAllDrives=True, includeItemsFromAllDrives=True,
-                ).execute()
-                st.session_state["drive_pdfs"] = {f"{f['name']} [{f['id'][:6]}]": f["id"] for f in res["files"]}
+                st.session_state["drive_pdfs"] = recent_pdfs()
             except Exception as e:
                 log.exception("Drive-Zugriff fehlgeschlagen")
                 st.error(f"Drive-Zugriff fehlgeschlagen: {error_text(e)}. Falls der Login hängt, "
@@ -229,10 +220,7 @@ with tab_new:
         max_out = c2.number_input("Max. Ausgabe-Token", min_value=256, max_value=BATCH_MAX_OUT, step=1024, key="max_batch",
                                   help="Im Batch-Betrieb begrenzt die API die Ausgabe auf 32768 Token. Mehr geht im "
                                        "Modus „Hintergrund“ (Long Decode).")
-    # Art des Eintrags: gibt den Standardnamen (gemini-…, background-gemini-…, openai-…, claude-…) und den Schlüssel
-    # des Namensfelds vor. Ein Batch heißt nach dem Anbieter, denn „batch“ gibt es bei allen. Ein Lauf im Hintergrund nennt
-    # Modus und Anbieter: Den Modus gibt es nur bei Gemini, der Name unterscheidet ihn von Batches.
-    kind = {PROVIDER_OPENAI: "openai", PROVIDER_CLAUDE: "claude"}.get(provider, "background-gemini" if bg else "gemini")
+    kind = label_kind(provider, bg)  # gibt den Standardnamen und den Schlüssel des Namensfelds vor
     naming_on = auto_name and bool(keys[PROVIDER_GEMINI])  # sonst gilt der Standardname
     label = c3.text_input("Name", key="label_" + kind,
                           placeholder="automatisch aus dem Prompt" if naming_on else default_label(kind),
@@ -301,55 +289,21 @@ with tab_new:
         step = {"text": "Bereite Anfragen vor …"}  # der Schritt, an dem ein Fehler auftritt (Issue #52)
         status = None
 
-        def go(text):
+        def progress(text):
             """Zeigt den Schritt im Statusfeld und merkt ihn für die Fehlermeldung."""
             step["text"] = text
             status.update(label=text + HINT)
 
         try:
             with st.status("Bereite Anfragen vor …" + HINT) as status:
-                files = [(f.name, f.getvalue()) for f in uploads]
-                if drive_refs:
-                    go("Lade PDFs aus Google Drive …")
-                    files += [drive_fetch(ref) for ref in drive_refs]
-                unique, seen = [], set()
-                for fname, data in files:  # gleiche Dateien nur einmal senden
-                    digest = hashlib.sha256(data).hexdigest()
-                    if digest not in seen:
-                        seen.add(digest)
-                        unique.append((fname, data))
-                names, uploaded = [n for n, _ in unique], []
-                upload = {PROVIDER_OPENAI: upload_file_openai, PROVIDER_CLAUDE: upload_file_claude}.get(provider,
-                                                                                                    upload_file)
-                for k, (fname, data) in enumerate(unique, 1):
-                    go(f"Lade Datei {k} von {len(unique)} zu {provider} hoch …")
-                    uploaded.append(upload(client, fname, data))
-                if naming_on and not label.strip():
-                    go("Erzeuge den Namen …")
-                title, generated, name_error = choose_label(label, kind, prompts, gemini_client, name_model, name_think,
-                                                            auto_name)
-                go("Starte …")
-                if bg:
-                    entry = start_background(client, rt, model, uploaded, names, prompts, system.strip(), think,
-                                             max_out, title)
-                elif provider == PROVIDER_OPENAI:
-                    batch_id, keyed = start_openai_batch(client, model, uploaded, prompts, system.strip(), think,
-                                                         max_out, title)
-                    entry = new_entry(name=batch_id, provider=PROVIDER_OPENAI, label=title, model=model, names=names,
-                                      prompts=keyed, system=system.strip(), think=think, max_out=max_out)
-                    mutate_jobs(rt.lock, lambda jobs: jobs.insert(0, entry))
-                elif provider == PROVIDER_CLAUDE:
-                    batch_id, keyed = start_claude_batch(client, model, uploaded, prompts, system.strip(), think,
-                                                         max_out, cache)
-                    entry = new_entry(name=batch_id, provider=PROVIDER_CLAUDE, label=title, model=model, names=names,
-                                      prompts=keyed, system=system.strip(), think=think, max_out=max_out, cache=cache)
-                    mutate_jobs(rt.lock, lambda jobs: jobs.insert(0, entry))
-                else:
-                    job, keyed = start_batch(client, model, uploaded, prompts, system.strip(), think, max_out, title)
-                    entry = new_entry(name=job.name, provider=PROVIDER_GEMINI, label=title, model=model, names=names,
-                                      prompts=keyed, system=system.strip(), think=think, max_out=max_out)
-                    mutate_jobs(rt.lock, lambda jobs: jobs.insert(0, entry))
+                request = StartRequest(
+                    provider=provider, background=bg, model=model, uploads=[(f.name, f.getvalue()) for f in uploads],
+                    drive_refs=drive_refs, prompts=prompts, system=system.strip(), think=think, max_out=max_out,
+                    cache=cache, label=label,
+                    naming=NamingSettings(auto=naming_on, get_client=gemini_client, model=name_model, think=name_think))
+                entry, generated, name_error = run_start(client, rt, request, progress)
                 status.update(label="Gestartet", state="complete")
+            title = entry["label"]
             log.info("Gestartet: %s (%s)", entry["name"], provider)
             st.session_state["sel"] = entry_label(entry)  # der neue Eintrag ist im Jobs-Tab vorausgewählt
             st.session_state["jobs_search"] = ""  # und eine Suche dort würde ihn vielleicht verstecken

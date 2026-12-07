@@ -413,12 +413,12 @@ def test_a_file_that_is_gone_at_the_provider_is_logged_before_it_is_uploaded_aga
     assert lines[1].startswith("Gemini: lade „buch.pdf“ hoch")
 
 
-def test_background_runs_are_logged_and_a_failing_start_names_the_prompt(app, rt, home, caplog):
+def test_background_runs_are_logged_and_a_failing_start_names_the_prompt(app, home, caplog):
     fake = FakeGemini(interaction_create_errors={1: InteractionsError(400, "ungültig")})
-    names, files = ["A.pdf"], [SimpleNamespace(uri="https://example.test/v1beta/files/pdf1")]
+    files = [SimpleNamespace(uri="https://example.test/v1beta/files/pdf1")]
     with caplog.at_level(logging.INFO, logger="aibui"):
         with pytest.raises(RuntimeError):
-            app.start_background(fake, rt, "gemini-4-carbon", files, names, ["P1", "P2", "P3"], "", "high", 1000, "lang")
+            app.start_background(fake, "gemini-4-carbon", files, ["P1", "P2", "P3"], "", "high", 1000)
     lines = messages(caplog, "aibui.background")
     assert lines[0] == "Gemini: Hintergrund-Lauf 1 von 3 gestartet: v1_fake000001"
     assert lines[1] == ("Gemini: Prompt 2 von 3 ließ sich nicht starten, die 1 gestarteten Läufe werden abgebrochen: "
@@ -427,18 +427,20 @@ def test_background_runs_are_logged_and_a_failing_start_names_the_prompt(app, rt
 
 
 def test_a_started_background_entry_is_logged_with_its_runs(app, rt, home, caplog):
-    files = [SimpleNamespace(uri="https://example.test/v1beta/files/pdf1")]
+    """Seit Issue #61 baut und speichert run_start() den Eintrag, das Protokoll dazu steht darum bei aibui.starts."""
+    request = app.StartRequest(provider=PROVIDER_GEMINI, background=True, model="gemini-4-carbon", prompts=["P1", "P2"],
+                               uploads=[("A.pdf", b"%PDF")], think="high", max_out=1000, label="lang")
     with caplog.at_level(logging.INFO, logger="aibui"):
-        entry = app.start_background(FakeGemini(), rt, "gemini-4-carbon", files, ["A.pdf"], ["P1", "P2"], "", "high", 1000,
-                                     "lang")
-    assert f"Gemini: Eintrag {entry['name']} mit 2 Hintergrund-Lauf/-Läufen gespeichert" in messages(caplog, "aibui.background")
+        entry = app.run_start(FakeGemini(), rt, request, lambda text: None).entry
+    saved = f"Gemini: Eintrag {entry['name']} mit 2 Hintergrund-Lauf/-Läufen gespeichert"
+    assert saved in messages(caplog, "aibui.starts")
 
 
-def test_rate_limited_starts_log_each_wait(app, rt, home, fake_time, caplog):
+def test_rate_limited_starts_log_each_wait(app, home, fake_time, caplog):
     fake = FakeGemini(interaction_create_errors={0: InteractionsError(429), 1: InteractionsError(429)})
     files = [SimpleNamespace(uri="https://example.test/v1beta/files/pdf1")]
     with caplog.at_level(logging.WARNING, logger="aibui"):
-        app.start_background(fake, rt, "gemini-4-carbon", files, ["A.pdf"], ["P1"], "", "high", 1000, "lang")
+        app.start_background(fake, "gemini-4-carbon", files, ["P1"], "", "high", 1000)
     assert messages(caplog, "aibui.background") == ["Gemini: Ratenbegrenzung (429), neuer Versuch in 10 s",
                                                    "Gemini: Ratenbegrenzung (429), neuer Versuch in 20 s"]
 

@@ -153,6 +153,19 @@ def test_batch_start_sends_both_pdfs_and_stores_the_entry(use_fake, home, app):
     assert (home / "data" / "pdf_files.json").exists() and list((home / "data").glob("requests_*.jsonl"))
 
 
+def test_the_system_instruction_is_sent_and_stored_without_the_blanks_around_it(use_fake, home):
+    """Der Start-Handler übergibt die Systemanweisung getrimmt an run_start() (Issue #61), Leerraum außen entfällt."""
+    fake = use_fake()
+    at = new_app()
+    at.run()
+    at.text_area(key="system").set_value("  Sei kurz.  \n")
+    set_prompts(at, "Erster Prompt")
+    click(at, "Batch starten")
+    assert not at.exception and not at.error
+    assert fake.batch_requests[0]["request"]["system_instruction"] == {"parts": [{"text": "Sei kurz."}]}
+    assert read_history(home)[0]["system"] == "Sei kurz."
+
+
 def test_batch_start_sends_documents_images_and_text_with_their_own_mime_types(use_fake, home):
     fake = use_fake()
     at = new_app()

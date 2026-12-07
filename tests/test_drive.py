@@ -158,3 +158,21 @@ def test_drive_fetch_exports_google_documents_as_pdf(app, drive):
 def test_drive_fetch_rejects_other_file_types(app, drive):
     with pytest.raises(ValueError, match="kein PDF"):
         app.drive_fetch("id-docx")
+
+
+# ---------- Liste der zuletzt geänderten PDFs (Issue #61: der Aufruf steht in drive.py, nicht im Hauptskript) -------
+def test_recent_pdfs_maps_the_display_name_with_a_short_id_to_the_file_id(app, drive):
+    assert app.recent_pdfs() == {"Buch.pdf [id-pdf]": "id-pdf", "Notizen [id-ohn]": "id-ohne-endung"}
+
+
+def test_recent_pdfs_asks_for_the_newest_pdfs_outside_the_trash_including_shared_drives(app, drive):
+    app.recent_pdfs()
+    assert drive.listed == [{
+        "q": "mimeType='application/pdf' and trashed=false", "orderBy": "modifiedTime desc", "pageSize": 50,
+        "fields": "files(id,name)", "supportsAllDrives": True, "includeItemsFromAllDrives": True}]
+
+
+def test_recent_pdfs_tells_equal_names_apart_by_the_start_of_the_id(app, monkeypatch, home):
+    install_drive(monkeypatch, home, FakeDrive({
+        "abcdef-1": ("Bericht.pdf", PDF, b"1"), "uvwxyz-2": ("Bericht.pdf", PDF, b"2")}))
+    assert app.recent_pdfs() == {"Bericht.pdf [abcdef]": "abcdef-1", "Bericht.pdf [uvwxyz]": "uvwxyz-2"}

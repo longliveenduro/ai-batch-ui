@@ -15,11 +15,11 @@ Ein Modul von `aibui` importiert nur Module, die in dieser Tabelle über ihm ste
 | `src/aibui/network.py` | Netzwerk (Issue #52), ohne Streamlit: `prefer_ipv4()` (ersetzt `socket.getaddrinfo` durch eine Fassung, die den Servern aus `IPV4_FIRST_HOSTS` ihre IPv4-Adressen vor die IPv6-Adressen stellt, das Hauptskript ruft es bei jedem Rerun auf), `ipv4_first()` (die stabile Umordnung) und `is_listed()` (gehört ein Rechnername dazu) |
 | `src/aibui/files.py` | Dateien als Eingabe (Issue #16), ohne Streamlit und SDK: `FILE_TYPES` (Endung → Art und MIME-Typ), `TEXT_EXTENSIONS`, `PROVIDER_KINDS` (welche Arten ein Anbieter annimmt), `PROVIDER_EXCLUDED` (Endungen, die er trotz passender Art ablehnt), `file_info()` (Art und MIME-Typ einer Datei, `ValueError` bei unbekanntem Typ), `excluded_problem()` (Meldung zu einer abgelehnten Endung), `check_files()` (Meldungen zu Dateien, die der gewählte Anbieter nicht annimmt), `types_overview()` (Hilfetext am Datei-Feld), `mime_kind()` (Art zu einem MIME-Typ, zugleich der Inhaltstyp der Interactions API) und `file_mime()` (MIME-Typ einer hochgeladenen Gemini-Datei) |
 | `src/aibui/history.py` | `runtime()` (prozessweit: `lock`, die Sperre für den Verlauf), `load_jobs()`, `mutate_jobs(lock, change)` |
-| `src/aibui/records.py` | Ergebniszeilen und Verlaufseinträge als benannte Strukturen (Issue #60), ohne Streamlit und ohne ein anderes Modul von `aibui`: `Row` und `Entry` (`TypedDict`: alle Felder mit ihren Typen, Abschnitt 7 sagt, was sie bedeuten), `new_row()` und `new_entry()` (Konstruktoren mit Standardwerten: Zeilenleser und Start bauen Zeilen und Einträge nur darüber) |
+| `src/aibui/records.py` | Ergebniszeilen und Verlaufseinträge als benannte Strukturen (Issue #60), ohne Streamlit und ohne ein anderes Modul von `aibui`: `Row` und `Entry` (`TypedDict`: alle Felder mit ihren Typen, Abschnitt 7 sagt, was sie bedeuten), `new_row()` und `new_entry()` (Konstruktoren mit Standardwerten: Zeilenleser und `run_start()` bauen Zeilen und Einträge nur darüber) und `keyed_prompts()` (der Schlüssel jeder Einzelanfrage, `prompt-1`, `prompt-2`, …: Alle vier Starts nehmen ihn von hier, Issue #61) |
 | `src/aibui/rows.py` | Zeilenleser für Gemini und Hilfen: `pick()`, `parse_line()` (Batch), `sort_rows()` (Zeilen nach der Nummer im Schlüssel ordnen), `parse_results()` (mit wählbarem Zeilenleser), für den Hintergrund-Modus `as_dict()` und `parse_interaction()` |
-| `src/aibui/drive.py` | `drive_service()` (OAuth, Neuanmeldung bei `RefreshError`), `drive_id()` (ID aus Link), `drive_fetch()` (PDF laden/exportieren) |
+| `src/aibui/drive.py` | `drive_service()` (OAuth, Neuanmeldung bei `RefreshError`), `drive_id()` (ID aus Link), `recent_pdfs()` (die 50 zuletzt geänderten PDFs als `{Anzeigename: ID}` für die Liste im Formular, Issue #61), `drive_fetch()` (PDF laden/exportieren) |
 | `src/aibui/gemini.py` | `upload_file()` (Files API + `data/pdf_files.json`, wartet höchstens `FILE_PROCESSING_SECONDS` darauf, dass Gemini die Datei verarbeitet hat), `batch_part()` (Dateiteil einer Anfrage), `start_batch()` (JSONL bauen, hochladen, `batches.create`) |
-| `src/aibui/background.py` | Hintergrund-Modus (Interactions API, Long Decode): `input_part()` (Eingabeteil je Datei), `interaction_request()` (Anfrage), `create_interaction()` (mit Wiederholung), `start_background()` (alle Prompts starten, Eintrag speichern), `fetch_background()` (Stand, Zeilen, Endzustand), `cancel_background()` |
+| `src/aibui/background.py` | Hintergrund-Modus (Interactions API, Long Decode): `input_part()` (Eingabeteil je Datei), `interaction_request()` (Anfrage), `create_interaction()` (mit Wiederholung), `start_background()` (alle Prompts starten, liefert Name, Schlüssel und Interaktions-IDs für den Eintrag, den `run_start()` baut), `fetch_background()` (Stand, Zeilen, Endzustand), `cancel_background()` |
 | `src/aibui/openai_batch.py` | `openai_client()` (lädt das Paket erst hier), `upload_file_openai()` (Files API + `data/openai_files.json`), `openai_file_part()` (Dateiteil einer Anfrage), `openai_request()` (Anfragerumpf), `start_openai_batch()` (JSONL bauen, hochladen, `batches.create`), `openai_error_text()`, `parse_openai_line()`, `fetch_openai_batch()` (Status, Ausgabe- und Fehlerdatei) |
 | `src/aibui/claude_batch.py` | `claude_client()` (lädt das Paket erst hier), `claude_filename()` (Dateiname für die Files API), `claude_mime()` (MIME-Typ für den Upload, `ValueError` bei Typen, die Claude nicht annimmt), `file_alive()` (lebt die Datei noch lange genug), `upload_file_claude()` (Files API + `data/claude_files.json`), `claude_file_part()` (Dateiblock einer Anfrage), `claude_request()` (Anfragerumpf, auf Wunsch mit Cache-Marke), `start_claude_batch()` (Anfragen bauen, JSONL zur Kontrolle ablegen, Batch anlegen), `claude_error_text()`, `claude_refusal_text()`, `parse_claude_line()`, `fetch_claude_batch()` (Status, bei `ended` die Ergebnisse) |
 | `src/aibui/providers.py` | `make_client()` (der Gemini-Client bekommt das Zeitlimit `GEMINI_TIMEOUT_MS`), `entry_provider()`, `entry_mode()` (`background` oder `batch`, `sync` nur für ältere Einträge), `refresh()` (Status + Ergebnisse laden, Endergebnis sichern, bei OpenAI-Einträgen über `fetch_openai_batch()`, bei Claude-Einträgen über `fetch_claude_batch()`, bei Hintergrund-Einträgen über `fetch_background()`), `batch_info()`, `cancel_batch()` (je Anbieter und Modus) |
@@ -27,22 +27,42 @@ Ein Modul von `aibui` importiert nur Module, die in dieser Tabelle über ihm ste
 | `src/aibui/efforts.py` | Denktiefen je Modell (Issue #10), ohne Streamlit: `EFFORTS` (Stufen je Anbieter und Modell, Abschnitt 6.7), `EFFORTS_AS_OF`, `STANDARD`, `all_levels()` (alle Stufen eines Anbieters), `effort_levels()` (Stufen eines Modells, sonst alle des Anbieters), `effort_choices()` (Optionen des Felds „Denktiefe“), `effort_note()` (Hinweis bei einer Stufe, die das Modell nicht kennt) |
 | `src/aibui/costs.py` | Kosten eines Laufs (Issue #39), ohne Streamlit: `run_costs()` (geschätzte Kosten aus den Token der Zeilen und den Preisen, bei Gemini mit dem Vergleich Batch gegen Hintergrund-Modus), `standard_cost()` (eine Zeile zum Standardpreis), `KINDS` (Abrechnungsart und Faktor je Betriebsart), `cost_text()`, `row_cost_text()`, `run_cost_text()`, `no_price_text()` und `costs_note()` (die Texte der Anzeige) |
 | `src/aibui/talk.py` | Gesprächsverlauf als Text: `entry_group()` (Prompts pro Gespräch, über 1 nur bei älteren synchronen Einträgen), `talk_safe()`, `conversation_text()`, `parse_conversation()`, `history_turns()`, `short_prompt()` |
-| `src/aibui/naming.py` | Namen der Einträge (ohne Streamlit): `default_label()` (Standardname), `naming_source()` (Text für das Modell), `clean_name()`, `generate_name()` (ein Aufruf von `generate_content`), `choose_label()` (welcher Name beim Start gilt, ein Fehler stoppt den Start nie), Suche mit `entry_text()`, `matches()` und `search_jobs()`, `file_stem()` (Dateiname des Markdown-Downloads) |
+| `src/aibui/naming.py` | Namen der Einträge (ohne Streamlit): `label_kind()` (Art des Eintrags, gibt Standardname und Schlüssel des Namensfelds vor), `default_label()` (Standardname), `naming_source()` (Text für das Modell), `clean_name()`, `generate_name()` (ein Aufruf von `generate_content`), `choose_label()` (welcher Name beim Start gilt, ein Fehler stoppt den Start nie), Suche mit `entry_text()`, `matches()` und `search_jobs()`, `file_stem()` (Dateiname des Markdown-Downloads) |
+| `src/aibui/starts.py` | Start einer Anfrage (Issue #61), ohne Streamlit: `StartRequest` (alles, was ein Start braucht, vom Hauptskript aus den Widgets gesammelt), `NamingSettings` (wie der Name entsteht), `StartResult` (der gespeicherte Eintrag, ob sein Name erzeugt wurde, warum nicht) und `Launched` (was der Anbieter angelegt hat), `run_start()` (alle Schritte des Starts, jeden meldet es über `progress(text)`), `unique_files()` (gleiche Dateien nur einmal), `upload_function()` (Hochladen je Anbieter), `start_at_provider()` (Batch oder Hintergrund-Interaktionen anlegen) und `no_client()` |
 | `src/aibui/plaintext.py` | Antwort als Klartext zum Kopieren (Issue #35), ohne Streamlit: `plain_text()` (Markdown ohne Markdown-Zeichen: Listen mit `BULLET`, Tabellen mit Tabulatoren, Links als „Text (Adresse)“, Formeln unverändert, zwischengespeichert) mit den Bausteinen `block_texts()`, `block_text()`, `list_text()`, `table_text()`, `inline_text()`, `link_text()`, `bare()` und `protect()` (schützt Formeln vor dem Parser). Gelesen wird mit markdown-it-py (`PARSER`: CommonMark mit Tabellen und Durchgestrichenem, HTML aus) |
 | `src/aibui/forms.py` | Verlauf und Formular: `entry_label()`, `fill_form()` (Hilfe), `reuse_inputs()` und `continue_conversation()` (Callbacks), `delete_entry()` (Callback), `save_details()` und `generate_title()` (Callbacks für Name und Beschreibung), `update_entry()` und `keep_visible()` (Hilfen) |
 | `src/aibui/views.py` | Anzeige: `model_field()` (das Feld „Modell“ der Seitenleiste, Issue #11), `effort_field()` (das Feld „Denktiefe“ des Formulars, Issue #10), `show_costs()` (die Kosten-Infobox der Seitenleiste, bei Fehlern in der Preisdatei mit einer Warnung), `copy_button()` (das Symbol „Antwort als Text kopieren“, Issue #35: eine Komponente aus `COPY_HTML`, `COPY_CSS` und `COPY_JS`), `copy_component()` (meldet sie einmal je Prozess an), `show_text()`, `show_prompt()`, `request_details()`, `talk_tools()`, `show_rows()` (Ergebnisse mit Token und geschätzten Kosten), `legacy_sync_panel()`, `job_panel()` (läuft als Fragment) |
-| `src/ai_batch_ui.py` | Hauptskript, nur Oberfläche: richtet gleich zu Beginn das Protokoll (`setup_logging()`) und IPv4 zuerst (`prefer_ipv4()`) ein, Seitenleiste (Anbieter, Keys, Modell mit Kosten-Infobox, Namen der Einträge), `client_for()` (Client je Anbieter, `None` ohne Key), `gemini_client()` (Gemini-Client für die Namen, auch bei einem OpenAI- oder Claude-Lauf), Tabs, `with tab_new:` (Formular + Start-Handler, der den Schritt kennt, an dem ein Fehler auftritt, ihn in die Meldung und ins Statusfeld schreibt und mit Traceback protokolliert), `with tab_jobs:` (Suche, Auswahl, Buttons, Fragment mit dem Client des Eintragsanbieters) |
+| `src/ai_batch_ui.py` | Hauptskript, nur Oberfläche: richtet gleich zu Beginn das Protokoll (`setup_logging()`) und IPv4 zuerst (`prefer_ipv4()`) ein, Seitenleiste (Anbieter, Keys, Modell mit Kosten-Infobox, Namen der Einträge), `client_for()` (Client je Anbieter, `None` ohne Key), `gemini_client()` (Gemini-Client für die Namen, auch bei einem OpenAI- oder Claude-Lauf), Tabs, `with tab_new:` (Formular + Start-Handler: baut die `StartRequest` aus den Widgets und ruft `run_start()`. Dessen Meldefunktion `progress()` schreibt den Schritt ins Statusfeld und merkt ihn sich: Bei einem Fehler steht er in der Meldung und im Statusfeld, der Fehler kommt mit Traceback ins Protokoll), `with tab_jobs:` (Suche, Auswahl, Buttons, Fragment mit dem Client des Eintragsanbieters) |
 
-Die Grenze zwischen Logik und Oberfläche ist die Paketgrenze: Das Hauptskript importiert aus `aibui`, `aibui` importiert es nie (ein Test prüft es). Gezeichnet wird nur in `views.py`. Die übrigen Module sind ohne Oberfläche testbar (siehe 9.3): `forms.py` und `providers.py` nutzen von Streamlit nur `st.session_state`, `history.py` nur `@st.cache_resource`, `naming.py`, `pricing.py`, `costs.py`, `plaintext.py` und `records.py` nichts. `views.py` läuft in den Tests über `AppTest`. Die Fixture `app` in `tests/conftest.py` lädt alle Module von `aibui` als ein Objekt.
+Die Grenze zwischen Logik und Oberfläche ist die Paketgrenze: Das Hauptskript importiert aus `aibui`, `aibui` importiert es nie (ein Test prüft es). Gezeichnet wird nur in `views.py`. Die übrigen Module sind ohne Oberfläche testbar (siehe 9.3): `forms.py` und `providers.py` nutzen von Streamlit nur `st.session_state`, `history.py` nur `@st.cache_resource`, `naming.py`, `starts.py`, `pricing.py`, `costs.py`, `plaintext.py` und `records.py` nichts. `views.py` läuft in den Tests über `AppTest`. Die Fixture `app` in `tests/conftest.py` lädt alle Module von `aibui` als ein Objekt.
+
+## Datenfluss Start
+
+Für alle vier Wege (Gemini als Batch, Gemini im Hintergrund, OpenAI, Claude) derselbe Ablauf. Die Datenflüsse darunter beginnen mit dem, was am Start je Anbieter anders ist.
+
+```text
+Formular ──► Start-Handler (Hauptskript): StartRequest aus den Widgets bauen, run_start(client, rt, request, progress) rufen
+         ──► Drive-Dateien laden: drive_fetch() je ID (Schritt „Lade PDFs aus Google Drive …“, nur mit Drive-Dateien)
+         ──► Uploads zuerst, dann Drive; gleiche Dateien per SHA-256 entfernen (unique_files())
+         ──► upload_function(): je Datei hochladen (Schritt „Lade Datei k von n zu <Anbieter> hoch …“)
+         ──► Name wählen: choose_label(), siehe Datenfluss Namen (Schritt „Erzeuge den Namen …“, nur wenn das Modell ihn erzeugt)
+         ──► start_at_provider() (Schritt „Starte …“): start_background(), start_openai_batch(), start_claude_batch() oder start_batch()
+             → Launched: Name des Eintrags (Batch-ID, im Hintergrund ein eigener Name), Prompts je Schlüssel (keyed_prompts()),
+               nur im Hintergrund die Interaktions-IDs
+         ──► new_entry() baut den Verlaufseintrag, mutate_jobs() speichert ihn vorn in data/batch_jobs.json
+         ──► StartResult(entry, generated, name_error) zurück an den Handler: Erfolg melden, sel setzen, jobs_search leeren
+Fehler   ──► in jedem Schritt: Die Ausnahme kommt unverändert beim Handler an, gespeichert ist dann nichts. Der Handler nennt den
+             zuletzt gemeldeten Schritt in der Meldung „Start fehlgeschlagen bei …“, setzt das Statusfeld auf Fehler und
+             protokolliert mit Traceback (Issue #52).
+```
 
 ## Datenfluss Batch
 
 ```text
-Formular ──► Dateien sammeln (Upload, Drive) ──► Duplikate per SHA-256 entfernen
-         ──► upload_file() je Datei: Files API (MIME-Typ nach Endung, wiederverwendet über data/pdf_files.json)
+Start    ──► wie im Datenfluss Start, mit upload_file() je Datei: Files API (MIME-Typ nach Endung, wiederverwendet über data/pdf_files.json)
          ──► start_batch(): JSONL (key + request je Prompt) in data/requests_<ts>.jsonl,
              JSONL per Files API hochladen (mime_type "jsonl"), client.batches.create(model, src)
-         ──► Verlaufseintrag (provider Gemini, ohne state) in data/batch_jobs.json
+         ──► run_start() speichert den Verlaufseintrag (provider Gemini, ohne state) in data/batch_jobs.json
 Jobs-Tab ──► Fragment alle 10 s: refresh() → client.batches.get(name)
          ──► bei JOB_STATE_SUCCEEDED: client.files.download(dest.file_name) → parse_results() → rows
          ──► Endzustand (state, rows, error, api_model) in den Eintrag schreiben → ab da kein Abruf mehr nötig
@@ -51,12 +71,11 @@ Jobs-Tab ──► Fragment alle 10 s: refresh() → client.batches.get(name)
 ## Datenfluss Batch (OpenAI)
 
 ```text
-Formular ──► Dateien sammeln (Upload, Drive) ──► Duplikate per SHA-256 entfernen
-         ──► upload_file_openai() je Datei: Files API (Zweck user_data, bei Bildern vision, Ablauf nach 3 Tagen,
+Start    ──► wie im Datenfluss Start, mit upload_file_openai() je Datei: Files API (Zweck user_data, bei Bildern vision, Ablauf nach 3 Tagen,
              wiederverwendet über data/openai_files.json)
          ──► start_openai_batch(): JSONL (custom_id + Anfrage je Prompt) in data/requests_openai_<ts>.jsonl,
              JSONL per Files API hochladen (Zweck batch), client.batches.create(input_file_id, endpoint, completion_window)
-         ──► Verlaufseintrag (provider OpenAI, ohne state) in data/batch_jobs.json
+         ──► run_start() speichert den Verlaufseintrag (provider OpenAI, ohne state) in data/batch_jobs.json
 Jobs-Tab ──► Fragment alle 10 s: refresh() → fetch_openai_batch() → client.batches.retrieve(id)
          ──► bei completed, expired, cancelled oder failed: output_file_id und error_file_id per files.content laden
              → parse_results(…, parse_openai_line) → rows
@@ -66,12 +85,11 @@ Jobs-Tab ──► Fragment alle 10 s: refresh() → fetch_openai_batch() → cl
 ## Datenfluss Batch (Claude)
 
 ```text
-Formular ──► Dateien sammeln (Upload, Drive) ──► Duplikate per SHA-256 entfernen
-         ──► upload_file_claude() je Datei: Files API (Name bereinigt, MIME-Typ PDF, text/plain oder Bild, Ablauf nach
+Start    ──► wie im Datenfluss Start, mit upload_file_claude() je Datei: Files API (Name bereinigt, MIME-Typ PDF, text/plain oder Bild, Ablauf nach
              3 Tagen, wiederverwendet über data/claude_files.json, solange die Datei noch 26 Stunden lebt)
          ──► start_claude_batch(): Anfragen (custom_id + params je Prompt, auf Wunsch mit Cache-Marke auf der letzten
              Datei) als JSONL in data/requests_claude_<ts>.jsonl, client.messages.batches.create(requests)
-         ──► Verlaufseintrag (provider Claude, ohne state) in data/batch_jobs.json
+         ──► run_start() speichert den Verlaufseintrag (provider Claude, ohne state) in data/batch_jobs.json
 Jobs-Tab ──► Fragment alle 10 s: refresh() → fetch_claude_batch() → client.messages.batches.retrieve(id)
          ──► bei processing_status ended: client.messages.batches.results(id) → parse_claude_line() je Ergebnis
              → sort_rows() → rows
@@ -82,11 +100,11 @@ Abbruch  ──► cancel_batch() → client.messages.batches.cancel(id) (Status
 ## Datenfluss Hintergrund
 
 ```text
-Formular ──► Dateien sammeln, upload_file() je Datei (wie beim Batch)
+Start    ──► wie im Datenfluss Start, mit upload_file() je Datei (wie beim Batch)
          ──► start_background(): je Prompt client.interactions.create(model, input=[Dateien als document, image, audio oder video + uri, Prompt],
              generation_config={max_output_tokens, thinking_level}, background=True, store=True)
              → Interaktions-ID. Scheitert einer, werden die schon gestarteten abgebrochen.
-         ──► Verlaufseintrag (provider Gemini, mode background, interactions {Schlüssel: ID}, ohne state) in data/batch_jobs.json
+         ──► run_start() speichert den Verlaufseintrag (provider Gemini, mode background, interactions {Schlüssel: ID}, ohne state) in data/batch_jobs.json
 Jobs-Tab ──► Fragment alle 10 s: refresh() → fetch_background() → client.interactions.get(id) je Prompt
              (Zeilen aus der letzten Abfrage bleiben stehen, beendete Interaktionen werden nicht erneut geladen)
          ──► beendet (alles außer in_progress/queued): parse_interaction() → Zeile. Text = alle model_output-Schritte
@@ -97,11 +115,11 @@ Abbruch  ──► cancel_batch() → cancel_background() → client.interaction
 ## Datenfluss Namen
 
 ```text
-Start    ──► Feld „Name“ leer, Namensvergabe an und Gemini API-Key da?
+Start    ──► (Schritt „Erzeuge den Namen …“ im Datenfluss Start) Feld „Name“ leer, Namensvergabe an und Gemini API-Key da?
              ja:   choose_label() → generate_name(): client.models.generate_content(model, contents=Auszug der Prompts,
                    config={system_instruction, thinking_level, max_output_tokens, Zeitlimit}) → clean_name()
                    Scheitert der Aufruf oder kommt kein Text: Standardname, der Start läuft weiter, Warnung mit dem Grund
-             nein: Standardname <Art>-<Datum>-<Uhrzeit> mit Art gemini, background-gemini, openai oder claude (ein eingetippter Name gilt immer)
+             nein: Standardname <Art>-<Datum>-<Uhrzeit> mit Art gemini, background-gemini, openai oder claude (label_kind(), ein eingetippter Name gilt immer)
          ──► Der Name geht als label in den Eintrag und als Anzeigename an den Anbieter (Gemini: display_name,
              OpenAI: metadata.description, Claude: nichts, die Message Batches API kennt keinen Namen). Danach ist die Suche im Jobs-Tab leer und der Eintrag ausgewählt.
 Jobs-Tab ──► Popover „Name und Beschreibung“: save_details() bzw. generate_title() ändern label und description
@@ -111,7 +129,7 @@ Jobs-Tab ──► Popover „Name und Beschreibung“: save_details() bzw. gene
 
 ## Streamlit-Besonderheiten, die man kennen muss
 
-- **Tab-Erkennung**: `st.tabs(TABS, key="view", on_change="rerun")`. `tab_jobs.open` sagt, ob der Jobs-Tab offen ist. Der Inhalt versteckter Tabs läuft trotzdem, gesteuert wird über `.open`. Ein Tab-Wechsel löst einen **vollständigen Rerun** aus. Das unterbricht jedes Skript, das gerade lange läuft (Uploads im Start-Handler). Lange Arbeit gehört deshalb zum Anbieter: Der Start-Handler legt sie nur an, danach fragt das Fragment den Stand ab (siehe `start_background`).
+- **Tab-Erkennung**: `st.tabs(TABS, key="view", on_change="rerun")`. `tab_jobs.open` sagt, ob der Jobs-Tab offen ist. Der Inhalt versteckter Tabs läuft trotzdem, gesteuert wird über `.open`. Ein Tab-Wechsel löst einen **vollständigen Rerun** aus. Das unterbricht jedes Skript, das gerade lange läuft (Uploads im Start-Handler). Lange Arbeit gehört deshalb zum Anbieter: Der Start (`run_start()`) legt sie nur an, danach fragt das Fragment den Stand ab (siehe `start_background()`).
 - **Polling per Fragment**: `st.fragment(run_every=POLL_SECONDS if polling else None)(job_panel)(...)`. Die Entscheidung `polling` wird bei jedem vollen Lauf neu getroffen (Tab offen und Eintrag läuft). Um einen laufenden Timer zu beenden, ruft das Fragment `st.rerun()` auf (voller Rerun). Die Argumente eines Timer-Reruns sind **veraltet** (Stand des letzten vollen Laufs). Ein Fragment muss veränderliche Daten deshalb selbst neu laden (`job_panel` nutzt `batch_info()` und die Session).
 - **Button im Fragment, der das Formular füllt**: Ein Klick im Fragment (die Ergebnisse laufen in `job_panel`) löst nur einen Fragment-Lauf aus. „Gespräch fortsetzen“ füllt das Formular deshalb in einem **Callback** (`continue_conversation`: Widget-Werte lassen sich nur setzen, bevor das Widget im Lauf erzeugt wurde) und ruft danach `st.rerun()` auf, damit ein voller Lauf das Formular zeigt und den Tab wechselt. Im `AppTest` ist schon der erste Lauf voll. Dort verbraucht er den einmaligen Hinweis `reused_note`, im Browser erscheint er nach dem Rerun.
 - **Felder, die einen Lauf lang fehlen**: Streamlit vergisst den Wert eines Widgets, das in einem Lauf nicht gezeichnet wird (Felder des anderen Anbieters, alles hinter `st.stop()` bei fehlendem API-Key). Das Backend behält dabei teils noch Werte, der Browser baut das Feld aber mit dem Standardwert neu auf: Das Modellfeld war leer, „Max. Ausgabe-Token“ stand auf 256, die Denktiefe auf „Standard“, Prompts und Systemanweisung waren weg. Darum weist das Hauptskript jeden Wert aus `FORM_KEYS` vor dem Zeichnen neu zu (`st.session_state[key] = st.session_state[key]`). Das hält ihn am Leben und schickt ihn mit `set_value` an den Browser. `AppTest` sieht den Fehler nicht, weil es nur den Wert im Backend zeigt. Die Tests in `test_openai.py` und `test_claude.py` prüfen deshalb, was die App dem Browser schickt (`proto.set_value`, Hilfsfunktion `sent_to_browser`). Namensfelder (`label_*`), die Suche und die Auswahl im Jobs-Tab (`jobs_search`, `sel`), der Anbieterschalter und der Tab-Zustand (`view`) brauchen das nicht, ein Test hält die Ausnahmen fest. Die Einstellungen der Namensvergabe (`auto_name`, `name_model`, `name_think`) stehen dagegen in `FORM_KEYS`.

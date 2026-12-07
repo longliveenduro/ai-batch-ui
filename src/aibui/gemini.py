@@ -10,6 +10,7 @@ from google.genai import types
 from .config import DATA_DIR, FILE_POLL_SECONDS, FILE_PROCESSING_SECONDS, FILES_DB
 from .files import file_info, file_mime
 from .logs import error_text, size_text
+from .records import keyed_prompts
 
 log = logging.getLogger(__name__)
 
@@ -76,10 +77,8 @@ def start_batch(client, model, files, prompts, system, think, max_out, label):
     gen = {"max_output_tokens": int(max_out)}
     if think != "Standard":
         gen["thinking_config"] = {"thinking_level": think}
-    lines, keyed = [], {}
-    for i, p in enumerate(prompts, 1):
-        key = f"prompt-{i}"
-        keyed[key] = p
+    lines, keyed = [], keyed_prompts(prompts)
+    for key, p in keyed.items():
         # Die Dateien stehen in jeder Anfrage ganz vorn, immer in derselben Reihenfolge -> identischer Prefix fürs Caching
         parts = [batch_part(f) for f in files] + [{"text": p}]
         req = {"contents": [{"role": "user", "parts": parts}], "generation_config": gen}

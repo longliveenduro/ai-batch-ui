@@ -5,16 +5,24 @@ import re
 from datetime import datetime
 
 from .config import (NAME_INSTRUCTION, NAME_MAX_CHARS, NAME_MAX_OUT, NAME_SOURCE_CHARS, NAME_SOURCE_PROMPTS,
-                     NAME_TIMEOUT_MS)
+                     NAME_TIMEOUT_MS, PROVIDER_CLAUDE, PROVIDER_OPENAI)
 from .logs import error_text
 from .talk import parse_conversation
 
 log = logging.getLogger(__name__)
 
 
+def label_kind(provider, background=False):
+    """Art eines neuen Eintrags: gibt den Standardnamen (gemini-…, background-gemini-…, openai-…, claude-…) und den
+    Schlüssel des Namensfelds vor. Ein Batch heißt nach dem Anbieter, denn „batch“ gibt es bei allen. Ein Lauf im
+    Hintergrund nennt Modus und Anbieter: Den Modus gibt es nur bei Gemini, der Name unterscheidet ihn von Batches."""
+    return {PROVIDER_OPENAI: "openai", PROVIDER_CLAUDE: "claude"}.get(
+        provider, "background-gemini" if background else "gemini")
+
+
 def default_label(kind, now=None):
-    """Standardname eines Eintrags: Art und Zeitpunkt des Starts, z. B. gemini-20261115-0304. Die App übergibt als Art
-    gemini (Gemini-Batch), background-gemini (Gemini im Hintergrund) oder openai (OpenAI-Batch)."""
+    """Standardname eines Eintrags: Art und Zeitpunkt des Starts, z. B. gemini-20261115-0304. Die Art kommt aus
+    label_kind(): gemini (Gemini-Batch), background-gemini (Gemini im Hintergrund), openai oder claude."""
     return f"{kind}-{now or datetime.now():%Y%m%d-%H%M}"
 
 
