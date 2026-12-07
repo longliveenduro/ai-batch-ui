@@ -1,4 +1,4 @@
-# 14. Glossar
+# 13. Glossar
 
 Teil der Dokumentation von AI Batch UI, Übersicht in der [README](../README.md#inhalt).
 

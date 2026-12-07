@@ -1,4 +1,4 @@
-# 13. Verifikationsstand und Quellen
+# 12. Verifikationsstand und Quellen
 
 Teil der Dokumentation von AI Batch UI, Übersicht in der [README](../README.md#inhalt).
 
