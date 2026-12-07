@@ -11,7 +11,7 @@ from .config import (CLAUDE_CACHE_TTL, CLAUDE_FILE_MIN_LEFT, CLAUDE_FILE_TTL, CL
                      PROVIDER_CLAUDE)
 from .files import PDF_MIME, check_files, file_info
 from .logs import error_text, size_text
-from .records import Row, new_row
+from .records import Row, keyed_prompts, new_row
 from .rows import as_dict, pick, sort_rows
 
 log = logging.getLogger(__name__)
@@ -120,10 +120,8 @@ def claude_request(model, files, prompt, system, effort, max_out, cache=False):
 def start_claude_batch(client, model, files, prompts, system, effort, max_out, cache=False):
     """Anfragen bauen (je Prompt eine), zur Kontrolle als JSONL ablegen und den Batch anlegen. Gibt (Batch-ID, Prompts je
     Schlüssel) zurück. Die Message Batches API kennt keinen Namen für den Batch, der Name bleibt lokal."""
-    requests, keyed = [], {}
-    for i, p in enumerate(prompts, 1):
-        key = f"prompt-{i}"
-        keyed[key] = p
+    requests, keyed = [], keyed_prompts(prompts)
+    for key, p in keyed.items():
         requests.append({"custom_id": key, "params": claude_request(model, files, p, system, effort, max_out, cache)})
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     path = DATA_DIR / f"requests_claude_{int(time.time())}.jsonl"

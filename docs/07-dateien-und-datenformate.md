@@ -51,7 +51,7 @@ __pycache__/
 
 ## `data/batch_jobs.json`: Liste von Einträgen, neueste zuerst
 
-Ein Eintrag ist ein JSON-Objekt, eine Zeile seiner Ergebnisse ein weiteres. Beide haben im Code einen Namen: `Entry` und `Row` in `src/aibui/records.py` (Issue #60). Es sind `TypedDict`s, zur Laufzeit also gewöhnliche dicts: Das JSON blieb dabei unverändert, und beim Lesen und Schreiben wird nichts geprüft. Welchen Typ ein Feld hat, steht nur dort. Hier steht, was die Felder bedeuten, jedes einmal (ein Test gleicht die Feldnamen mit den Typen ab). Gebaut werden Einträge und Zeilen nur von `new_entry()` und `new_row()`, nie als Dict-Literal.
+Ein Eintrag ist ein JSON-Objekt, eine Zeile seiner Ergebnisse ein weiteres. Beide haben im Code einen Namen: `Entry` und `Row` in `src/aibui/records.py` (Issue #60). Es sind `TypedDict`s, zur Laufzeit also gewöhnliche dicts: Das JSON blieb dabei unverändert, und beim Lesen und Schreiben wird nichts geprüft. Welchen Typ ein Feld hat, steht nur dort. Hier steht, was die Felder bedeuten, jedes einmal (ein Test gleicht die Feldnamen mit den Typen ab). Gebaut werden Einträge und Zeilen nur von `new_entry()` und `new_row()`, nie als Dict-Literal. Einen Eintrag baut beim Start an einer einzigen Stelle `run_start()` (`src/aibui/starts.py`, Issue #61) und speichert ihn vorn im Verlauf, eine Zeile der Zeilenleser des Anbieters (Abschnitt 8).
 
 Ein Batch-Eintrag von Gemini mit Endzustand (die Felder `state`, `rows`, `error` und `api_model` kommen erst, wenn der Batch einen Endzustand hat):
 

@@ -1,4 +1,5 @@
-"""Google Drive (optional): Anmeldung, Datei-ID aus einem Link, PDF laden oder als PDF exportieren."""
+"""Google Drive (optional): Anmeldung, Datei-ID aus einem Link, die zuletzt geänderten PDFs, PDF laden oder als PDF
+exportieren."""
 import logging
 import re
 
@@ -34,6 +35,17 @@ def drive_service():
 def drive_id(text):
     m = re.search(r"/d/([\w-]{20,})|[?&]id=([\w-]{20,})", text)
     return (m.group(1) or m.group(2)) if m else text.strip()
+
+
+def recent_pdfs():
+    """Die 50 zuletzt geänderten PDFs in Drive (ohne Papierkorb, auch aus geteilten Ablagen) als {Anzeigename:
+    Datei-ID}. Der Anzeigename ist der Dateiname mit den ersten sechs Zeichen der ID („Buch.pdf [1a2b3c]“), damit
+    gleiche Namen unterscheidbar bleiben."""
+    res = drive_service().files().list(
+        q="mimeType='application/pdf' and trashed=false", orderBy="modifiedTime desc",
+        pageSize=50, fields="files(id,name)", supportsAllDrives=True, includeItemsFromAllDrives=True,
+    ).execute()
+    return {f"{f['name']} [{f['id'][:6]}]": f["id"] for f in res["files"]}
 
 
 def drive_fetch(file_id):

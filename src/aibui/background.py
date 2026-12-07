@@ -8,11 +8,10 @@ import time
 import uuid
 from datetime import datetime
 
-from .config import BG_RUNNING, PROVIDER_GEMINI
+from .config import BG_RUNNING
 from .files import file_mime, mime_kind
-from .history import mutate_jobs
 from .logs import error_text
-from .records import Entry, new_entry
+from .records import keyed_prompts
 from .rows import as_dict, parse_interaction
 
 log = logging.getLogger(__name__)
@@ -77,11 +76,13 @@ def cancel_interactions(client, ids):
     return errors
 
 
-def start_background(client, rt, model, files, names, prompts, system, think, max_out, label) -> Entry:
-    """Jeden Prompt als Hintergrund-Interaktion starten (alle gleichzeitig) und den Eintrag im Verlauf speichern. Scheitert
-    einer, werden die schon gestarteten wieder abgebrochen, damit nichts unbeobachtet Kosten verursacht."""
-    keyed = {f"prompt-{i}": p for i, p in enumerate(prompts, 1)}
-    started = {}
+def start_background(client, model, files, prompts, system, think,
+                     max_out) -> tuple[str, dict[str, str], dict[str, str]]:
+    """Jeden Prompt als Hintergrund-Interaktion starten (alle gleichzeitig). Gibt wie die Starts der Batches zurück, was
+    der Eintrag braucht: (Name des Eintrags, Prompts je Schlüssel, Interaktions-ID je Schlüssel). Den Eintrag baut und
+    speichert run_start() in starts.py. Scheitert einer, werden die schon gestarteten wieder abgebrochen, damit nichts
+    unbeobachtet Kosten verursacht."""
+    keyed, started = keyed_prompts(prompts), {}
     try:
         for key, prompt in keyed.items():
             created = create_interaction(client, interaction_request(model, files, prompt, system, think, max_out))
@@ -95,12 +96,7 @@ def start_background(client, rt, model, files, names, prompts, system, think, ma
             raise
         raise RuntimeError(f"Prompt {len(started) + 1} von {len(keyed)} ließ sich nicht starten ({e}). "
                            f"Die {len(started)} schon gestarteten Läufe wurden abgebrochen.") from e
-    entry = new_entry(name=f"bg-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:4]}", provider=PROVIDER_GEMINI,
-                      mode="background", label=label, model=model, names=names, prompts=keyed, system=system,
-                      think=think, max_out=max_out, interactions=started)
-    mutate_jobs(rt.lock, lambda jobs: jobs.insert(0, entry))
-    log.info("Gemini: Eintrag %s mit %d Hintergrund-Lauf/-Läufen gespeichert", entry["name"], len(started))
-    return entry
+    return f"bg-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:4]}", keyed, started
 
 
 def fetch_background(client, j, known=None):

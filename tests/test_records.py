@@ -163,6 +163,28 @@ def test_new_entry_is_all_keywords_so_that_a_misspelled_name_is_an_error(app):
         app.new_entry(**{k: v for k, v in ARGS.items() if k != "system"}, name="n", provider=PROVIDER_GEMINI)
 
 
+# ---------- keyed_prompts() (Issue #61) ----------
+def test_keyed_prompts_numbers_the_prompts_from_one_in_the_order_of_the_list(app):
+    assert app.keyed_prompts(["Eins", "Zwei", "Drei"]) == {"prompt-1": "Eins", "prompt-2": "Zwei", "prompt-3": "Drei"}
+    assert list(app.keyed_prompts(["b", "a"]).values()) == ["b", "a"]
+    assert app.keyed_prompts([]) == {}
+
+
+def test_keyed_prompts_gives_equal_prompts_their_own_keys(app):
+    assert app.keyed_prompts(["gleich", "gleich"]) == {"prompt-1": "gleich", "prompt-2": "gleich"}
+
+
+def test_sort_rows_reads_the_number_that_keyed_prompts_writes(app):
+    keys = list(app.keyed_prompts([str(n) for n in range(12)]))  # auch zweistellig: prompt-10 steht nach prompt-9
+    assert [r["key"] for r in app.sort_rows([row(key=k) for k in reversed(keys)])] == keys
+
+
+def test_the_key_of_a_single_request_is_made_in_one_place_only():
+    """Vor Issue #61 baute jeder der vier Starts seinen Schlüssel selbst (f"prompt-{i}")."""
+    makers = [p.relative_to(ROOT).as_posix() for p in SOURCE_FILES if 'f"prompt-{' in p.read_text("utf-8")]
+    assert makers == ["src/aibui/records.py"], makers
+
+
 # ---------- Speichern und Laden ----------
 def finish(app, entry):
     """Was providers.refresh() und der Tab „Jobs und Ergebnisse“ später in den Eintrag schreiben."""

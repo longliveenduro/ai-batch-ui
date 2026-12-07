@@ -1,5 +1,6 @@
 """Tests des Hintergrund-Modus (Interactions API, background=true, Long Decode): Anfrageaufbau, Start, Abfrage, Abbruch,
 Zeilenparser und die Oberfläche. Ersatzdienst: FakeGemini mit interactions."""
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -26,16 +27,14 @@ def media(*mimes):
             for k, mime in enumerate(mimes, 1)]
 
 
-def start(app, rt, fake, prompts=("P1",), *, n_pdfs=1, system="", think="high", max_out=262144):
-    names = [f"{c}.pdf" for c in "ABC"[:n_pdfs]]
-    return app.start_background(fake, rt, "gemini-4-carbon", pdfs(n_pdfs), names, list(prompts), system, think,
-                                max_out, "lang")
+def start(app, fake, prompts=("P1",), *, n_pdfs=1, system="", think="high", max_out=262144):
+    return app.start_background(fake, "gemini-4-carbon", pdfs(n_pdfs), list(prompts), system, think, max_out)
 
 
 # ---------- Anfrageaufbau ----------
-def test_each_prompt_becomes_a_background_interaction_with_the_files_first(app, rt):
+def test_each_prompt_becomes_a_background_interaction_with_the_files_first(app):
     fake = FakeGemini()
-    start(app, rt, fake, ["P1", "P2"], n_pdfs=2)
+    start(app, fake, ["P1", "P2"], n_pdfs=2)
     assert len(fake.interaction_requests) == 2
     pdf_parts = [{"type": "document", "uri": f"https://example.test/v1beta/files/pdf{k}", "mime_type": PDF}
                  for k in (1, 2)]
@@ -46,17 +45,17 @@ def test_each_prompt_becomes_a_background_interaction_with_the_files_first(app, 
         assert "system_instruction" not in request
 
 
-def test_system_instruction_is_sent_and_standard_thinking_sends_no_level(app, rt):
+def test_system_instruction_is_sent_and_standard_thinking_sends_no_level(app):
     fake = FakeGemini()
-    start(app, rt, fake, system="Sei kurz.", think="Standard", max_out=100000)
+    start(app, fake, system="Sei kurz.", think="Standard", max_out=100000)
     request = fake.interaction_requests[0]
     assert request["system_instruction"] == "Sei kurz."
     assert request["generation_config"] == {"max_output_tokens": 100000}
 
 
-def test_without_files_only_the_prompt_is_sent(app, rt):
+def test_without_files_only_the_prompt_is_sent(app):
     fake = FakeGemini()
-    start(app, rt, fake, n_pdfs=0)
+    start(app, fake, n_pdfs=0)
     assert fake.interaction_requests[0]["input"] == [{"type": "text", "text": "P1"}]
 
 
@@ -90,58 +89,57 @@ def test_a_file_without_a_mime_type_is_sent_as_a_pdf_document(app):
 
 
 # ---------- Start ----------
-def test_start_stores_the_entry_with_the_interaction_ids(app, rt, home):
+def test_start_returns_the_name_the_prompts_and_the_interaction_ids_and_stores_nothing(app, home):
+    """Den Eintrag baut und speichert run_start() (tests/test_starts.py), der Start liefert nur, was dazu gehört."""
     fake = FakeGemini()
-    entry = start(app, rt, fake, ["P1", "P2"], n_pdfs=2, system="Kurz.", think="low", max_out=131072)
-    assert entry["name"].startswith("bg-") and entry["mode"] == "background" and entry["label"] == "lang"
-    assert entry["provider"] == PROVIDER_GEMINI  # Pflichtfeld, auch bei Gemini
-    assert entry["interactions"] == dict(zip(["prompt-1", "prompt-2"], IDS))
-    assert entry["prompts"] == {"prompt-1": "P1", "prompt-2": "P2"} and entry["pdfs"] == ["A.pdf", "B.pdf"]
-    assert entry["pdf"] == "A.pdf, B.pdf" and entry["max_out"] == 131072 and entry["think"] == "low"
-    assert read_history(home) == [entry] and "state" not in entry  # läuft noch: Endzustand kommt später
+    name, keyed, interactions = start(app, fake, ["P1", "P2"], n_pdfs=2)
+    assert re.fullmatch(r"bg-\d{8}-\d{6}-[0-9a-f]{4}", name)
+    assert keyed == {"prompt-1": "P1", "prompt-2": "P2"}
+    assert interactions == dict(zip(["prompt-1", "prompt-2"], IDS))
+    assert read_history(home) == []
 
 
-def test_a_failing_first_start_raises_the_original_error_and_stores_nothing(app, rt, home):
+def test_a_failing_first_start_raises_the_original_error_and_stores_nothing(app, home):
     fake = FakeGemini(interaction_create_errors={0: InteractionsError(400, "max_output_tokens zu groß")})
     with pytest.raises(InteractionsError):
-        start(app, rt, fake, ["P1", "P2"])
+        start(app, fake, ["P1", "P2"])
     assert fake.cancelled_interactions == [] and read_history(home) == []
 
 
-def test_a_failing_later_start_cancels_the_ones_already_running(app, rt, home):
+def test_a_failing_later_start_cancels_the_ones_already_running(app, home):
     fake = FakeGemini(interaction_create_errors={1: InteractionsError(400, "ungültig")})
     with pytest.raises(RuntimeError) as error:
-        start(app, rt, fake, ["P1", "P2", "P3"])
+        start(app, fake, ["P1", "P2", "P3"])
     assert "Prompt 2 von 3" in str(error.value) and "abgebrochen" in str(error.value)
     assert fake.cancelled_interactions == [IDS[0]] and read_history(home) == []
 
 
-def test_rate_limited_starts_are_retried(app, rt, fake_time):
+def test_rate_limited_starts_are_retried(app, fake_time):
     fake = FakeGemini(interaction_create_errors={0: InteractionsError(429), 1: InteractionsError(429)})
-    start(app, rt, fake)
+    start(app, fake)
     assert fake.interaction_create_calls == 3 and fake_time.sleeps == [10, 20]
 
 
 @pytest.mark.parametrize("code", [500, 503, 504])
-def test_server_errors_are_not_retried_because_the_interaction_may_exist_already(app, rt, fake_time, code):
+def test_server_errors_are_not_retried_because_the_interaction_may_exist_already(app, fake_time, code):
     fake = FakeGemini(interaction_create_errors={0: InteractionsError(code)})
     with pytest.raises(InteractionsError):
-        start(app, rt, fake)
+        start(app, fake)
     assert fake.interaction_create_calls == 1 and fake_time.sleeps == []
 
 
-def test_a_start_gives_up_after_three_attempts(app, rt, fake_time):
+def test_a_start_gives_up_after_three_attempts(app, fake_time):
     errors = {n: InteractionsError(429, "zu viele Anfragen") for n in range(5)}
     fake = FakeGemini(interaction_create_errors=errors)
     with pytest.raises(InteractionsError):
-        start(app, rt, fake)
+        start(app, fake)
     assert fake.interaction_create_calls == 3 and fake_time.sleeps == [10, 20]
 
 
-def test_other_start_errors_are_not_retried(app, rt, fake_time):
+def test_other_start_errors_are_not_retried(app, fake_time):
     fake = FakeGemini(interaction_create_errors={0: ApiError(400)})  # der Code darf auch als code gemeldet werden
     with pytest.raises(ApiError):
-        start(app, rt, fake)
+        start(app, fake)
     assert fake.interaction_create_calls == 1 and fake_time.sleeps == []
 
 

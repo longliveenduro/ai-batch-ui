@@ -267,6 +267,7 @@ class _DriveFiles:
         self.d = drive
 
     def list(self, **kwargs):
+        self.d.listed.append(kwargs)
         return _Req({"files": [{"id": i, "name": n} for i, (n, mime, _) in self.d.files_by_id.items()
                                if mime == "application/pdf"]})
 
@@ -284,11 +285,12 @@ class _DriveFiles:
 
 
 class FakeDrive:
-    """Ersatz für den Drive-Dienst. files_by_id: {id: (name, mime_type, bytes)}."""
+    """Ersatz für den Drive-Dienst. files_by_id: {id: (name, mime_type, bytes)}. listed sind die Argumente der Aufrufe
+    von files().list()."""
 
     def __init__(self, files_by_id):
         self.files_by_id = files_by_id
-        self.downloaded, self.exported = [], []
+        self.downloaded, self.exported, self.listed = [], [], []
 
     def files(self):
         return _DriveFiles(self)
