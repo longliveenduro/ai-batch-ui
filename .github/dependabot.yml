@@ -1,0 +1,17 @@
+version: 2
+updates:
+  # Hält die CI-Workflows in .github/workflows/ aktuell
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # Optional: prüft requirements.txt & requirements-dev.txt gebündelt 1x pro Woche
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      python-dependencies:
+        patterns:
+          - "*"
