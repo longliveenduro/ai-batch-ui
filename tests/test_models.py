@@ -1,9 +1,12 @@
-"""Tests der Modell-Combobox (Issue #11): Die Liste der Modelle kommt aus der Preistabelle, das teuerste steht vorn, und
-ein anderer Name lässt sich eintippen. Vorausgewählt ist das beste Modell des Anbieters (Issue #45), nicht das erste.
+"""Tests der Modelltabelle (Issue #64) und der Modell-Combobox (Issue #11): Die Tabelle models.MODELS hat je Modell einen
+Eintrag mit Anbieter, Preisen, Denktiefen und dem Kennzeichen „bestes Modell“. Die Liste der Modelle im Feld „Modell“
+kommt aus ihr, das teuerste steht vorn, und ein anderer Name lässt sich eintippen. Vorausgewählt ist das beste Modell
+des Anbieters (Issue #45), nicht das erste.
 
 Die Preise und die Reihenfolge in den Tests sind die der Preisseiten (Stand PRICES_AS_OF, Quellen in der README,
-Abschnitt 13). Ob sie heute noch stimmen, prüft kein Test.
+Abschnitt 12). Ob sie heute noch stimmen, prüft kein Test. Welche Denktiefen die Modelle kennen, hält test_efforts.py fest.
 """
+import dataclasses
 from datetime import date
 from decimal import Decimal as D
 
@@ -18,9 +21,81 @@ BEFORE, CHANGE = date(2026, 11, 20), date(2026, 12, 1)  # Tag vor dem Preiswechs
 OPENAI_LIST = ["gpt-6-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"]
 CLAUDE_LIST = ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
 KEYS = {PROVIDER_GEMINI: "model_gemini", PROVIDER_OPENAI: "model_openai", PROVIDER_CLAUDE: "model_claude"}
-# Die besten Modelle laut Issue #45 (Stand 26.11.2026). Bewusst nicht aus pricing.BEST_MODELS gelesen: Der Test hält
-# fest, was das Issue verlangt. Eine Änderung der Konstante fällt so auf und gehört hier bewusst nachgezogen.
+# Die besten Modelle laut Issue #45 (Stand 26.11.2026). Bewusst nicht aus models.MODELS gelesen: Der Test hält fest,
+# was das Issue verlangt. Eine Änderung des Kennzeichens fällt so auf und gehört hier bewusst nachgezogen.
 BEST = {PROVIDER_GEMINI: "gemini-4-carbon", PROVIDER_OPENAI: "gpt-6.2-astra", PROVIDER_CLAUDE: "claude-fable-5-2"}
+PREFIXES = {PROVIDER_GEMINI: "gemini-", PROVIDER_OPENAI: "gpt-", PROVIDER_CLAUDE: "claude-"}  # womit ihre Namen beginnen
+
+
+# ---------- Die Tabelle (Aufbau, Issue #64) ----------
+def test_the_table_has_the_three_providers_in_the_order_of_the_app(models, app):
+    assert list(models.built_in()) == app.PROVIDERS == list(PREFIXES)
+
+
+def test_every_entry_names_a_provider_and_a_clean_name_that_exists_only_once(models):
+    seen = set()
+    for model in models.MODELS:
+        assert model.provider in PREFIXES, model
+        assert model.name.startswith(PREFIXES[model.provider]), model.name
+        assert model.name == model.name.lower() == model.name.strip(), model.name
+        assert (model.provider, model.name) not in seen, f"{model.name} steht doppelt in der Tabelle"
+        seen.add((model.provider, model.name))
+
+
+def test_the_selection_shows_at_most_max_models_per_provider(models):
+    for provider, by_name in models.built_in().items():
+        assert 1 <= len(by_name) <= models.MAX_MODELS, (
+            f"{provider}: Die Auswahl zeigt höchstens {models.MAX_MODELS} Modelle")
+
+
+def test_the_prices_of_every_model_make_sense(models):
+    for model in models.MODELS:
+        periods = model.prices
+        assert periods and periods[0].since is None, model.name  # der erste Preisstand gilt von jeher
+        starts = [p.since for p in periods[1:]]
+        assert None not in starts and starts == sorted(set(starts)), model.name  # danach nach Tag, ohne Doppelte
+        assert all(isinstance(since, date) for since in starts), model.name
+        for period in periods:
+            bounds = [t.up_to for t in period.tiers]
+            assert bounds[-1] is None and None not in bounds[:-1] and bounds[:-1] == sorted(set(bounds[:-1])), model.name
+            for tier in period.tiers:
+                assert all(isinstance(x, D) for x in (tier.input, tier.output, tier.cache)), f"{model.name}: kein Decimal"
+                assert 0 < tier.cache < tier.input < tier.output, f"{model.name}: Die Preise ergeben keinen Sinn"
+
+
+def test_the_efforts_of_every_model_are_in_order_without_duplicates_and_without_standard(models, app):
+    for model in models.MODELS:
+        everything = app.all_levels(model.provider)
+        assert model.efforts and "Standard" not in model.efforts, f"{model.name}: leer oder mit „Standard“"
+        assert list(model.efforts) == [x for x in everything if x in model.efforts], (
+            f"{model.name}: doppelt, unbekannt oder nicht geordnet")
+
+
+def test_every_provider_has_exactly_one_best_model(models):
+    for provider, by_name in models.built_in().items():
+        best = [name for name, model in by_name.items() if model.best]
+        assert len(best) == 1, f"{provider}: Das Kennzeichen best trägt genau ein Modell, nicht {best}"
+        assert models.best_model(provider) == best[0]
+    assert models.best_model("Unbekannt") is None
+
+
+def test_the_entries_are_frozen_and_a_typo_in_a_field_name_is_an_error(models):
+    model = models.MODELS[0]
+    for frozen, field, value in [(model, "best", False), (model.prices[0], "since", date(2030, 1, 1)),
+                                 (model.prices[0].tiers[0], "output", D("1"))]:
+        with pytest.raises(dataclasses.FrozenInstanceError):
+            setattr(frozen, field, value)
+    with pytest.raises(TypeError):
+        models.Model(model.provider, model.name, prise=model.prices)  # ein Tippfehler im Namen eines Felds
+    with pytest.raises(TypeError):
+        models.Model(model.provider, model.name, model.prices)  # die Preise nur mit Namen, nie nach Stelle
+
+
+def test_built_in_returns_a_new_dict_each_time(models):
+    changed = models.built_in()
+    changed["Gemini"].pop("gemini-4-neon")
+    changed["Neu"] = {}
+    assert "gemini-4-neon" in models.built_in()["Gemini"] and "Neu" not in models.built_in()
 
 
 # ---------- Liste und Voreinstellung (Logik) ----------
@@ -34,24 +109,25 @@ BEST = {PROVIDER_GEMINI: "gemini-4-carbon", PROVIDER_OPENAI: "gpt-6.2-astra", PR
     (PROVIDER_CLAUDE, BEFORE, CLAUDE_LIST),
     (PROVIDER_CLAUDE, CHANGE, CLAUDE_LIST),
 ])
-def test_the_list_is_the_price_table_sorted_by_cost_from_high_to_low(pricing, provider, day, expected):
+def test_the_list_is_the_model_table_sorted_by_cost_from_high_to_low(pricing, models, provider, day, expected):
     assert pricing.model_choices(provider, day) == expected
-    assert set(expected) == set(pricing.PRICES[provider])  # nichts fehlt, nichts kommt dazu
+    assert set(expected) == set(models.built_in()[provider])  # nichts fehlt, nichts kommt dazu
 
 
-def test_the_costs_never_rise_along_the_list(pricing):
-    for provider in pricing.PRICES:
+def test_the_costs_never_rise_along_the_list(pricing, models):
+    for provider in models.built_in():
         for day in (BEFORE, CHANGE, date(2027, 6, 1)):
             names = pricing.model_choices(provider, day)
             outputs = [pricing.model_costs(provider, name, day)["rows"][0][2] for name in names]  # erste Zeile: Batch
             assert outputs == sorted(outputs, reverse=True), f"{provider} am {day}: {names}"
 
 
-def test_models_with_the_same_price_keep_the_order_of_the_table(pricing, monkeypatch):
-    same = [(None, [(None, D("2"), D("10"), D("0.10"))])]
-    cheap = [(None, [(None, D("1"), D("5"), D("0.05"))])]
-    dear = [(None, [(None, D("3"), D("15"), D("0.15"))])]
-    monkeypatch.setattr(pricing, "PRICES", {"X": {"zweites": same, "billig": cheap, "erstes": same, "teuer": dear}})
+def test_models_with_the_same_price_keep_the_order_of_the_table(pricing, models, monkeypatch):
+    def entry(name, price_in, price_out, cached):
+        tier = models.Tier(D(price_in), D(price_out), D(cached))
+        return models.Model("X", name, prices=(models.Period((tier,)),))
+    monkeypatch.setattr(models, "MODELS", (entry("zweites", "2", "10", "0.10"), entry("billig", "1", "5", "0.05"),
+                                           entry("erstes", "2", "10", "0.10"), entry("teuer", "3", "15", "0.15")))
     assert pricing.model_choices("X", BEFORE) == ["teuer", "zweites", "erstes", "billig"]  # nicht nach dem Alphabet
     assert pricing.model_choices(PROVIDER_GEMINI, BEFORE) == []  # ein Anbieter ohne Eintrag: leere Liste
     monkeypatch.undo()
@@ -65,12 +141,12 @@ def test_the_list_follows_the_day_and_without_a_day_it_is_today(pricing, on_day)
     assert pricing.model_choices(PROVIDER_GEMINI)[0] == "gemini-4-carbon"
 
 
-def test_the_default_is_the_best_model_of_the_provider_not_the_most_expensive_one(pricing):
+def test_the_default_is_the_best_model_of_the_provider_not_the_most_expensive_one(pricing, models):
     """Issue #45: Vorausgewählt ist das qualitativ beste Modell. Die Liste bleibt nach Preis sortiert (Issue #11), das
     beste steht deshalb nicht immer vorn: vor dem Preiswechsel ist Neon teurer als Carbon, und bei OpenAI kostet das
     ältere gpt-6-astra mehr als das bessere gpt-6.2-astra. Das hängt nicht vom Tag ab."""
     for day in (BEFORE, CHANGE, date(2027, 6, 1)):
-        for provider in pricing.PRICES:
+        for provider in models.built_in():
             assert pricing.default_model(provider, day) == BEST[provider], f"{provider} am {day}"
     assert pricing.model_choices(PROVIDER_GEMINI, BEFORE)[0] == "gemini-4-neon"  # teurer als Carbon, nicht das beste
     assert pricing.model_choices(PROVIDER_OPENAI, BEFORE)[0] == "gpt-6-astra"  # teurer als gpt-6.2-astra, aber älter
@@ -78,21 +154,23 @@ def test_the_default_is_the_best_model_of_the_provider_not_the_most_expensive_on
     assert pricing.model_choices(PROVIDER_CLAUDE, BEFORE)[0] == "claude-fable-5-2"
 
 
-def test_every_provider_has_a_best_model_and_the_price_table_knows_it(pricing):
-    assert set(pricing.BEST_MODELS) == set(pricing.PRICES)  # nichts fehlt, nichts kommt dazu
-    for provider, name in pricing.BEST_MODELS.items():
-        assert name in pricing.PRICES[provider], f"{provider}: {name} steht nicht in PRICES"
+def test_the_best_model_of_every_provider_is_in_the_list_and_has_a_price(pricing, models):
+    for provider in models.built_in():
+        name = models.best_model(provider)
         assert name in pricing.model_choices(provider, BEFORE), f"{provider}: {name} fehlt in der Liste"
         assert pricing.model_costs(provider, name, BEFORE)["rows"], f"{provider}: {name} hat keinen Preis"
 
 
-def test_without_a_usable_best_model_the_default_is_the_first_entry_of_the_list(pricing, monkeypatch):
-    monkeypatch.setattr(pricing, "BEST_MODELS", {PROVIDER_OPENAI: "gpt-9-nova"})  # die Tabelle kennt das Modell nicht
+def test_without_a_best_model_the_default_is_the_first_entry_of_the_list(pricing, models, monkeypatch):
+    def without_best(*providers):
+        return tuple(dataclasses.replace(m, best=False) if m.provider in providers else m for m in models.MODELS)
+    monkeypatch.setattr(models, "MODELS", without_best(PROVIDER_OPENAI))  # nur OpenAI nennt kein bestes Modell mehr
     assert pricing.default_model(PROVIDER_OPENAI, BEFORE) == "gpt-6-astra"
-    assert pricing.default_model(PROVIDER_GEMINI, BEFORE) == "gemini-4-neon"  # für Gemini gibt es keinen Eintrag
+    assert pricing.default_model(PROVIDER_GEMINI, BEFORE) == "gemini-4-carbon"  # Gemini behält seins
+    monkeypatch.setattr(models, "MODELS", without_best(*PREFIXES))  # kein Anbieter nennt eines
+    assert pricing.default_model(PROVIDER_GEMINI, BEFORE) == "gemini-4-neon"
     assert pricing.default_model(PROVIDER_GEMINI, CHANGE) == "gemini-4-carbon"  # der Rückfall folgt dem Tag
-    monkeypatch.setattr(pricing, "BEST_MODELS", {})
-    fallback = [pricing.default_model(provider, BEFORE) for provider in pricing.PRICES]
+    fallback = [pricing.default_model(provider, BEFORE) for provider in models.built_in()]
     assert fallback == ["gemini-4-neon", "gpt-6-astra", "claude-fable-5-2"]
 
 
@@ -104,8 +182,8 @@ def test_the_hint_for_an_unknown_model_names_the_known_ones_in_the_order_of_the_
 
 
 @pytest.mark.real_date
-def test_the_list_works_with_the_real_date(pricing):
-    for provider in pricing.PRICES:
+def test_the_list_works_with_the_real_date(pricing, models):
+    for provider in models.built_in():
         assert pricing.model_choices(provider) and pricing.default_model(provider) in pricing.model_choices(provider)
         assert pricing.default_model(provider) == BEST[provider]  # an keinem Tag ein anderes
 

@@ -1,9 +1,10 @@
 """Tests der Denktiefe je Modell (Issue #10): Das Feld „Denktiefe“ ist eine Combobox mit den Stufen, die das gewählte
-Modell laut Anbieter kennt. Ein anderer Name lässt sich eintippen, und ein Modell ohne Eintrag in EFFORTS bietet alle
-Stufen des Anbieters an.
+Modell laut Anbieter kennt. Ein anderer Name lässt sich eintippen, und ein Modell, das die Modelltabelle nicht kennt,
+bietet alle Stufen des Anbieters an. Die Stufen stehen in der Modelltabelle (models.MODELS, Feld efforts, Issue #64),
+ihren Aufbau prüft test_models.py.
 
 Die Stufen in den Tests sind die der Modellseiten der Anbieter (Stand EFFORTS_AS_OF, Quellen in der README,
-Abschnitt 13). Ob sie heute noch stimmen, prüft kein Test.
+Abschnitt 12). Ob sie heute noch stimmen, prüft kein Test.
 """
 import re
 import typing
@@ -20,7 +21,7 @@ EFFORT_KEYS = {PROVIDER_GEMINI: "think", PROVIDER_OPENAI: "effort", PROVIDER_CLA
 MODEL_KEYS = {PROVIDER_GEMINI: "model_gemini", PROVIDER_OPENAI: "model_openai", PROVIDER_CLAUDE: "model_claude"}
 NO_NONE = ["low", "medium", "high", "xhigh", "max"]
 ALL_FIVE = ["low", "medium", "high", "xhigh", "max"]
-# Die Stufen laut Modellseiten (Stand 29.11.2026). Bewusst nicht aus efforts.EFFORTS gelesen: Der Test hält fest, was
+# Die Stufen laut Modellseiten (Stand 29.11.2026). Bewusst nicht aus models.MODELS gelesen: Der Test hält fest, was
 # die Doku sagt. Eine Änderung der Tabelle fällt so auf und gehört hier bewusst nachgezogen.
 FACTS = [
     (PROVIDER_GEMINI, "gemini-4-carbon", ["low", "medium", "high"]),
@@ -63,19 +64,9 @@ def test_the_levels_of_every_model_are_those_of_the_provider_docs(efforts, provi
     assert efforts.effort_levels(provider, model) == (expected, True)
 
 
-def test_the_table_lists_exactly_the_models_of_the_price_table(efforts, pricing):
-    assert set(efforts.EFFORTS) == set(pricing.PRICES)
-    for provider, models in pricing.PRICES.items():
-        assert set(efforts.EFFORTS[provider]) == set(models), f"{provider}: EFFORTS und PRICES nennen andere Modelle"
-    assert {(p, m) for p, m, _ in FACTS} == {(p, m) for p, ms in pricing.PRICES.items() for m in ms}
-
-
-def test_every_list_is_in_order_without_duplicates_and_without_standard(efforts):
-    for provider, models in efforts.EFFORTS.items():
-        everything = efforts.all_levels(provider)
-        for model, levels in models.items():
-            assert levels and "Standard" not in levels, f"{model}: leer oder mit „Standard“"
-            assert levels == [x for x in everything if x in levels], f"{model}: doppelt, unbekannt oder nicht geordnet"
+def test_the_facts_list_exactly_the_models_of_the_table(models):
+    """Ein Modell mehr oder weniger in der Tabelle fällt hier auf: Seine Denktiefen gehören dann in FACTS."""
+    assert {(p, m) for p, m, _ in FACTS} == {(model.provider, model.name) for model in models.MODELS}
 
 
 def test_standard_is_the_same_first_option_of_every_provider_list(efforts, app):

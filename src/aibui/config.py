@@ -61,8 +61,9 @@ LOG_LEVEL = "INFO"         # DEBUG, INFO, WARNING oder ERROR: ab welcher Stufe d
 TABS = ["Neue Anfrage", "Jobs und Ergebnisse"]
 MODE_BATCH = "Batch (50 % Rabatt, Ergebnis nach Minuten bis Stunden)"
 MODE_BG = "Hintergrund (Long Decode, läuft bei Google, Standardpreis)"
-# Denktiefen (Issue #10): Diese drei Listen gelten für ein Modell, das efforts.EFFORTS nicht kennt. Welche Stufen ein
-# bekanntes Modell hat, steht dort. Gemini: thinking_level, alle Stufen der Gemini-4-Familie („minimal“ lehnt sie ab).
+# Denktiefen (Issue #10): Diese drei Listen gelten für ein Modell, das die Modelltabelle nicht kennt. Welche Stufen ein
+# bekanntes Modell hat, steht dort (models.MODELS, Feld efforts).
+# Gemini: thinking_level, alle Stufen der Gemini-4-Familie („minimal“ lehnt sie ab).
 THINK_LEVELS = ["Standard", "low", "medium", "high", "xhigh"]
 # OpenAI: reasoning.effort, alle Stufen, die das SDK kennt. Ein Modell kennt nur einen Teil davon.
 OPENAI_EFFORTS = ["Standard", "none", "minimal", "low", "medium", "high", "xhigh", "max"]

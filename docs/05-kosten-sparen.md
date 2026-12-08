@@ -8,7 +8,7 @@ Carbon (`gemini-4-carbon`, seit 10.11.2026) und sein Vorgänger Argon haben laut
 
 | Thema | Verhalten | Folge in der App |
 |---|---|---|
-| Modell-ID | `gemini-4-carbon` (Vorgänger: `gemini-4-argon`) | steht in der Liste im Feld „Modell“ (Issue #11) und ist dort als bestes Gemini-Modell vorausgewählt (Issue #45, `BEST_MODELS`) |
+| Modell-ID | `gemini-4-carbon` (Vorgänger: `gemini-4-argon`) | steht in der Liste im Feld „Modell“ (Issue #11) und ist dort als bestes Gemini-Modell vorausgewählt (Issue #45, Kennzeichen `best` in der Modelltabelle) |
 | Denktiefe | `thinking_level` ∈ {`low`, `medium`, `high`}, bei Neon und Hydrogen auch `xhigh`. Ohne Angabe gilt `medium` (Neon und Hydrogen: `high`) | Auswahl „Denktiefe“ mit den Stufen des Modells, „Standard“ sendet nichts |
 | Denk-Token | zählen zum Limit `max_output_tokens` und werden wie Ausgabe-Token berechnet (Preisseite). Carbon kann mehr davon verbrauchen als Argon. Google empfiehlt ein Limit ab 32.768, zum Sparen die Denktiefe zu senken | Warnung bei `MAX_TOKENS`, Voreinstellungen 32.768 (Batch) und 262.144 (Hintergrund) |
 | Explizites Caching | wird für Carbon (wie für Argon) nicht unterstützt, Aufrufe mit `cached_content` entfallen | kein `cached_content` in der App |

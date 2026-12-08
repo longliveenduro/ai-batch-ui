@@ -4,7 +4,7 @@ Teil der Dokumentation von AI Batch UI, Übersicht in der [README](../README.md#
 
 - **Anbieter**: Gemini (Google), OpenAI oder Claude (Anthropic). Jeder Verlaufseintrag gehört zu einem Anbieter (Pflichtfeld `provider`: `Gemini`, `OpenAI` oder `Claude`).
 - **Combobox**: Auswahlfeld mit freier Eingabe. Die Felder „Modell“ und „Denktiefe“ sind Comboboxen (`st.selectbox` mit `accept_new_options=True`): Man wählt aus der Liste oder tippt einen anderen Namen.
-- **Bestes Modell** (`BEST_MODELS`): das Modell, das ein Anbieter selbst als sein leistungsfähigstes nennt. Es ist im Feld „Modell“ vorausgewählt, steht aber nicht unbedingt an erster Stelle der Liste, denn die ist nach Preis sortiert (Issue #45).
+- **Bestes Modell** (Kennzeichen `best` in `MODELS`): das Modell, das ein Anbieter selbst als sein leistungsfähigstes nennt. Es ist im Feld „Modell“ vorausgewählt, steht aber nicht unbedingt an erster Stelle der Liste, denn die ist nach Preis sortiert (Issue #45).
 - **Responses API**: OpenAIs Schnittstelle für Textantworten. Die Batch API nimmt sie als Endpunkt `/v1/responses` und liefert Ausgabe- und Fehlerdatei.
 - **Message Batches API**: Anthropics Schnittstelle für Batches der Messages API. Sie nimmt die Anfragen als Liste (`custom_id` und `params`) statt als hochgeladene JSONL-Datei, liefert die Ergebnisse erst, wenn der Batch endet, und kennt keinen Namen für den Batch.
 - **Prompt-Cache** (Claude): explizites Caching mit einer Cache-Marke (`cache_control`) auf einem Block: Sie gilt für den Prefix bis dorthin. Schreiben kostet einen Aufschlag, Lesen ist günstiger, Treffer sind in einem Batch nicht garantiert.

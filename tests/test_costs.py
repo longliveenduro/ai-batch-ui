@@ -47,6 +47,12 @@ def with_rows(entry, *rows):
     return entry
 
 
+def shape(model):
+    """Die Preisstände eines Eintrags der Modelltabelle (models.Model) als verschachtelte Tupel: [(ab, [(bis Prompt-Länge,
+    Eingabe, Ausgabe, Cache)])]. So lassen sie sich knapp vergleichen, und so beschreibt sie auch die Doku."""
+    return [(period.since, [(t.up_to, t.input, t.output, t.cache) for t in period.tiers]) for period in model.prices]
+
+
 @pytest.fixture
 def claude_row(app):
     """claude_row(input_tokens=…, …) liefert die Zeile, die der Parser der App aus einer Claude-Antwort baut, mit den
@@ -70,13 +76,13 @@ def cost_captions(at):
 
 
 # ---------- Preisdatei: lesen ----------
-def test_without_a_price_file_the_built_in_table_applies(pricing):
+def test_without_a_price_file_the_built_in_table_applies(pricing, models):
     book = pricing.current_prices()
-    assert book.table == pricing.PRICES and book.own == {} and book.problems == []
+    assert book.table == models.built_in() and book.own == {} and book.problems == []
     assert pricing.read_price_file() == ({}, [])
 
 
-def test_a_price_file_changes_prices_and_adds_models(home, pricing):
+def test_a_price_file_changes_prices_and_adds_models(home, pricing, models):
     write_prices(home, """
         # Kommentare sind erlaubt
         [[price]]
@@ -95,12 +101,13 @@ def test_a_price_file_changes_prices_and_adds_models(home, pricing):
     """)
     book = pricing.current_prices()
     assert book.problems == []
-    assert book.table["Gemini"]["gemini-4-neon"] == [(None, [(None, D("3.5"), D("16"), D("0.2"))])]
-    assert book.table["Claude"]["claude-sonnet-5-6"] == [(None, [(None, D("2.5"), D("12"), D("0.25"))])]
+    assert shape(book.table["Gemini"]["gemini-4-neon"]) == [(None, [(None, D("3.5"), D("16"), D("0.2"))])]
+    assert shape(book.table["Claude"]["claude-sonnet-5-6"]) == [(None, [(None, D("2.5"), D("12"), D("0.25"))])]
     assert book.own == {"Gemini": {"gemini-4-neon"}, "Claude": {"claude-sonnet-5-6"}}
-    assert book.table["Gemini"]["gemini-4-carbon"] is pricing.PRICES["Gemini"]["gemini-4-carbon"]  # der Rest bleibt
-    assert pricing.PRICES["Gemini"]["gemini-4-neon"] == [(None, [(None, D("3"), D("15"), D("0.15"))])]  # unverändert
-    assert "claude-sonnet-5-6" not in pricing.PRICES["Claude"]
+    built_in = models.built_in()
+    assert book.table["Gemini"]["gemini-4-carbon"] is built_in["Gemini"]["gemini-4-carbon"]  # der Rest bleibt
+    assert shape(built_in["Gemini"]["gemini-4-neon"]) == [(None, [(None, D("3"), D("15"), D("0.15"))])]  # unverändert
+    assert "claude-sonnet-5-6" not in built_in["Claude"]
     assert list(book.table["Claude"])[-1] == "claude-sonnet-5-6"  # neue Modelle stehen hinter den eingebauten
 
 
@@ -140,10 +147,10 @@ def test_the_file_knows_price_tiers_and_prices_from_a_day_on(home, pricing):
     assert book.problems == []
     # die Reihenfolge in der Datei spielt keine Rolle: Stufen nach der Grenze (die ohne Grenze zuletzt), Preisstände
     # nach dem Tag
-    assert book.table["OpenAI"]["gpt-9-nova"] == [(None, [(272_000, D("8"), D("40"), D("0.4")),
-                                                          (None, D("16"), D("60"), D("0.8"))])]
-    assert book.table["Claude"]["claude-new-1"] == [(None, [(None, D("1"), D("5"), D("0.1"))]),
-                                                    (date(2027, 1, 1), [(None, D("2"), D("10"), D("0.2"))])]
+    assert shape(book.table["OpenAI"]["gpt-9-nova"]) == [(None, [(272_000, D("8"), D("40"), D("0.4")),
+                                                                 (None, D("16"), D("60"), D("0.8"))])]
+    assert shape(book.table["Claude"]["claude-new-1"]) == [(None, [(None, D("1"), D("5"), D("0.1"))]),
+                                                           (date(2027, 1, 1), [(None, D("2"), D("10"), D("0.2"))])]
 
 
 def test_names_and_dates_are_read_leniently(home, pricing):
@@ -181,7 +188,7 @@ def test_names_and_dates_are_read_leniently(home, pricing):
     """)
     book = pricing.current_prices()
     assert book.problems == []
-    assert [since for since, _ in book.table["Claude"]["claude-y"]] == [
+    assert [period.since for period in book.table["Claude"]["claude-y"].prices] == [
         None, date(2027, 2, 1), date(2027, 3, 1), date(2027, 4, 1)]
 
 
@@ -215,6 +222,54 @@ def test_an_edit_of_the_file_applies_without_a_restart(home, pricing):
     path.unlink()
     assert pricing.model_costs(PROVIDER_GEMINI, "gemini-4-neon", BEFORE)["rows"][0][2] == D("7.5")  # eingebaut
     assert pricing.current_prices().own == {}
+
+
+def test_the_file_changes_only_the_prices_of_a_model_not_its_efforts_nor_its_rank(home, pricing, models, app):
+    """Die Preisdatei bleibt eine reine Preisdatei (Issue #64): Sie ersetzt die Preise eines Modells der Tabelle, seine
+    Denktiefen und das Kennzeichen „bestes Modell“ bleiben, wie sie sind, ebenso die Voreinstellung im Feld „Modell“."""
+    kept = {m.name: (m.efforts, m.best) for by_name in models.built_in().values() for m in by_name.values()}
+    chosen = [("Claude", "claude-fable-5-2"), ("OpenAI", "gpt-6.2-astra"), ("Gemini", "gemini-4-neon")]
+    write_prices(home, "\n".join(
+        entry_block(f'provider = "{provider}"\nmodel = "{name}"\ninput = 9\noutput = 90\ncache = 0.9')
+        for provider, name in chosen))
+    book = pricing.current_prices()
+    assert book.problems == []
+    assert book.own == {"Claude": {"claude-fable-5-2"}, "OpenAI": {"gpt-6.2-astra"}, "Gemini": {"gemini-4-neon"}}
+    for provider, name in chosen:
+        assert shape(book.table[provider][name]) == [(None, [(None, D("9"), D("90"), D("0.9"))])]  # die Preise der Datei
+    assert {m.name: (m.efforts, m.best) for by_name in book.table.values() for m in by_name.values()} == kept
+    assert app.effort_levels("Claude", "claude-fable-5-2") == (["low", "medium", "high", "xhigh", "max"], True)
+    assert [app.default_model(p) for p in ("Gemini", "OpenAI", "Claude")] == [
+        "gemini-4-carbon", "gpt-6.2-astra", "claude-fable-5-2"]
+
+
+def test_a_model_only_the_file_knows_has_no_efforts_and_is_never_the_default(home, pricing, app):
+    write_prices(home, entry_block("""
+        provider = "Gemini"
+        model = "gemini-4-xenon"
+        input = 50
+        output = 100
+        cache = 5
+    """))
+    model = pricing.current_prices().table["Gemini"]["gemini-4-xenon"]
+    assert (model.efforts, model.best) == ((), False)
+    assert app.model_choices("Gemini")[0] == "gemini-4-xenon"  # das teuerste Modell steht vorn
+    assert app.default_model("Gemini") == "gemini-4-carbon"  # aber das beste Modell bleibt vorausgewählt
+    assert app.effort_levels("Gemini", "gemini-4-xenon") == (app.all_levels("Gemini"), False)  # unbekannt: alle Stufen
+
+
+def test_reading_the_file_never_changes_the_built_in_table(home, pricing, models):
+    before = models.built_in()
+    write_prices(home, entry_block("""
+        provider = "Gemini"
+        model = "gemini-4-carbon"
+        input = 10
+        output = 20
+        cache = 1
+    """) + "\n" + entry_block(GOOD))
+    assert pricing.current_prices().own == {"Gemini": {"gemini-4-carbon"}, "Claude": {"claude-x"}}
+    assert models.built_in() == before  # die Preise der Datei ersetzen Einträge in der Kopie, nicht in der Tabelle
+    assert shape(models.built_in()["Gemini"]["gemini-4-carbon"])[0] == (None, [(None, D("2"), D("10"), D("0.10"))])
 
 
 # ---------- Preisdatei: Fehler ----------
@@ -263,13 +318,13 @@ def test_a_faulty_entry_invalidates_only_its_model(home, pricing, reason, body):
     ("model muss ein Modellname ohne Leerzeichen sein", GOOD.replace('"claude-x"', "5")),
     ("provider, model fehlen", "input = 1\noutput = 5\ncache = 0.1"),
 ])
-def test_an_entry_without_a_usable_model_is_skipped_on_its_own(home, pricing, reason, body):
+def test_an_entry_without_a_usable_model_is_skipped_on_its_own(home, pricing, models, reason, body):
     write_prices(home, entry_block(body))
     book = pricing.current_prices()
     [problem] = book.problems
     assert problem.startswith("conf/prices.toml, Eintrag 1: ") and reason in problem
     assert problem.endswith("Der Eintrag gilt nicht.")
-    assert book.table == pricing.PRICES and book.own == {}
+    assert book.table == models.built_in() and book.own == {}
 
 
 def test_two_entries_with_the_same_day_and_limit_are_an_error(home, pricing):
@@ -285,23 +340,23 @@ def test_the_error_names_the_day_of_a_period_without_a_last_tier(home, pricing):
     assert "die letzte Stufe braucht einen Eintrag ohne up_to (Preisstand ab 01.01.2027)" in problem
 
 
-def test_a_file_that_is_not_valid_toml_leaves_the_built_in_table(home, pricing):
+def test_a_file_that_is_not_valid_toml_leaves_the_built_in_table(home, pricing, models):
     path = write_prices(home, "[[price]\nprovider = ")
     book = pricing.current_prices()
     [problem] = book.problems
     assert problem.startswith("conf/prices.toml lässt sich nicht lesen")
     assert "Es gelten die eingebauten Preise" in problem
-    assert book.table == pricing.PRICES and book.own == {}
+    assert book.table == models.built_in() and book.own == {}
     path.write_bytes(b"\xff\xfe[[price]]")  # kein UTF-8
     [problem] = pricing.current_prices().problems
     assert "lässt sich nicht lesen" in problem
     path.unlink()
     path.mkdir()  # ein Ordner statt einer Datei
     [problem] = pricing.current_prices().problems
-    assert "lässt sich nicht lesen" in problem and pricing.current_prices().table == pricing.PRICES
+    assert "lässt sich nicht lesen" in problem and pricing.current_prices().table == models.built_in()
 
 
-def test_a_file_that_may_not_be_read_is_reported_and_does_not_stop_the_app(home, pricing, monkeypatch):
+def test_a_file_that_may_not_be_read_is_reported_and_does_not_stop_the_app(home, pricing, models, monkeypatch):
     path = write_prices(home, entry_block(GOOD))
 
     def denied(self, *args, **kwargs):
@@ -311,7 +366,7 @@ def test_a_file_that_may_not_be_read_is_reported_and_does_not_stop_the_app(home,
     book = pricing.current_prices()
     [problem] = book.problems
     assert problem.startswith("conf/prices.toml lässt sich nicht lesen") and "Permission denied" in problem
-    assert book.table == pricing.PRICES and book.own == {}
+    assert book.table == models.built_in() and book.own == {}
 
 
 def test_unknown_sections_are_reported_but_the_valid_prices_still_apply(home, pricing):
@@ -322,24 +377,24 @@ def test_unknown_sections_are_reported_but_the_valid_prices_still_apply(home, pr
 
 
 @pytest.mark.parametrize("text", ["price = 5", "[price]\nprovider = 'Claude'"])
-def test_a_price_section_of_the_wrong_shape_is_reported(home, pricing, text):
+def test_a_price_section_of_the_wrong_shape_is_reported(home, pricing, models, text):
     write_prices(home, text)
     book = pricing.current_prices()
     assert len(book.problems) == 1 and "[[price]]" in book.problems[0]
-    assert book.table == pricing.PRICES
+    assert book.table == models.built_in()
 
 
-def test_entries_that_are_no_tables_are_reported_one_by_one(home, pricing):
+def test_entries_that_are_no_tables_are_reported_one_by_one(home, pricing, models):
     write_prices(home, "price = [1, 'zwei']")
     book = pricing.current_prices()
     assert book.problems == ["conf/prices.toml, Eintrag 1: kein Eintrag [[price]]. Der Eintrag gilt nicht.",
                              "conf/prices.toml, Eintrag 2: kein Eintrag [[price]]. Der Eintrag gilt nicht."]
-    assert book.table == pricing.PRICES
+    assert book.table == models.built_in()
 
 
-def test_an_empty_file_is_fine(home, pricing):
+def test_an_empty_file_is_fine(home, pricing, models):
     write_prices(home, "")
-    assert pricing.current_prices().problems == [] and pricing.current_prices().table == pricing.PRICES
+    assert pricing.current_prices().problems == [] and pricing.current_prices().table == models.built_in()
 
 
 # ---------- Preisdatei: die Auswahl der Modelle ----------
@@ -353,7 +408,7 @@ def test_models_from_the_file_are_found_like_the_built_in_ones(home, pricing):
     assert pricing.find_model(PROVIDER_CLAUDE, "claude-q", table) == "claude-q"  # mit einer fertigen Tabelle
 
 
-def test_added_models_join_the_selection_sorted_by_price_and_may_exceed_the_limit(home, pricing):
+def test_added_models_join_the_selection_sorted_by_price_and_may_exceed_the_limit(home, pricing, models):
     write_prices(home, "\n".join(entry_block(f"""
         provider = "Gemini"
         model = "gemini-4-{name}"
@@ -366,8 +421,8 @@ def test_added_models_join_the_selection_sorted_by_price_and_may_exceed_the_limi
     # Argon (eingebaut) vor Xenon (aus der Datei). Dann Hydrogen mit 7,50 und das billigste neue Modell.
     assert names == ["gemini-4-radon", "gemini-4-neon", "gemini-4-carbon", "gemini-4-argon", "gemini-4-xenon",
                      "gemini-4-hydrogen", "gemini-4-argon-pro"]
-    assert len(names) > pricing.MAX_MODELS  # die Grenze gilt für PRICES, nicht für die Datei
-    assert len(pricing.PRICES[PROVIDER_GEMINI]) <= pricing.MAX_MODELS
+    assert len(names) > models.MAX_MODELS  # die Grenze gilt für MODELS, nicht für die Datei
+    assert len(models.built_in()[PROVIDER_GEMINI]) <= models.MAX_MODELS
     # Radon ist das teuerste Modell und steht vorn, ändert aber die Voreinstellung nicht: Sie ist das beste Modell (#45)
     assert pricing.default_model(PROVIDER_GEMINI, BEFORE) == "gemini-4-carbon" != names[0]
 

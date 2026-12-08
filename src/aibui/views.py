@@ -9,9 +9,10 @@ import streamlit as st
 
 from .config import BATCH_MAX_OUT, DONE, MAX_POLL_ERRORS, POLL_SECONDS, PROVIDER_GEMINI, TALK_NEW
 from .costs import costs_note, no_price_text, row_cost_text, run_cost_text, run_costs
-from .efforts import EFFORTS_AS_OF, STANDARD, effort_choices, effort_note
+from .efforts import STANDARD, effort_choices, effort_note
 from .forms import continue_conversation
 from .logs import error_text
+from .models import EFFORTS_AS_OF
 from .naming import file_stem
 from .plaintext import plain_text
 from .pricing import (costs_caption, costs_help, costs_markdown, current_prices, default_model, model_choices,
