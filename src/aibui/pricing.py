@@ -3,22 +3,23 @@ Liste der Modelle im Feld „Modell“ (Issue #11) und das vorausgewählte Model
 
 Die Daten dazu stehen nicht hier, sondern in der Modelltabelle MODELS (models.py, Issue #64): die Preise samt Stand
 (PRICES_AS_OF), die Denktiefen und das Kennzeichen „bestes Modell“. Ändert sich ein Preis oder kommt ein Modell dazu,
-wird nur diese Tabelle angepasst (README, Abschnitt 9.2). Dieses Modul rechnet mit ihr und liest die Preisdatei.
+wird nur diese Tabelle angepasst (README, Abschnitt 9.2). Dieses Modul rechnet mit ihr und überlagert sie mit der
+Preisdatei.
 
-Eigene Preise (Issue #39): Die optionale Datei conf/prices.toml (PRICES_FILE) ändert Preise oder ergänzt Modelle, ohne
-dass der Quelltext angefasst wird (README, Abschnitt 6.6). Alle Funktionen dieses Moduls rechnen mit der geltenden
-Tabelle, die current_prices() liefert: die eingebaute Tabelle, überlagert von der Datei (nur die Preise eines Modells,
-nie seine Denktiefen und nie das Kennzeichen „bestes Modell“). Die eingebaute Tabelle selbst bleibt unverändert.
+Eigene Preise (Issue #39): Die optionale Datei conf/prices.toml ändert Preise oder ergänzt Modelle, ohne dass der
+Quelltext angefasst wird (README, Abschnitt 6.6). Gelesen und geprüft wird sie in pricefile.py (Issue #78). Alle
+Funktionen dieses Moduls rechnen mit der geltenden Tabelle, die current_prices() liefert: die eingebaute Tabelle,
+überlagert von der Datei (nur die Preise eines Modells, nie seine Denktiefen und nie das Kennzeichen „bestes Modell“).
+Die eingebaute Tabelle selbst bleibt unverändert.
 """
-import tomllib
 from collections import namedtuple
 from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal as D
-from math import isfinite
 
-from .config import PRICES_FILE, PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDERS
-from .models import PRICES_AS_OF, Model, Period, Tier, best_model, built_in
+from .config import PROVIDER_CLAUDE, PROVIDER_GEMINI
+from .models import PRICES_AS_OF, Model, best_model, built_in
+from .pricefile import read_price_file
 
 BATCH_FACTOR = D("0.5")  # Batch kostet bei Gemini, OpenAI und Claude die Hälfte des Standardpreises
 # Claude: Das Schreiben in den Cache kostet ein Vielfaches des Eingabepreises, je nach Lebensdauer der Cache-Marke (die
@@ -38,147 +39,6 @@ def run_day(created):
         return datetime.fromisoformat(created).date()
     except (TypeError, ValueError):
         return today()
-
-
-# ---------- Eigene Preise: conf/prices.toml (Issue #39) ----------
-_REQUIRED = ("provider", "model", "input", "output", "cache")  # Schlüssel eines Eintrags [[price]], die nötig sind
-_OPTIONAL = ("from", "up_to")  # ab welchem Tag der Preis gilt, bis zu welcher Prompt-Länge (Stufe)
-
-
-def _provider(value):
-    name = value.strip().lower() if isinstance(value, str) else ""
-    for provider in PROVIDERS:
-        if provider.lower() == name:
-            return provider
-    raise ValueError("provider muss " + ", ".join(PROVIDERS[:-1]) + " oder " + PROVIDERS[-1] + " sein")
-
-
-def _model_name(value):
-    """Name wie die Namen in MODELS: klein geschrieben, ohne Vorspann „models/“."""
-    name = value.strip().lower().removeprefix("models/") if isinstance(value, str) else ""
-    if not name or any(c.isspace() for c in name):
-        raise ValueError("model muss ein Modellname ohne Leerzeichen sein")
-    return name
-
-
-def _price(value, key):
-    """Preis aus der Datei als Decimal: eine endliche Zahl ab 0 (ein Wahrheitswert oder ein Text ist keine)."""
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"{key} muss eine Zahl ab 0 sein")
-    if (isinstance(value, float) and not isfinite(value)) or value < 0:
-        raise ValueError(f"{key} muss eine Zahl ab 0 sein")
-    return D(str(value))
-
-
-def _limit(value):
-    if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-        raise ValueError("up_to muss eine ganze Zahl über 0 sein (Token)")
-    return value
-
-
-def _day(value):
-    """Datum aus der Datei: ein TOML-Datum (2026-12-01) oder ein Text im selben Format."""
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
-    if isinstance(value, str):
-        try:
-            return date.fromisoformat(value.strip())
-        except ValueError:
-            pass
-    raise ValueError("from muss ein Datum sein (zum Beispiel 2026-12-01)")
-
-
-def _entry(raw):
-    """Ein Eintrag [[price]] als (Anbieter, Modell, ab, bis Prompt-Länge, (Eingabe, Ausgabe, Cache)). Jeder Fehler ist
-    ein ValueError mit dem Grund; unbekannte Schlüssel gelten auch als Fehler, sonst bliebe ein Tippfehler in from oder
-    up_to stumm und der Preis gälte falsch."""
-    if not isinstance(raw, dict):
-        raise ValueError("kein Eintrag [[price]]")
-    unknown = [k for k in raw if k not in (*_REQUIRED, *_OPTIONAL)]
-    if unknown:
-        raise ValueError("unbekannter Schlüssel: " + ", ".join(unknown))
-    missing = [k for k in _REQUIRED if k not in raw]
-    if missing:
-        raise ValueError(f"{', '.join(missing)} {'fehlt' if len(missing) == 1 else 'fehlen'}")
-    prices = (_price(raw["input"], "input"), _price(raw["output"], "output"), _price(raw["cache"], "cache"))
-    since = _day(raw["from"]) if "from" in raw else None
-    limit = _limit(raw["up_to"]) if "up_to" in raw else None
-    return _provider(raw["provider"]), _model_name(raw["model"]), since, limit, prices
-
-
-def _who(raw):
-    """(Anbieter, Modell) eines Eintrags, auch wenn etwas anderes an ihm falsch ist, sonst None."""
-    try:
-        return _provider(raw["provider"]), _model_name(raw["model"])
-    except (KeyError, TypeError, ValueError):
-        return None
-
-
-def _periods(found):
-    """Preisstände eines Modells (Period) aus {ab: {Obergrenze: (Eingabe, Ausgabe, Cache)}}. Der erste Preisstand gilt
-    von jeher, in jedem hat die letzte Stufe keine Obergrenze. Sonst ein ValueError."""
-    if None not in found:
-        raise ValueError("der erste Preisstand muss ohne from stehen (er gilt von jeher)")
-    periods = []
-    for since in sorted(found, key=lambda s: (s is not None, s or date.min)):
-        tiers = found[since]
-        if None not in tiers:
-            raise ValueError("die letzte Stufe braucht einen Eintrag ohne up_to"
-                             + (f" (Preisstand ab {since:%d.%m.%Y})" if since else ""))
-        periods.append(Period(tuple(Tier(*tiers[limit], up_to=limit)
-                                    for limit in sorted(tiers, key=lambda x: (x is None, x or 0))), since=since))
-    return tuple(periods)
-
-
-def read_price_file(path=None):
-    """Die Preisdatei conf/prices.toml (PRICES_FILE) lesen: (Preise, Probleme). Preise ist {Anbieter: {Modell:
-    Preisstände}} mit Preisständen als Tupel von Period, Probleme eine Liste von Texten für die Anzeige. Die Datei ist
-    nur eine Quelle für Preise (sie nennt keine Denktiefen und kein bestes Modell). Sie ist optional: Fehlt
-    sie, ist beides leer. Jeder Eintrag [[price]] ist ein Preis (Anbieter, Modell, ab Datum, bis Prompt-Länge), die
-    Einträge eines Modells ergeben seine Preisstände und Stufen. Ein Fehler macht nur das betroffene Modell ungültig
-    (es gelten dann die eingebauten Preise), ein Fehler im TOML selbst die ganze Datei. Nichts davon bricht die App
-    ab."""
-    path = path or PRICES_FILE
-    label = f"{path.parent.name}/{path.name}"
-    try:
-        with path.open("rb") as f:
-            data = tomllib.load(f)
-    except FileNotFoundError:
-        return {}, []
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as e:  # auch eine fehlende Berechtigung
-        return {}, [f"{label} lässt sich nicht lesen ({e}). Es gelten die eingebauten Preise."]
-    problems = [f"{label}: Unbekannter Abschnitt „{key}“, erlaubt sind nur Einträge [[price]]."
-                for key in data if key != "price"]
-    entries = data.get("price", [])
-    if not isinstance(entries, list):
-        return {}, problems + [f"{label}: „price“ muss mit doppelten eckigen Klammern stehen: [[price]]."]
-    found, bad = {}, {}  # (Anbieter, Modell) -> {ab: {Obergrenze: Preise}}, bzw. -> der erste Fehler
-    for n, raw in enumerate(entries, 1):
-        try:
-            provider, model, since, limit, prices = _entry(raw)
-            tiers = found.setdefault((provider, model), {}).setdefault(since, {})
-            if limit in tiers:
-                raise ValueError("zwei Einträge mit demselben from und up_to")
-            tiers[limit] = prices
-        except ValueError as e:
-            who = _who(raw)
-            if who:
-                bad.setdefault(who, f"Eintrag {n}: {e}")
-            else:
-                problems.append(f"{label}, Eintrag {n}: {e}. Der Eintrag gilt nicht.")
-    table = {}
-    for (provider, model), by_day in found.items():
-        if (provider, model) in bad:
-            continue
-        try:
-            table.setdefault(provider, {})[model] = _periods(by_day)
-        except ValueError as e:
-            bad[(provider, model)] = str(e)
-    problems += [f"{label}, {provider} „{model}“: {reason}. Die Preise dieses Modells aus der Datei gelten nicht."
-                 for (provider, model), reason in bad.items()]
-    return table, problems
 
 
 # Die geltende Preistabelle: table {Anbieter: {Modell: Eintrag (models.Model)}} wie models.built_in(), own {Anbieter:
