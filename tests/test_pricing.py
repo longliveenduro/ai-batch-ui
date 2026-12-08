@@ -1,7 +1,7 @@
-"""Tests der Kosten-Infobox (Issue #12): Preistabelle, Zuordnung des Modellnamens, Preiswechsel, Text der Infobox und
-Oberfläche.
+"""Tests der Kosten-Infobox (Issue #12): Zuordnung des Modellnamens, Preiswechsel, Text der Infobox und Oberfläche. Der
+Aufbau der Modelltabelle mit den Preisen (models.py, Issue #64) wird in test_models.py geprüft.
 
-Die Preise in den Tests sind die der Preisseiten der Anbieter (Stand PRICES_AS_OF, Quellen in der README, Abschnitt 13).
+Die Preise in den Tests sind die der Preisseiten der Anbieter (Stand PRICES_AS_OF, Quellen in der README, Abschnitt 12).
 Ob sie heute noch stimmen, prüft kein Test, das kann nur ein Blick auf die Preisseiten.
 """
 import re
@@ -29,25 +29,7 @@ def stand_captions(at):
     return [c for c in at.sidebar.caption if "Stand der Preise" in c.value]
 
 
-# ---------- Tabelle ----------
-def test_the_price_table_is_well_formed(pricing):
-    prefixes = {PROVIDER_GEMINI: "gemini-", PROVIDER_OPENAI: "gpt-", PROVIDER_CLAUDE: "claude-"}
-    assert set(pricing.PRICES) == set(prefixes)
-    for provider, models in pricing.PRICES.items():
-        assert 1 <= len(models) <= pricing.MAX_MODELS, (
-            f"{provider}: Die Auswahl zeigt höchstens {pricing.MAX_MODELS} Modelle")
-        for name, periods in models.items():
-            assert name.startswith(prefixes[provider]) and name == name.lower() and name == name.strip()
-            assert periods[0][0] is None  # der erste Preisstand gilt von jeher
-            starts = [p[0] for p in periods[1:]]
-            assert None not in starts and starts == sorted(set(starts))
-            for _, tiers in periods:
-                bounds = [t[0] for t in tiers]
-                assert bounds[-1] is None and None not in bounds[:-1] and bounds[:-1] == sorted(set(bounds[:-1]))
-                for _, price_in, price_out, cached in tiers:
-                    assert 0 < cached < price_in < price_out, f"{name}: Die Preise ergeben keinen Sinn"
-
-
+# ---------- Modelle der Liste und Zuordnung des Namens ----------
 def test_every_model_the_list_offers_has_a_price(app):
     """Die Auswahl im Feld „Modell“ kommt aus der Tabelle (Issue #11): Zu jedem Modell darin gibt es also einen Preis,
     am Tag der Tests wie vor und nach dem Preiswechsel. Auch die Voreinstellung (Issue #45) hat einen."""
@@ -115,16 +97,15 @@ def test_a_model_without_a_price_has_no_costs(pricing):
     assert pricing.model_costs(PROVIDER_OPENAI, "gpt-9-nova", BEFORE) is None
 
 
-def test_batch_costs_half_of_the_standard_price_and_the_background_mode_the_full_price(pricing):
-    for provider, models in pricing.PRICES.items():
-        for name, periods in models.items():
-            for since, tiers in periods:
-                rows = pricing.model_costs(provider, name, since or date(2000, 1, 1))["rows"]
-                standard = [t[1:] for t in tiers]
-                batch = [r[1:] for r in rows if r[0].startswith("Batch")]
-                background = [r[1:] for r in rows if r[0].startswith("Hintergrund")]
-                assert batch == [tuple(p / 2 for p in t) for t in standard], name
-                assert background == (standard if provider == PROVIDER_GEMINI else []), name
+def test_batch_costs_half_of_the_standard_price_and_the_background_mode_the_full_price(pricing, models):
+    for model in models.MODELS:
+        for period in model.prices:
+            rows = pricing.model_costs(model.provider, model.name, period.since or date(2000, 1, 1))["rows"]
+            standard = [(t.input, t.output, t.cache) for t in period.tiers]
+            batch = [r[1:] for r in rows if r[0].startswith("Batch")]
+            background = [r[1:] for r in rows if r[0].startswith("Hintergrund")]
+            assert batch == [tuple(p / 2 for p in t) for t in standard], model.name
+            assert background == (standard if model.provider == PROVIDER_GEMINI else []), model.name
 
 
 def test_long_prompts_have_their_own_price_tier(pricing):
@@ -136,9 +117,11 @@ def test_long_prompts_have_their_own_price_tier(pricing):
                      ("Batch, Prompt über 272.000 Token", D("10"), D("37.5"), D("1"))]
 
 
-def test_a_middle_tier_names_both_limits(pricing, monkeypatch):
-    tiers = [(1000, D("1"), D("2"), D("0.1")), (5000, D("2"), D("4"), D("0.2")), (None, D("3"), D("6"), D("0.3"))]
-    monkeypatch.setattr(pricing, "PRICES", {PROVIDER_CLAUDE: {"claude-test": [(None, tiers)]}})
+def test_a_middle_tier_names_both_limits(pricing, models, monkeypatch):
+    tiers = (models.Tier(D("1"), D("2"), D("0.1"), up_to=1000), models.Tier(D("2"), D("4"), D("0.2"), up_to=5000),
+             models.Tier(D("3"), D("6"), D("0.3")))
+    test_model = models.Model(PROVIDER_CLAUDE, "claude-test", prices=(models.Period(tiers),))
+    monkeypatch.setattr(models, "MODELS", (test_model,))
     names = [r[0] for r in pricing.model_costs(PROVIDER_CLAUDE, "claude-test", BEFORE)["rows"]]
     assert names == ["Batch, Prompt bis 1.000 Token", "Batch, Prompt über 1.000 bis 5.000 Token",
                      "Batch, Prompt über 5.000 Token"]
@@ -165,19 +148,19 @@ def test_the_info_box_text_for_a_gemini_model_with_a_coming_price_change(pricing
     ]
 
 
-def test_the_texts_have_no_dollar_sign_because_streamlit_would_read_it_as_a_formula(pricing):
-    for provider, models in pricing.PRICES.items():
-        for name in models:
+def test_the_texts_have_no_dollar_sign_because_streamlit_would_read_it_as_a_formula(pricing, models):
+    for provider, by_name in models.built_in().items():
+        for name in by_name:
             assert "$" not in pricing.costs_markdown(provider, name, BEFORE)
         assert "$" not in pricing.costs_markdown(provider, "unbekannt", BEFORE)
         assert "$" not in pricing.costs_help(provider)
     assert "$" not in pricing.costs_caption()
 
 
-def test_an_unknown_model_gets_a_hint_instead_of_a_price(pricing):
+def test_an_unknown_model_gets_a_hint_instead_of_a_price(pricing, models):
     text = pricing.costs_markdown(PROVIDER_OPENAI, "gpt-9 `nova`", BEFORE)
     assert "kein Preis hinterlegt" in text and "`gpt-9 nova`" in text  # Backticks der Eingabe fallen weg
-    assert all(f"`{name}`" in text for name in pricing.PRICES[PROVIDER_OPENAI]) and "|" not in text
+    assert all(f"`{name}`" in text for name in models.built_in()[PROVIDER_OPENAI]) and "|" not in text
 
 
 def test_without_a_model_name_there_is_no_text(pricing):

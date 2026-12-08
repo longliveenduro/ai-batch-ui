@@ -119,6 +119,12 @@ def pricing(app):
 
 
 @pytest.fixture
+def models(app):
+    """Das Modul models: die Modelltabelle (Issue #64). Wer sie ersetzen will, setzt MODELS in diesem Modul."""
+    return app.modules["models"]
+
+
+@pytest.fixture
 def on_day(pricing, monkeypatch):
     """on_day(Datum) legt fest, welcher Tag für die Preise heute ist (statt PRICE_DAY)."""
     def make(day):

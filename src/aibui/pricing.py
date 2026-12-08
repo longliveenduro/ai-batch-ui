@@ -1,80 +1,29 @@
-"""Preise der Modelle (Issue #12): Preistabelle je Anbieter und Modell und die Kosten des gewählten Modells als Text für
-die Infobox in der Seitenleiste. Dieselbe Tabelle liefert die Auswahl im Feld „Modell“ (Issue #11), dazu nennt
-BEST_MODELS das vorausgewählte Modell (Issue #45). Ohne Streamlit.
+"""Preise der Modelle (Issue #12): die Kosten des gewählten Modells als Text für die Infobox in der Seitenleiste, die
+Liste der Modelle im Feld „Modell“ (Issue #11) und das vorausgewählte Modell (Issue #45). Ohne Streamlit.
 
-Die Anbieter nennen ihre Preise nicht über die API, darum stehen sie fest in PRICES (Stand: PRICES_AS_OF, Quellen in der
-README, Abschnitt 13). Ändert sich ein Preis oder kommt ein Modell dazu, wird nur diese Tabelle angepasst (README,
-Abschnitt 9.2). Aus demselben Grund kommt auch die Liste der Modelle aus der Tabelle und nicht aus der Modellliste der
-API: Die Modelllisten der Anbieter nennen keine Preise, eine Sortierung nach Kosten wäre damit nicht möglich. Auch
-welches Modell das beste ist, sagt keine der Listen (keine nennt eine Rangfolge): Das steht fest in BEST_MODELS.
+Die Daten dazu stehen nicht hier, sondern in der Modelltabelle MODELS (models.py, Issue #64): die Preise samt Stand
+(PRICES_AS_OF), die Denktiefen und das Kennzeichen „bestes Modell“. Ändert sich ein Preis oder kommt ein Modell dazu,
+wird nur diese Tabelle angepasst (README, Abschnitt 9.2). Dieses Modul rechnet mit ihr und liest die Preisdatei.
 
 Eigene Preise (Issue #39): Die optionale Datei conf/prices.toml (PRICES_FILE) ändert Preise oder ergänzt Modelle, ohne
 dass der Quelltext angefasst wird (README, Abschnitt 6.6). Alle Funktionen dieses Moduls rechnen mit der geltenden
-Tabelle, die current_prices() liefert: PRICES, überlagert von der Datei. PRICES selbst bleibt unverändert.
+Tabelle, die current_prices() liefert: die eingebaute Tabelle, überlagert von der Datei (nur die Preise eines Modells,
+nie seine Denktiefen und nie das Kennzeichen „bestes Modell“). Die eingebaute Tabelle selbst bleibt unverändert.
 """
 import tomllib
 from collections import namedtuple
+from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal as D
 from math import isfinite
 
-from .config import PRICES_FILE, PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, PROVIDERS
+from .config import PRICES_FILE, PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDERS
+from .models import PRICES_AS_OF, Model, Period, Tier, best_model, built_in
 
-PRICES_AS_OF = date(2026, 11, 21)  # Tag, an dem die Tabelle mit den Preisseiten der Anbieter abgeglichen wurde
 BATCH_FACTOR = D("0.5")  # Batch kostet bei Gemini, OpenAI und Claude die Hälfte des Standardpreises
-MAX_MODELS = 5  # so viele Modelle zeigt die Auswahl je Anbieter höchstens: die aktuellen (ein Test prüft die Tabelle)
 # Claude: Das Schreiben in den Cache kostet ein Vielfaches des Eingabepreises, je nach Lebensdauer der Cache-Marke (die
 # App nutzt CLAUDE_CACHE_TTL, ein Test prüft, dass sie hier steht). Der Batch-Rabatt gilt zusätzlich.
 CLAUDE_CACHE_WRITE = {"5m": D("1.25"), "1h": D("2")}
-
-# Preise in USD je 1 Mio. Token im Standardtarif. Je Modell eine Liste von Preisständen (gültig ab, Stufen), der erste
-# gilt von jeher. Eine Stufe ist (Prompt bis … Token, Eingabe, Ausgabe, Eingabe aus dem Cache), die Ausgabe schließt die
-# Denk-Token ein. Die letzte Stufe hat keine Obergrenze: Ist der Prompt länger als die Grenze der Stufe davor, gilt ihr
-# Preis für die ganze Anfrage.
-# Die Tabelle ist auch die Liste der Modelle im Feld „Modell“ (model_choices()): höchstens MAX_MODELS je Anbieter, die
-# aktuellen. Bei gleichem Preis gilt die Reihenfolge hier.
-_GEMINI_4 = [  # Carbon und Argon: Einführungspreis bis 30.11.2026, ab 01.12.2026 doppelt so hoch
-    (None, [(None, D("2"), D("10"), D("0.10"))]),
-    (date(2026, 12, 1), [(None, D("4"), D("20"), D("0.20"))]),
-]
-PRICES = {
-    PROVIDER_GEMINI: {  # Gemini 4: Der Preis gilt für das ganze 1-Mio.-Fenster, ohne Stufen nach der Länge des Prompts
-        "gemini-4-carbon": _GEMINI_4,
-        "gemini-4-argon": _GEMINI_4,
-        "gemini-4-neon": [(None, [(None, D("3"), D("15"), D("0.15"))])],
-        "gemini-4-hydrogen": [(None, [(None, D("1.50"), D("7.50"), D("0.075"))])],
-    },
-    PROVIDER_OPENAI: {  # ab 272.000 Eingabe-Token: Eingabe und Cache das Doppelte, Ausgabe das 1,5-fache
-        "gpt-6-astra": [(None, [(272_000, D("10"), D("50"), D("1")),
-                                (None, D("20"), D("75"), D("2"))])],
-        "gpt-6.2-astra": [(None, [(272_000, D("8"), D("40"), D("0.40")),
-                                  (None, D("16"), D("60"), D("0.80"))])],
-        "gpt-6.2-sol": [(None, [(272_000, D("2"), D("10"), D("0.10")),
-                                (None, D("4"), D("15"), D("0.20"))])],
-        "gpt-6.1-terra": [(None, [(272_000, D("1"), D("5"), D("0.05")),
-                                  (None, D("2"), D("7.50"), D("0.10"))])],
-        "gpt-6-luna": [(None, [(272_000, D("0.10"), D("0.50"), D("0.01")),
-                               (None, D("0.20"), D("0.75"), D("0.02"))])],
-    },
-    PROVIDER_CLAUDE: {
-        "claude-fable-5-2": [(None, [(None, D("8"), D("40"), D("0.20"))])],
-        "claude-opus-5-5": [(None, [(None, D("4"), D("20"), D("0.20"))])],
-        "claude-sonnet-5-5": [(None, [(None, D("2"), D("10"), D("0.10"))])],
-        "claude-haiku-5-5": [(None, [(100_000, D("0.10"), D("0.50"), D("0.01")),
-                                     (None, D("0.50"), D("2.50"), D("0.05"))])],
-    },
-}
-# Das qualitativ beste Modell je Anbieter (Issue #45): Es ist im Feld „Modell“ vorausgewählt (default_model()). Das ist
-# nicht das teuerste: Die Liste ist nach Preis sortiert (Issue #11), und der Preis sagt nichts über die Qualität (bei
-# OpenAI kostet gpt-6-astra mehr als das bessere gpt-6.2-astra, bei Gemini 4 ist bis 30.11.2026 Neon teurer als Carbon).
-# Keine API nennt das beste Modell, es folgt der Selbstauskunft des Anbieters (README, Abschnitt 13). Jeder Anbieter in
-# PRICES braucht einen Eintrag, und das Modell muss in PRICES stehen (ein Test prüft beides). Kommt ein stärkeres
-# Modell, wird der Eintrag ausgetauscht (README, Abschnitt 9.2). Modelle aus conf/prices.toml ändern ihn nicht.
-BEST_MODELS = {
-    PROVIDER_GEMINI: "gemini-4-carbon",  # Googles Modell für die schwersten Projekte, Neon liegt darunter
-    PROVIDER_OPENAI: "gpt-6.2-astra",  # OpenAIs neues Frontier-Modell (laut OpenAI besser und billiger als gpt-6-astra)
-    PROVIDER_CLAUDE: "claude-fable-5-2",  # Anthropics fähigstes allgemein verfügbares Modell
-}
 
 
 def today():
@@ -105,7 +54,7 @@ def _provider(value):
 
 
 def _model_name(value):
-    """Name wie die Schlüssel von PRICES: klein geschrieben, ohne Vorspann „models/“."""
+    """Name wie die Namen in MODELS: klein geschrieben, ohne Vorspann „models/“."""
     name = value.strip().lower().removeprefix("models/") if isinstance(value, str) else ""
     if not name or any(c.isspace() for c in name):
         raise ValueError("model muss ein Modellname ohne Leerzeichen sein")
@@ -168,8 +117,8 @@ def _who(raw):
 
 
 def _periods(found):
-    """Preisstände eines Modells im Format von PRICES aus {ab: {Obergrenze: (Eingabe, Ausgabe, Cache)}}. Der erste
-    Preisstand gilt von jeher, in jedem hat die letzte Stufe keine Obergrenze. Sonst ein ValueError."""
+    """Preisstände eines Modells (Period) aus {ab: {Obergrenze: (Eingabe, Ausgabe, Cache)}}. Der erste Preisstand gilt
+    von jeher, in jedem hat die letzte Stufe keine Obergrenze. Sonst ein ValueError."""
     if None not in found:
         raise ValueError("der erste Preisstand muss ohne from stehen (er gilt von jeher)")
     periods = []
@@ -178,13 +127,15 @@ def _periods(found):
         if None not in tiers:
             raise ValueError("die letzte Stufe braucht einen Eintrag ohne up_to"
                              + (f" (Preisstand ab {since:%d.%m.%Y})" if since else ""))
-        periods.append((since, [(limit, *tiers[limit]) for limit in sorted(tiers, key=lambda x: (x is None, x or 0))]))
-    return periods
+        periods.append(Period(tuple(Tier(*tiers[limit], up_to=limit)
+                                    for limit in sorted(tiers, key=lambda x: (x is None, x or 0))), since=since))
+    return tuple(periods)
 
 
 def read_price_file(path=None):
     """Die Preisdatei conf/prices.toml (PRICES_FILE) lesen: (Preise, Probleme). Preise ist {Anbieter: {Modell:
-    Preisstände}} im Format von PRICES, Probleme eine Liste von Texten für die Anzeige. Die Datei ist optional: Fehlt
+    Preisstände}} mit Preisständen als Tupel von Period, Probleme eine Liste von Texten für die Anzeige. Die Datei ist
+    nur eine Quelle für Preise (sie nennt keine Denktiefen und kein bestes Modell). Sie ist optional: Fehlt
     sie, ist beides leer. Jeder Eintrag [[price]] ist ein Preis (Anbieter, Modell, ab Datum, bis Prompt-Länge), die
     Einträge eines Modells ergeben seine Preisstände und Stufen. Ein Fehler macht nur das betroffene Modell ungültig
     (es gelten dann die eingebauten Preise), ein Fehler im TOML selbst die ganze Datei. Nichts davon bricht die App
@@ -230,27 +181,33 @@ def read_price_file(path=None):
     return table, problems
 
 
-# Die geltende Preistabelle: table {Anbieter: {Modell: Preisstände}} wie PRICES, own {Anbieter: Modelle aus der Datei},
-# problems die Texte zu Fehlern in der Datei.
+# Die geltende Preistabelle: table {Anbieter: {Modell: Eintrag (models.Model)}} wie models.built_in(), own {Anbieter:
+# Modelle aus der Datei}, problems die Texte zu Fehlern in der Datei.
 PriceBook = namedtuple("PriceBook", "table own problems")
 
 
 def current_prices():
-    """Die geltende Preistabelle (Issue #39): PRICES, überlagert von der Preisdatei. Ein Modell aus der Datei ersetzt
-    den ganzen Eintrag des Modells in PRICES (alle Preisstände und Stufen), ein neuer Name kommt hinter die eingebauten
-    Modelle (bei gleichem Preis bestimmt diese Reihenfolge die der Auswahl). Die Datei wird bei jedem Aufruf gelesen:
-    Ein geänderter Preis gilt beim nächsten Rerun, die App braucht keinen Neustart. Wer in einer Schleife rechnet, ruft
-    sie einmal auf und reicht die Tabelle weiter."""
+    """Die geltende Preistabelle (Issue #39): die eingebaute Tabelle (models.built_in()), überlagert von der
+    Preisdatei. Ein Modell aus der Datei ersetzt alle Preisstände und Stufen des Modells (seine Denktiefen und das
+    Kennzeichen „bestes Modell“ bleiben), ein neuer Name kommt hinter die eingebauten Modelle, ohne Denktiefen (bei
+    gleichem Preis bestimmt diese Reihenfolge die der Auswahl). Die Datei wird bei jedem Aufruf gelesen: Ein geänderter
+    Preis gilt beim nächsten Rerun, die App braucht keinen Neustart. Wer in einer Schleife rechnet, ruft sie einmal auf
+    und reicht die Tabelle weiter."""
     own, problems = read_price_file()
-    providers = [*PRICES, *(p for p in own if p not in PRICES)]
-    table = {p: {**PRICES.get(p, {}), **own.get(p, {})} for p in providers}
+    table = built_in()
+    for provider, by_name in own.items():
+        models = table.setdefault(provider, {})
+        for name, periods in by_name.items():
+            known = models.get(name)
+            models[name] = replace(known, prices=periods) if known else Model(provider, name, prices=periods)
     return PriceBook(table, {p: set(models) for p, models in own.items()}, problems)
 
 
 def find_model(provider, model, table=None):
-    """Name des Modells in der Preistabelle oder None. Groß- und Kleinschreibung, ein Vorspann „models/“ und ein
+    """Name des Modells in der Tabelle oder None. Groß- und Kleinschreibung, ein Vorspann „models/“ und ein
     angehängter Stand (gpt-6-astra-2026-09-01) ändern nichts. Eine andere Fassung (gpt-6-astra-pro) ist ein anderes
-    Modell. Ohne table gilt die geltende Tabelle (current_prices())."""
+    Modell. Ohne table gilt die geltende Tabelle (current_prices()). Von einer Tabelle zählen nur die Namen:
+    {Anbieter: {Modellname: …}}, so auch bei models.built_in()."""
     table = current_prices().table if table is None else table
     name = model.strip().lower().removeprefix("models/")
     for known in sorted(table.get(provider, {}), key=len, reverse=True):
@@ -261,28 +218,30 @@ def find_model(provider, model, table=None):
 
 def _current(periods, on):
     """Der Preisstand aus periods, der am Tag on gilt: der letzte, der an diesem Tag schon begonnen hat."""
-    return [p for p in periods if p[0] is None or p[0] <= on][-1]
+    return [p for p in periods if p.since is None or p.since <= on][-1]
 
 
 def model_choices(provider, on=None):
-    """Modelle des Anbieters für die Auswahl im Feld „Modell“ (Issue #11): die Modelle der Preistabelle, das teuerste
+    """Modelle des Anbieters für die Auswahl im Feld „Modell“ (Issue #11): die Modelle der Tabelle, das teuerste
     zuerst, also nach dem Ausgabepreis (erste Stufe, kurze Prompts) am Tag on (Voreinstellung: heute). Bei gleichem
     Preis gilt die Reihenfolge der Tabelle. Weil sich Preise ändern, kann sich die Reihenfolge an einem Stichtag ändern
-    (bei Gemini 4 am 01.12.2026). Modelle aus conf/prices.toml gehören dazu (MAX_MODELS gilt nur für PRICES). Ein
+    (bei Gemini 4 am 01.12.2026). Modelle aus conf/prices.toml gehören dazu (MAX_MODELS gilt nur für MODELS). Ein
     Anbieter ohne Eintrag ergibt eine leere Liste. Vorausgewählt ist nicht unbedingt das erste: default_model()."""
     on = on or today()
     models = current_prices().table.get(provider, {})
-    return sorted(models, key=lambda name: _current(models[name], on)[1][0][2], reverse=True)  # stabil bei Gleichstand
+    return sorted(models, key=lambda name: _current(models[name].prices, on).tiers[0].output,
+                  reverse=True)  # stabil bei Gleichstand
 
 
 def default_model(provider, on=None):
-    """Das vorausgewählte Modell des Anbieters (Issue #45): sein bestes Modell aus BEST_MODELS, nicht das teuerste. Es
-    steht nicht unbedingt vorn in model_choices(), denn dort gilt der Preis (bei OpenAI das ältere gpt-6-astra vor dem
-    besseren gpt-6.2-astra, bei Gemini 4 bis 30.11.2026 Neon vor Carbon). Die Voreinstellung hängt deshalb nicht vom Tag
-    ab. Hat der Anbieter keinen Eintrag in BEST_MODELS, oder steht das Modell nicht in der Tabelle, gilt der erste
-    Eintrag der Liste. on wie bei model_choices(): Es bestimmt nur diesen Rückfall."""
+    """Das vorausgewählte Modell des Anbieters (Issue #45): sein bestes Modell (best_model(), das Kennzeichen best in
+    MODELS), nicht das teuerste. Es steht nicht unbedingt vorn in model_choices(), denn dort gilt der Preis (bei OpenAI
+    das ältere gpt-6-astra vor dem besseren gpt-6.2-astra, bei Gemini 4 bis 30.11.2026 Neon vor Carbon). Die
+    Voreinstellung hängt deshalb nicht vom Tag ab. Nennt die Tabelle für den Anbieter kein bestes Modell, oder steht
+    es nicht in der Liste, gilt der erste Eintrag der Liste. on wie bei model_choices(): Es bestimmt nur diesen
+    Rückfall."""
     choices = model_choices(provider, on)
-    best = BEST_MODELS.get(provider)
+    best = best_model(provider)
     return best if best in choices else choices[0]
 
 
@@ -300,7 +259,7 @@ def _tier_name(tiers, k):
     """Zusatz zum Namen der Stufe k: leer bei nur einer Stufe, sonst die Grenzen des Prompts."""
     if len(tiers) == 1:
         return ""
-    lower, upper = (tiers[k - 1][0] if k else None), tiers[k][0]
+    lower, upper = (tiers[k - 1].up_to if k else None), tiers[k].up_to
     if lower and upper:
         return f", Prompt über {_tokens(lower)} bis {_tokens(upper)} Token"
     return f", Prompt bis {_tokens(upper)} Token" if upper else f", Prompt über {_tokens(lower)} Token"
@@ -310,9 +269,9 @@ def price_tier(table, provider, key, on, prompt_tokens):
     """Preise (Eingabe, Ausgabe, Cache) in USD je 1 Mio. Token, die für das Modell key am Tag on bei einem Prompt dieser
     Länge gelten (Issue #39): die erste Stufe, deren Obergrenze der Prompt nicht überschreitet, bei einem längeren die
     letzte. table ist die Tabelle von current_prices(), key ein Name aus find_model()."""
-    for limit, *prices in _current(table[provider][key], on)[1]:
-        if limit is None or prompt_tokens <= limit:
-            return tuple(prices)
+    for tier in _current(table[provider][key].prices, on).tiers:
+        if tier.up_to is None or prompt_tokens <= tier.up_to:
+            return tier.input, tier.output, tier.cache
 
 
 def _rows(provider, tiers):
@@ -321,7 +280,7 @@ def _rows(provider, tiers):
     modes = [("Batch", BATCH_FACTOR)]
     if provider == PROVIDER_GEMINI:
         modes.append(("Hintergrund (Long Decode)", D(1)))
-    return [(name + _tier_name(tiers, k), *(price * factor for price in tier[1:]))
+    return [(name + _tier_name(tiers, k), *(price * factor for price in (tier.input, tier.output, tier.cache)))
             for name, factor in modes for k, tier in enumerate(tiers)]
 
 
@@ -335,11 +294,10 @@ def model_costs(provider, model, on=None):
     if key is None:
         return None
     on = on or today()
-    periods = book.table[provider][key]
-    now = _current(periods, on)
-    later = [p for p in periods if p[0] is not None and p[0] > on]
-    return {"model": key, "rows": _rows(provider, now[1]),
-            "later": [(since, _rows(provider, tiers)) for since, tiers in later],
+    periods = book.table[provider][key].prices
+    later = [p for p in periods if p.since is not None and p.since > on]
+    return {"model": key, "rows": _rows(provider, _current(periods, on).tiers),
+            "later": [(p.since, _rows(provider, p.tiers)) for p in later],
             "custom": key in book.own.get(provider, ())}
 
 

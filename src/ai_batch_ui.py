@@ -7,11 +7,11 @@ Anbieter: Gemini (Batch und Hintergrund), OpenAI (nur Batch, Responses-Endpunkt)
 Modi:     Batch (asynchron, 50 % Rabatt) oder Hintergrund (nur Gemini: Interactions API mit background=true, Long Decode
           bis 1.048.576 Ausgabe-Token, läuft bei Google und braucht die App nicht, Standardpreis).
 Modell:   Das Feld „Modell“ ist eine Combobox mit den aktuellen Modellen des Anbieters, das teuerste zuerst. Das
-          beste Modell des Anbieters ist vorausgewählt (BEST_MODELS in aibui/pricing.py). Ein anderer Name lässt sich
-          eintippen.
+          beste Modell des Anbieters ist vorausgewählt (Kennzeichen best in aibui/models.py). Ein anderer Name
+          lässt sich eintippen.
 Kosten:   Unter dem Feld „Modell“ nennt eine Infobox die Preise des gewählten Modells je 1 Mio. Token (Batch, bei
-          Gemini auch Hintergrund). Die Preistabelle, aus der auch die Liste der Modelle kommt, steht in
-          aibui/pricing.py.
+          Gemini auch Hintergrund). Die Modelltabelle mit den Preisen, aus der auch die Liste der Modelle kommt,
+          steht in aibui/models.py.
 Ordner:   conf/ (Zugangsdaten, geheim: credentials.json, token.json) und data/ (batch_jobs.json = Verlauf und
           Ergebnisse, pdf_files.json, openai_files.json und claude_files.json = hochgeladene Dateien,
           requests_*.jsonl = gesendete Batch-Anfragen, logs/ai-batch-ui.log = Protokoll der App).
