@@ -7,7 +7,7 @@ Anfrage steht. Textdateien (TEXT_EXTENSIONS) sind Dokumente mit dem MIME-Typ tex
 """
 from pathlib import PurePath
 
-from .config import PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, PROVIDERS
+from .config import PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI
 
 PDF_MIME = "application/pdf"
 TEXT_EXTENSIONS = (".txt", ".text", ".md", ".markdown", ".rst", ".log", ".json", ".html", ".htm", ".xml", ".css", ".js",
@@ -93,7 +93,7 @@ def check_files(provider, names):
             problems.append(str(e))
             continue
         if kind not in PROVIDER_KINDS[provider]:
-            accepted = ", ".join(p for p in PROVIDERS if kind in PROVIDER_KINDS[p])
+            accepted = ", ".join(p for p in PROVIDER_KINDS if kind in PROVIDER_KINDS[p])
             problems.append(f"„{name}“: {KIND_LABELS[kind]} nimmt {provider} nicht an, nur {accepted}.")
         elif problem := excluded_problem(provider, name):
             problems.append(problem)
@@ -106,8 +106,8 @@ def types_overview():
     parts = []
     for kind, label in KIND_LABELS.items():
         extensions = ", ".join(ext for ext, (k, _) in FILE_TYPES.items() if k == kind)
-        accepted = [p for p in PROVIDERS if kind in PROVIDER_KINDS[p]]
-        only = "" if len(accepted) == len(PROVIDERS) else f" (nur {', '.join(accepted)})"
+        accepted = [p for p in PROVIDER_KINDS if kind in PROVIDER_KINDS[p]]
+        only = "" if len(accepted) == len(PROVIDER_KINDS) else f" (nur {', '.join(accepted)})"
         parts.append(f"{label}{only}: {extensions}")
     for provider, extensions in PROVIDER_EXCLUDED.items():
         parts.append(f"Nicht bei {provider}: {', '.join(extensions)}")

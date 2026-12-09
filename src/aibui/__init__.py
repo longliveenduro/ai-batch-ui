@@ -14,7 +14,8 @@ Ein Modul importiert nur Module, die in dieser Liste über ihm stehen. So bleibt
     background     Gemini: Hintergrund-Modus (Interactions API, Long Decode), starten, abfragen, abbrechen
     openai_batch   OpenAI: Dateien hochladen, Batch starten, Ergebnisse lesen
     claude_batch   Claude: Dateien hochladen, Batch starten, Ergebnisse lesen
-    providers      Anbieter: Client, Betriebsart eines Eintrags, Status holen und sichern, abbrechen
+    providers      Anbieter: Beschreibung je Anbieter (PROVIDERS, Issue #62), Client, Betriebsart eines Eintrags,
+                   Status holen und sichern, abbrechen
     models         Modelltabelle (Issue #64): je Modell Anbieter, Preise, Denktiefen und Kennzeichen „bestes Modell“
     pricefile      Preisdatei conf/prices.toml (Issue #78): lesen, prüfen, Preise je Anbieter und Modell, Fehlertexte
     pricing        Preise: Kosten des gewählten Modells für die Infobox, Liste der Modelle, geltende Preistabelle
@@ -24,7 +25,7 @@ Ein Modul importiert nur Module, die in dieser Liste über ihm stehen. So bleibt
     naming         Namen der Einträge: aus dem Prompt erzeugen, Standardname, Suche im Verlauf
     starts         Start einer Anfrage: Dateien laden und hochladen, Name wählen, starten, Eintrag speichern (Issue #61)
     plaintext      Antwort als Klartext zum Kopieren: Markdown ohne Markdown-Zeichen
-    forms          Formular „Neue Anfrage“ und Verlaufseinträge (Callbacks)
+    forms          Formular „Neue Anfrage“ (Schlüssel der Felder, FORM_KEYS) und Verlaufseinträge (Callbacks)
     views          Anzeige der Einträge und Ergebnisse (läuft als Fragment)
 
 Auf Modulebene steht kein Streamlit-Aufruf außer Dekoratoren wie @st.cache_resource: Module laufen nur beim ersten

@@ -29,7 +29,7 @@ PREFIXES = {PROVIDER_GEMINI: "gemini-", PROVIDER_OPENAI: "gpt-", PROVIDER_CLAUDE
 
 # ---------- Die Tabelle (Aufbau, Issue #64) ----------
 def test_the_table_has_the_three_providers_in_the_order_of_the_app(models, app):
-    assert list(models.built_in()) == app.PROVIDERS == list(PREFIXES)
+    assert list(models.built_in()) == list(app.PROVIDERS) == list(PREFIXES)
 
 
 def test_every_entry_names_a_provider_and_a_clean_name_that_exists_only_once(models):
