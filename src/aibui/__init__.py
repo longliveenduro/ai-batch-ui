@@ -16,7 +16,8 @@ Ein Modul importiert nur Module, die in dieser Liste über ihm stehen. So bleibt
     claude_batch   Claude: Dateien hochladen, Batch starten, Ergebnisse lesen
     providers      Anbieter: Client, Betriebsart eines Eintrags, Status holen und sichern, abbrechen
     models         Modelltabelle (Issue #64): je Modell Anbieter, Preise, Denktiefen und Kennzeichen „bestes Modell“
-    pricing        Preise: Kosten des gewählten Modells für die Infobox, Liste der Modelle, Preisdatei
+    pricefile      Preisdatei conf/prices.toml (Issue #78): lesen, prüfen, Preise je Anbieter und Modell, Fehlertexte
+    pricing        Preise: Kosten des gewählten Modells für die Infobox, Liste der Modelle, geltende Preistabelle
     efforts        Denktiefen: Optionen und Hinweis für das Feld „Denktiefe“ (Issue #10), Stufen aus der Modelltabelle
     costs          Kosten eines Laufs: aus den Token der Ergebniszeilen und den Preisen geschätzt
     talk           Gesprächsverlauf als Text
