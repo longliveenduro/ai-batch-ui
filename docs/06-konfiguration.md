@@ -95,7 +95,7 @@ Hinweise:
 
 - Im Status „Testing“ (Zielgruppe „External“) läuft die Freigabe nach **7 Tagen** ab. Die App öffnet dann selbstständig erneut den Browser zur Anmeldung (`drive_service()` fängt `RefreshError`). Dauerhaft vermeidet das „Publish app“ unter „Audience“ (Status „In production“, Warnung bleibt) oder ein Workspace-Konto mit „Internal“.
 - Ohne `conf/credentials.json` meldet die App einen klaren Fehler samt Zielordner. `conf/token.json` zu löschen erzwingt eine neue Anmeldung.
-- Menünamen der Konsole können je nach Sprache und Version abweichen. Maßgeblich ist der Drive-Python-Quickstart (Abschnitt 13).
+- Menünamen der Konsole können je nach Sprache und Version abweichen. Maßgeblich ist der Drive-Python-Quickstart (Abschnitt 12).
 
 ## 6.5 Abhängigkeiten
 
@@ -110,7 +110,7 @@ Hinweise:
 | `pytest` | 8 | nur für die Tests (`requirements-dev.txt`) |
 | `pyyaml` | 6 | nur für die Tests (`requirements-dev.txt`), prüft die Workflow-Datei |
 
-Die Mindestversionen (Python 3.12, Streamlit 1.67.0, google-genai 3.3.0, openai 3.51.0, anthropic 2.10.0, markdown-it-py 3.0.0) sind die Versionen, mit denen die Testsuite zuletzt vollständig lief (Abschnitt 13). Ältere Versionen werden nicht unterstützt, der Code enthält keine Ausweichzweige dafür. Beim Anheben der Mindestversionen `requirements.txt`, die Voraussetzungen in Abschnitt 3 und, bei Python, die Matrix des Workflows (Abschnitt 9.5) mitziehen. `tests/test_docs.py` und `tests/test_ci.py` melden Abweichungen.
+Die Mindestversionen (Python 3.12, Streamlit 1.67.0, google-genai 3.3.0, openai 3.51.0, anthropic 2.10.0, markdown-it-py 3.0.0) sind die Versionen, mit denen die Testsuite zuletzt vollständig lief (Abschnitt 12). Ältere Versionen werden nicht unterstützt, der Code enthält keine Ausweichzweige dafür. Beim Anheben der Mindestversionen `requirements.txt`, die Voraussetzungen in Abschnitt 3 und, bei Python, die Matrix des Workflows (Abschnitt 9.5) mitziehen. `tests/test_docs.py` und `tests/test_ci.py` melden Abweichungen.
 
 ## 6.6 Eigene Preise (`conf/prices.toml`, Issue #39)
 

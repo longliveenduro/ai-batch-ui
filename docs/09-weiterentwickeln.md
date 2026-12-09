@@ -147,14 +147,14 @@ def test_beispiel(monkeypatch, home):
 4. Neue Funktion: Test in `test_logic.py`, bei einem Modus in der Datei des Modus (z. B. `test_background.py`). Neue Oberflächenfunktion: ein `ui`-Test. Neue Datei, Konstante, Schlüssel oder Funktion, die die Doku nennt: Doku anpassen, sonst schlägt `test_docs.py` an.
 5. Ältere Einträge ohne neue Felder müssen offen bleiben. `test_entries_from_older_versions_still_open` ist das Muster dafür.
 
-**Grenze der Tests.** Sie zeigen, dass die App mit Antworten in der Form des echten SDK richtig umgeht. Sie beweisen nicht, dass Google so antwortet wie `FakeGemini`, OpenAI wie `FakeOpenAI` und Anthropic wie `FakeClaude` (Caching, Limits, Fehlertexte). Das bleibt beim ersten echten Einsatz zu beobachten (Abschnitt 13).
+**Grenze der Tests.** Sie zeigen, dass die App mit Antworten in der Form des echten SDK richtig umgeht. Sie beweisen nicht, dass Google so antwortet wie `FakeGemini`, OpenAI wie `FakeOpenAI` und Anthropic wie `FakeClaude` (Caching, Limits, Fehlertexte). Das bleibt beim ersten echten Einsatz zu beobachten (Abschnitt 12).
 
 ## 9.4 Checkliste vor der Übergabe
 
 - [ ] `pytest` läuft durch (bei reinen Logikänderungen genügt vorab `pytest -m "not ui"`).
 - [ ] Neue Funktionen, Anzeigen und Abläufe haben einen Test (9.3), Fehlerfälle und ältere Einträge ohne neue Felder sind abgedeckt.
 - [ ] Neue Voreinstellungen, Schlüssel, Funktionen und Dateien stehen in der Doku (Abschnitte 6, 7, 8). `tests/test_docs.py` prüft die wichtigsten Verweise.
-- [ ] Es wird nicht behauptet, etwas sei mit der echten API geprüft, wenn es nur simuliert lief (Abschnitt 13).
+- [ ] Es wird nicht behauptet, etwas sei mit der echten API geprüft, wenn es nur simuliert lief (Abschnitt 12).
 - [ ] Liegt das Projekt auf GitHub: Der Lauf „Tests“ im Tab „Actions“ ist grün (Abschnitt 9.5).
 
 ## 9.5 Tests automatisch auf GitHub (GitHub Actions)
