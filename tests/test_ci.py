@@ -55,3 +55,9 @@ def test_files_the_workflow_relies_on_exist():
     for name in ("requirements.txt", "requirements-dev.txt"):
         assert name in text and (ROOT / name).exists(), f"{name} fehlt"
     assert (ROOT / "pytest.ini").exists()
+
+
+def test_workflow_measures_complexity_with_radon(workflow):
+    commands = [s["run"] for s in steps(workflow) if "run" in s]
+    assert any("radon cc" in c and "radon mi" in c for c in commands)
+    assert "radon" in (ROOT / "requirements-dev.txt").read_text("utf-8").lower()

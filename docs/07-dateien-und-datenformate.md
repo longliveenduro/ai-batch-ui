@@ -9,7 +9,7 @@ ai-batch-ui/                        # Projektordner
 ├── README.md
 ├── docs/                           # Doku: die Abschnitte 2 und 4 bis 14, eine Datei je Abschnitt
 ├── requirements.txt
-├── requirements-dev.txt            # zusätzlich pytest und pyyaml, nur für die Tests
+├── requirements-dev.txt            # zusätzlich pytest, pyyaml und radon, nur für die Tests
 ├── pytest.ini                      # pytest-Einstellungen
 ├── src/
 │   ├── ai_batch_ui.py              # Hauptskript: nur die Oberfläche

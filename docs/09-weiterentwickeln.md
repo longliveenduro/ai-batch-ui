@@ -73,7 +73,7 @@ Die Testsuite liegt in `tests/` und braucht weder Internet noch API-Key. Alle Go
 **Ausführen**
 
 ```bash
-pip install -r requirements-dev.txt        # installiert zusätzlich pytest
+pip install -r requirements-dev.txt        # installiert zusätzlich pytest, pyyaml und radon
 pytest                                     # alle Tests (rund 1.000, je nach Rechner ein bis drei Minuten)
 pytest -m "not ui"                         # nur die schnellen Tests ohne Oberfläche (einige Sekunden)
 pytest tests/test_background.py -k cancel  # einzelne Datei oder Namensausschnitt
@@ -108,7 +108,8 @@ pytest tests/test_background.py -k cancel  # einzelne Datei oder Namensausschnit
 | `tests/test_logs.py` | Protokoll und Fehlertexte (Issue #52): Datei, Format, Terminal, Wechsel der Datei bei Größe und Ort, ein unbeschreibbarer Ordner, Schlüssel nie im Protokoll (auch nicht im Traceback), `is_timeout()` und `error_text()` für die Fehler aller Bibliotheken, und dass die Abläufe Schritte, Statuswechsel und Fehler schreiben, aber keine Prompts und Dateiinhalte |
 | `tests/test_modules.py` | Aufbau des Pakets `aibui`: jedes Modul lässt sich einzeln importieren (keine Importzyklen), keines importiert das Hauptskript, auf Modulebene steht kein Streamlit-Aufruf |
 | `tests/test_docs.py` | gleicht die Doku (README und `docs/`) und den Code ab: genannte Funktionen, Konstanten, Schlüssel, Versionen, Testdateien, Module von `aibui`, die Felder von `Entry` und `Row` (gegen die Tabellen in Abschnitt 7). Prüft auch den Aufbau der Doku: Links, Abschnittsnummern und Verweise darauf, Länge der README |
-| `tests/test_ci.py` | prüft die GitHub-Actions-Datei: Auslöser, Befehle, Python-Versionen laut README, Rechte |
+| `tests/test_ci.py` | prüft die GitHub-Actions-Datei: Auslöser, Befehle, Python-Versionen laut README, Rechte, `radon`-Schritt |
+| `tests/test_complexity.py` | prüft die Code-Komplexität in `src/` mit `radon` (Issue #83): kein Block über Komplexität 30 (Note D), Gesamtdurchschnitt höchstens 5 (Note A), Moduldurchschnitt höchstens 10 (Note B), Maintainability Index je Datei mindestens 20 (Note A) |
 
 **Wie getestet wird**
 
@@ -163,7 +164,7 @@ Die Datei `.github/workflows/tests.yml` führt die Testsuite auf GitHub aus, ohn
 
 **Wann.** Bei jedem Push, bei jedem Pull Request, auf Knopfdruck (Tab „Actions“ → „Tests“ → „Run workflow“) und einmal pro Woche (montags, 05:17 UTC). Der Wochenlauf ist gewollt: Die Abhängigkeiten stehen als `>=` in `requirements.txt`. Der Wochenlauf meldet, wenn eine neue Version von Streamlit oder eines der SDKs (google-genai, openai, anthropic) etwas bricht.
 
-**Was.** Für jede Python-Version der Matrix (derzeit nur 3.12, die Mindestversion und zugleich die genutzte Version) installiert der Lauf `requirements-dev.txt` und führt `python -m pytest` aus, also dasselbe wie lokal. Es braucht weder API-Key noch Secrets, denn alle Dienste der Anbieter sind in den Tests ersetzt.
+**Was.** Für jede Python-Version der Matrix (derzeit nur 3.12, die Mindestversion und zugleich die genutzte Version) installiert der Lauf `requirements-dev.txt` und führt `python -m pytest` aus, also dasselbe wie lokal. Es braucht weder API-Key noch Secrets, denn alle Dienste der Anbieter sind in den Tests ersetzt. Danach misst ein Schritt mit `radon` die Komplexität ab Note C und den Maintainability Index und schreibt die Tabelle in die Job-Summary; Grenzwerte bricht schon `tests/test_complexity.py` innerhalb von `pytest`.
 
 **Einrichten.** Der Projektordner muss das Hauptverzeichnis des Repositorys sein, denn dort liegt `.github/`. Repository anlegen, pushen, danach erscheint im Tab „Actions“ der Lauf „Tests“. Ein Badge für die README:
 

@@ -49,3 +49,16 @@ jobs:
       # Kein API-Key und kein Netzwerkzugriff nötig: Alle Google-Dienste sind in den Tests durch Fakes ersetzt.
       - name: Tests ausführen
         run: python -m pytest
+
+      # Zeigt Funktionen ab Note C und den Maintainability Index im Log sowie in der Job-Summary;
+      # bei Überschreitung der Grenzwerte bricht tests/test_complexity.py den Lauf ab.
+      - name: Komplexität messen (radon)
+        if: always()
+        run: |
+          python -m radon cc -s --total-average -n C -o SCORE src/
+          python -m radon mi -s src/
+          {
+            echo "## Komplexität (radon)"
+            echo ""
+            python -m radon cc --md -n C -o SCORE src/
+          } >> "$GITHUB_STEP_SUMMARY"
