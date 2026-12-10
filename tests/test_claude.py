@@ -73,7 +73,7 @@ def started(fake, *keys):
 
 # ---------- Anbieter und Clients ----------
 def test_ui_texts_used_by_the_claude_tests_match_the_app(app):
-    assert app.PROVIDER_CLAUDE == PROVIDER_CLAUDE and app.PROVIDERS[-1] == PROVIDER_CLAUDE
+    assert app.PROVIDER_CLAUDE == PROVIDER_CLAUDE and list(app.PROVIDERS)[-1] == PROVIDER_CLAUDE
 
 
 def test_entry_provider_reads_claude_entries_and_keeps_the_others(app):

@@ -10,7 +10,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from helpers import (APP_PATH, PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, docs_text, new_app,
+from helpers import (PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, docs_text, new_app,
                      new_claude_app, new_openai_app, type_model)
 
 ui = pytest.mark.ui
@@ -168,12 +168,12 @@ def test_without_a_model_name_there_is_no_text(pricing):
     assert pricing.costs_markdown(PROVIDER_GEMINI, "   ", BEFORE) is None
 
 
-def test_the_caption_names_the_date_of_the_prices_and_the_help_the_differences_of_the_provider(pricing):
+def test_the_caption_names_the_date_of_the_prices_and_the_help_the_differences_of_the_provider(pricing, app):
     assert f"Stand der Preise: {pricing.PRICES_AS_OF:%d.%m.%Y}" in pricing.costs_caption()
     assert "Hintergrund-Modus" in pricing.costs_help(PROVIDER_GEMINI)
     assert not any("Hintergrund" in pricing.costs_help(p) for p in (PROVIDER_OPENAI, PROVIDER_CLAUDE))
-    label = "Dateien im Prompt-Cache halten"  # so heißt das Kästchen in der App
-    assert label in pricing.costs_help(PROVIDER_CLAUDE) and label in APP_PATH.read_text(encoding="utf-8")
+    label = "Dateien im Prompt-Cache halten"  # so heißt das Kästchen in der App (Beschreibung von Claude, Issue #62)
+    assert label in pricing.costs_help(PROVIDER_CLAUDE) and label in app.PROVIDERS[PROVIDER_CLAUDE].cache.label
     assert label not in pricing.costs_help(PROVIDER_GEMINI) and label not in pricing.costs_help(PROVIDER_OPENAI)
 
 

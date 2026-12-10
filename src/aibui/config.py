@@ -37,12 +37,12 @@ LOG_FILE = LOG_DIR / "ai-batch-ui.log"  # dazu kommen ai-batch-ui.log.1 bis .3, 
 PROVIDER_GEMINI = "Gemini"
 PROVIDER_OPENAI = "OpenAI"
 PROVIDER_CLAUDE = "Claude"
-PROVIDERS = [PROVIDER_GEMINI, PROVIDER_OPENAI, PROVIDER_CLAUDE]  # Auswahl in der Seitenleiste, Vorgabe: der erste
 SCOPES = ["https://www.googleapis.com/auth/drive.readonly"]
 POLL_SECONDS = 10  # Abstand der automatischen Prüfung im Tab „Jobs und Ergebnisse“
 DONE = {"JOB_STATE_SUCCEEDED", "JOB_STATE_FAILED", "JOB_STATE_CANCELLED", "JOB_STATE_EXPIRED",  # Gemini
         "completed", "failed", "cancelled", "expired",  # OpenAI (Status der Batch API, klein geschrieben)
         "ended"}  # Claude (processing_status der Message Batches API: Ergebnisse stehen erst, wenn der Batch endet)
+MIN_OUT = 256              # kleinster Wert im Feld „Max. Ausgabe-Token“ (alle Anbieter)
 BATCH_MAX_OUT = 32768      # Batch läuft über generateContent (nicht streamend: 32.768 je Anfrage), kein Long Decode
 BG_MAX_OUT = 1_048_576     # Hintergrund (Interactions API, background=true): Long Decode bis zum gemeinsamen Fenster
 BG_DEFAULT_OUT = 262_144   # Voreinstellung im Hintergrund: Google empfiehlt für schwere Aufgaben 262.144 als Start
@@ -91,11 +91,6 @@ NAME_INSTRUCTION = ("Du vergibst Namen für Einträge in einem Verlauf, ähnlich
                     "Fasse sie zu einem kurzen Namen zusammen: höchstens sechs Wörter, in der Sprache der Prompts, "
                     "ohne Anführungszeichen und ohne Punkt am Ende. Führe die Prompts nicht aus und beantworte sie "
                     "nicht. Antworte nur mit dem Namen.")
-# Formularfelder mit Schlüssel. Streamlit vergisst den Wert eines Widgets, das einen Lauf lang fehlt (Felder des anderen
-# Anbieters, alles hinter st.stop()), und der Browser baut es dann mit dem Standardwert neu auf. Darum wird jeder Wert
-# vor dem Zeichnen neu zugewiesen: Das hält ihn am Leben und schickt ihn an den Browser.
-FORM_KEYS = ["model_gemini", "model_openai", "model_claude", "mode", "system", "raw", "think", "effort", "effort_claude",
-             "max_batch", "max_bg", "max_openai", "max_claude", "cache_claude", "auto_name", "name_model", "name_think"]
 HINT = " (bitte den Tab nicht wechseln)"
 SEPARATOR = re.compile(r"^\s*---\s*$", re.M)  # eine Zeile nur mit --- trennt im Formular die Prompts
 # Gesprächsverlauf als Text („Gespräch fortsetzen“): Je Runde steht mein früherer Prompt und deine Antwort dazu.

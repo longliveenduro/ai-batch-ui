@@ -31,18 +31,17 @@ import os
 
 import streamlit as st
 
-from aibui.config import (BATCH_MAX_OUT, BG_DEFAULT_OUT, BG_MAX_OUT, CLAUDE_MAX_OUT, DEFAULT_NAME_MODEL,
-                          DEFAULT_NAME_THINK, DONE, FORM_KEYS, HINT, MAX_POLL_ERRORS, MODE_BATCH, MODE_BG,
-                          NAME_SOURCE_CHARS, NAME_THINK_LEVELS, OPENAI_MAX_OUT, POLL_SECONDS, PROVIDER_CLAUDE,
-                          PROVIDER_GEMINI, PROVIDER_OPENAI, PROVIDERS, SEPARATOR, TABS, TALK_NEW, prepare_folders)
+from aibui.config import (DEFAULT_NAME_MODEL, DEFAULT_NAME_THINK, DONE, HINT, MAX_POLL_ERRORS, MIN_OUT, MODE_BATCH,
+                          MODE_BG, NAME_SOURCE_CHARS, NAME_THINK_LEVELS, POLL_SECONDS, PROVIDER_GEMINI, SEPARATOR, TABS,
+                          TALK_NEW, prepare_folders)
 from aibui.drive import drive_id, recent_pdfs
 from aibui.files import check_files, types_overview
-from aibui.forms import delete_entry, entry_label, generate_title, reuse_inputs, save_details
+from aibui.forms import FORM_KEYS, delete_entry, entry_label, generate_title, reuse_inputs, save_details
 from aibui.history import load_jobs, runtime
 from aibui.logs import error_text, log_hint, setup_logging
 from aibui.naming import default_label, label_kind, search_jobs
 from aibui.network import prefer_ipv4
-from aibui.providers import batch_info, entry_mode, entry_provider, make_client
+from aibui.providers import PROVIDERS, batch_info, entry_mode, entry_provider, make_client
 from aibui.starts import NamingSettings, StartRequest, run_start
 from aibui.talk import entry_group, parse_conversation
 from aibui.views import effort_field, job_panel, model_field, show_costs
@@ -57,24 +56,13 @@ for key in FORM_KEYS:  # hält die Werte am Leben und schickt sie beim erneuten 
     if key in st.session_state:
         st.session_state[key] = st.session_state[key]
 with st.sidebar:
-    provider = st.radio("Anbieter für neue Anfragen", PROVIDERS, key="provider", horizontal=True,
+    provider = st.radio("Anbieter für neue Anfragen", list(PROVIDERS), key="provider", horizontal=True,
                         help="Jeder Eintrag im Tab „Jobs und Ergebnisse“ gehört zu seinem Anbieter und wird mit "
                              "dessen API-Key abgefragt. Alle Keys dürfen deshalb eingetragen bleiben.")
-    keys = {PROVIDER_GEMINI: st.text_input("Gemini API-Key", os.getenv("GEMINI_API_KEY", ""), type="password"),
-            PROVIDER_OPENAI: st.text_input("OpenAI API-Key", os.getenv("OPENAI_API_KEY", ""), type="password"),
-            PROVIDER_CLAUDE: st.text_input("Claude API-Key", os.getenv("ANTHROPIC_API_KEY", ""), type="password")}
-    if provider == PROVIDER_OPENAI:
-        model = model_field(provider, key="model_openai",
-                            tooltip="Das Modell muss die Batch API und Dateieingaben (bei Bildern: Bildeingaben) "
-                                    "unterstützen.")
-    elif provider == PROVIDER_CLAUDE:
-        model = model_field(provider, key="model_claude",
-                            tooltip="Das Modell muss die Message Batches API und für die Denktiefe den Parameter "
-                                    "effort kennen (die aktuellen Modelle tun es).")
-    else:
-        model = model_field(provider, key="model_gemini",
-                            tooltip="Die App ist auf die Gemini-4-Modelle zugeschnitten (Batch-Limit, Stufen der "
-                                    "Denktiefe, Caching).")
+    keys = {name: st.text_input(f"{name} API-Key", os.getenv(spec.key_env, ""), type="password")
+            for name, spec in PROVIDERS.items()}
+    spec = PROVIDERS[provider]  # alles Anbieterspezifische des Formulars steht in dieser Beschreibung (Issue #62)
+    model = model_field(provider, key=spec.model_key, tooltip=spec.model_tooltip)
     show_costs(provider, model)
     with st.expander("Namen der Einträge"):
         st.session_state.setdefault("auto_name", True)
@@ -98,8 +86,7 @@ with st.sidebar:
         if not keys[PROVIDER_GEMINI]:
             st.caption("Ohne Gemini API-Key bekommt jeder neue Eintrag den Standardnamen.")
 if not keys[provider]:
-    env_name = {PROVIDER_OPENAI: "OPENAI_API_KEY", PROVIDER_CLAUDE: "ANTHROPIC_API_KEY"}.get(provider, "GEMINI_API_KEY")
-    st.info(f"Trage links deinen {provider} API-Key ein oder setze die Umgebungsvariable {env_name}.")
+    st.info(f"Trage links deinen {provider} API-Key ein oder setze die Umgebungsvariable {spec.key_env}.")
     st.stop()
 
 
@@ -129,14 +116,13 @@ with tab_new:
     note = st.session_state.pop("reused_note", None)
     if note:
         st.info(note)
-    if provider in (PROVIDER_OPENAI, PROVIDER_CLAUDE):
-        mode = MODE_BATCH
-        within = {PROVIDER_OPENAI: "Ergebnis innerhalb von 24 Stunden",
-                  PROVIDER_CLAUDE: "Ergebnis meist innerhalb einer Stunde, spätestens nach 24 Stunden"}[provider]
-        st.caption(f"Mit {provider} läuft nur der Batch-Modus (50 % Rabatt, {within}). "
-                   "Der Modus „Hintergrund“ ist Gemini vorbehalten.")
-    else:
+    if spec.has_background:
         mode = st.radio("Modus", [MODE_BATCH, MODE_BG], horizontal=True, key="mode")
+    else:
+        mode = MODE_BATCH
+        only = " und ".join(name for name, other in PROVIDERS.items() if other.has_background)
+        st.caption(f"Mit {provider} läuft nur der Batch-Modus (50 % Rabatt, {spec.batch_window}). "
+                   f"Der Modus „Hintergrund“ ist {only} vorbehalten.")
     bg = mode == MODE_BG
     # Kein type=: Welche Typen gehen, hängt vom Anbieter ab (check_files). Die Hilfe bleibt gleich, denn ein anderer Text
     # würde das Widget beim Anbieterwechsel neu aufbauen und seine Dateien verlieren.
@@ -162,8 +148,7 @@ with tab_new:
                    + " (hochgeladene Dateien zuerst, dann Drive). Gleiche Dateien werden nur einmal gesendet.")
     else:
         st.caption("Keine Datei angehängt: Die Prompts werden ohne Datei gesendet. Möglich sind "
-                   + ("PDF, Text (auch CSV) und Bilder." if provider == PROVIDER_CLAUDE else
-                      "Dokumente (PDF, Word, PowerPoint, Excel, Text), Bilder und bei Gemini auch Audio und Video."))
+                   + spec.files_hint)
     problems = check_files(provider, [f.name for f in uploads])  # Typen, die der gewählte Anbieter nicht annimmt
     if problems:
         st.error("\n".join(f"- {p}" for p in problems)
@@ -182,44 +167,12 @@ with tab_new:
         st.warning(f"Unter „{TALK_NEW}“ fehlt noch dein neuer Prompt (Prompt {', '.join(map(str, unfinished))}). "
                    "Der Start klappt erst, wenn dort Text steht.")
     c1, c2, c3 = st.columns(3)
-    if provider == PROVIDER_OPENAI:
-        think = effort_field(c1, provider, model, key="effort", default="Standard", tooltip=(
-            "reasoning.effort der Responses API. „Standard“ sendet nichts, dann gilt die Voreinstellung des Modells. "
-            "Eine Stufe, die das Modell nicht kennt (z. B. „none“ bei gpt-6-astra), lehnt die API ab, der Fehler "
-            "steht dann im Ergebnis."))
-    elif provider == PROVIDER_CLAUDE:
-        think = effort_field(c1, provider, model, key="effort_claude", default="Standard", tooltip=(
-            "output_config.effort der Messages API. „Standard“ sendet nichts, dann gilt die Voreinstellung des "
-            "Modells (medium bei Opus 5.5 und Haiku 5.5, sonst high). Eine Stufe, die das Modell nicht kennt, lehnt "
-            "die API ab, der Fehler steht dann im Ergebnis."))
-    else:
-        think = effort_field(c1, provider, model, key="think", default="high", tooltip=(
-            "thinking_level der Gemini API. „Standard“ sendet nichts, dann gilt die Voreinstellung des Modells "
-            "(medium bei Carbon und Argon, high bei Neon und Hydrogen). Eine Stufe, die das Modell nicht kennt, lehnt "
-            "die API ab, der Fehler steht dann im Ergebnis."))
-    if provider == PROVIDER_OPENAI:
-        st.session_state.setdefault("max_openai", 32768)
-        max_out = c2.number_input("Max. Ausgabe-Token", min_value=256, max_value=OPENAI_MAX_OUT, step=1024,
-                                  key="max_openai",
-                                  help="max_output_tokens. Denk-Token zählen zum Limit. Das Maximum hängt vom "
-                                       "Modell ab (bei den aktuellen Modellen bis 128.000).")
-    elif provider == PROVIDER_CLAUDE:
-        st.session_state.setdefault("max_claude", 32768)
-        max_out = c2.number_input("Max. Ausgabe-Token", min_value=256, max_value=CLAUDE_MAX_OUT, step=1024,
-                                  key="max_claude",
-                                  help="max_tokens. Denk-Token zählen zum Limit. Das Maximum hängt vom Modell ab "
-                                       "(bei den aktuellen Modellen bis 128.000).")
-    elif bg:
-        st.session_state.setdefault("max_bg", BG_DEFAULT_OUT)
-        max_out = c2.number_input("Max. Ausgabe-Token", min_value=256, max_value=BG_MAX_OUT, step=1024, key="max_bg",
-                                  help="Denk- und Ausgabe-Token zusammen. Bis 65536 ist es eine einzige Anfrage, darüber "
-                                       "setzen Googles Server die Antwort in Schritten zu je 64K Token fort (Long Decode). "
-                                       "Höchstens 1.048.576 Token minus Eingabe. Berechnet wird nur, was tatsächlich anfällt.")
-    else:
-        st.session_state.setdefault("max_batch", BATCH_MAX_OUT)
-        max_out = c2.number_input("Max. Ausgabe-Token", min_value=256, max_value=BATCH_MAX_OUT, step=1024, key="max_batch",
-                                  help="Im Batch-Betrieb begrenzt die API die Ausgabe auf 32768 Token. Mehr geht im "
-                                       "Modus „Hintergrund“ (Long Decode).")
+    think = effort_field(c1, provider, model, key=spec.effort_key, default=spec.effort_default,
+                         tooltip=spec.effort_tooltip)
+    field = spec.max_out(bg)
+    st.session_state.setdefault(field.key, field.default)
+    max_out = c2.number_input("Max. Ausgabe-Token", min_value=MIN_OUT, max_value=field.cap, step=1024, key=field.key,
+                              help=field.help)
     kind = label_kind(provider, bg)  # gibt den Standardnamen und den Schlüssel des Namensfelds vor
     naming_on = auto_name and bool(keys[PROVIDER_GEMINI])  # sonst gilt der Standardname
     label = c3.text_input("Name", key="label_" + kind,
@@ -232,45 +185,10 @@ with tab_new:
                    f"ohne Dateien) geht dafür an Google, auch bei einem {provider}-Lauf. Abschalten: Seitenleiste, "
                    "„Namen der Einträge“.")
     cache = False
-    if provider == PROVIDER_CLAUDE:
-        st.session_state.setdefault("cache_claude", False)
-        cache = st.checkbox("Dateien im Prompt-Cache halten (1 Stunde)", key="cache_claude",
-                            help="Markiert die Dateien (samt Systemanweisung davor) für den Prompt-Cache von Claude. "
-                                 "Schreiben in den Cache kostet das Doppelte des Eingabepreises, Lesen nur einen "
-                                 "Bruchteil. Das lohnt sich bei vielen Prompts zu denselben Dateien. Weil ein Batch "
-                                 "seine Anfragen gleichzeitig bearbeitet, ist ein Treffer nicht garantiert (Anthropic "
-                                 "nennt 30 bis 98 %). Bei einem einzelnen Prompt kostet es nur mehr. Ohne Dateien gibt "
-                                 "es nichts zu cachen, und kürzere Präfixe als je nach Modell 512 bis 4.096 Token "
-                                 "cacht Claude nicht.")
-    if bg:
-        st.caption(
-            f"{len(prompts)} Prompt(s) erkannt. Jeder Prompt läuft als Hintergrund-Interaktion bei Google (Interactions "
-            "API, background=true), alle gleichzeitig. Long Decode setzt die Antwort über 65.536 Token hinaus fort "
-            "(bis 1.048.576 Token minus Eingabe). Die App muss nicht laufen, sie fragt nur den Stand ab. Es gilt der "
-            "Standardpreis statt des Batch-Rabatts, und weil alle Prompts gleichzeitig starten, ist ein Cache-Treffer "
-            "für die Dateien nicht garantiert. Gespräche mit mehreren Prompts gibt es hier nicht (je Prompt eine "
-            "Interaktion), eine Fortsetzung steckt im Prompt."
-        )
-    elif provider == PROVIDER_OPENAI:
-        st.caption(
-            f"{len(prompts)} Prompt(s) erkannt. Die OpenAI Batch API kostet 50 % des Standardpreises und liefert die "
-            "Ergebnisse innerhalb von 24 Stunden. Die Dateien stehen in jeder Anfrage an erster Stelle, damit der "
-            "Prefix für das automatische Caching (ab 1.024 Token) identisch ist. Treffer siehst du unter "
-            "„Jobs und Ergebnisse“."
-        )
-    elif provider == PROVIDER_CLAUDE:
-        st.caption(
-            f"{len(prompts)} Prompt(s) erkannt. Die Message Batches API von Anthropic kostet 50 % des Standardpreises. "
-            "Die meisten Batches enden innerhalb einer Stunde, Anfragen, die nach 24 Stunden noch offen sind, verfallen. "
-            "Die Dateien stehen in jeder Anfrage an erster Stelle. Claude cacht sie nur, wenn du das Kästchen „Dateien "
-            "im Prompt-Cache halten“ anschaltest. Treffer siehst du unter „Jobs und Ergebnisse“."
-        )
-    else:
-        st.caption(
-            f"{len(prompts)} Prompt(s) erkannt. Batch kostet 50 % des Standardpreises. Carbon unterstützt nur "
-            "implizites Caching (ab 4.096 Token, ohne Rabattgarantie): Die Dateien stehen in jeder Anfrage an erster "
-            "Stelle, damit der Prefix identisch ist. Treffer siehst du unter „Jobs und Ergebnisse“."
-        )
+    if spec.cache:
+        st.session_state.setdefault(spec.cache.key, False)
+        cache = st.checkbox(spec.cache.label, key=spec.cache.key, help=spec.cache.help)
+    st.caption((spec.background_caption if bg else spec.batch_caption).format(n=len(prompts)))
 
     # Gesperrt wird nur, was sofort feststeht: die Dateien. Der Text im Feld „Prompts“ kommt erst beim Verlassen des Felds
     # oder mit Strg+Enter beim Server an. Ein Zustand, der daran hängt, liefe dem Tippen hinterher: Der Button wäre grau,
@@ -352,8 +270,7 @@ with tab_jobs:
         mode_j, grp, entry_prov = entry_mode(j), entry_group(j), entry_provider(j)
         kind_txt = ((f"synchron, {grp} Prompts pro Gespräch" if grp > 1 else "synchron") if mode_j == "sync"
                     else "Hintergrund (Long Decode)" if mode_j == "background"
-                    else "Batch (OpenAI)" if entry_prov == PROVIDER_OPENAI
-                    else "Batch (Claude)" if entry_prov == PROVIDER_CLAUDE else "Batch")
+                    else PROVIDERS[entry_prov].batch_label)
         st.caption(f"{j['name']}, {kind_txt}, gesendet: Modell {j['model']}, "
                    f"Denktiefe {j.get('think', 'unbekannt')}, max. {j.get('max_out', '?')} Ausgabe-Token, "
                    f"Dateien: {j['pdf'] or 'keine'}, {len(j['prompts'])} Prompt(s)"

@@ -5,15 +5,21 @@ import logging
 
 import streamlit as st
 
-from .config import (BATCH_MAX_OUT, BG_MAX_OUT, CLAUDE_MAX_OUT, MODE_BATCH, MODE_BG, OPENAI_MAX_OUT, PROVIDER_CLAUDE,
-                     PROVIDER_OPENAI, TABS, TALK_NEW)
+from .config import MIN_OUT, MODE_BATCH, MODE_BG, TABS, TALK_NEW
 from .history import mutate_jobs, runtime
 from .logs import error_text
 from .naming import generate_name, matches
-from .providers import entry_mode, entry_provider
+from .providers import PROVIDERS, entry_mode, entry_provider
 from .talk import conversation_text
 
 log = logging.getLogger(__name__)
+
+# Formularfelder mit Schlüssel. Streamlit vergisst den Wert eines Widgets, das einen Lauf lang fehlt (Felder des anderen
+# Anbieters, alles hinter st.stop()), und der Browser baut es dann mit dem Standardwert neu auf. Darum wird jeder Wert
+# vor dem Zeichnen neu zugewiesen: Das hält ihn am Leben und schickt ihn an den Browser. Die Felder, die allen Anbietern
+# gemeinsam gehören, stehen hier, die eines Anbieters nennt dessen Beschreibung (providers.PROVIDERS, Issue #62).
+COMMON_FORM_KEYS = ("mode", "system", "raw", "auto_name", "name_model", "name_think")
+FORM_KEYS = [*COMMON_FORM_KEYS, *(key for spec in PROVIDERS.values() for key in spec.form_keys())]
 
 
 def entry_label(x):
@@ -26,27 +32,22 @@ def fill_form(j, raw, text):
     sich nur setzen, bevor das Widget im Lauf erzeugt wurde). Einträge des entfernten synchronen Modus landen im
     Modus „Hintergrund“: Er läuft wie sie zum Standardpreis und kennt Long Decode."""
     ss, mode, prov = st.session_state, entry_mode(j), entry_provider(j)
+    spec = PROVIDERS[prov]
     background = mode in ("background", "sync")
     ss["provider"] = prov
     if j.get("model"):
-        ss[{PROVIDER_OPENAI: "model_openai", PROVIDER_CLAUDE: "model_claude"}.get(prov, "model_gemini")] = j["model"]
+        ss[spec.model_key] = j["model"]
     effort = j.get("think")
     if isinstance(effort, str) and effort.strip():  # jede Stufe, auch eine eigene (Issue #10): Das Feld nimmt sie auf
-        ss[{PROVIDER_OPENAI: "effort", PROVIDER_CLAUDE: "effort_claude"}.get(prov, "think")] = effort.strip()
+        ss[spec.effort_key] = effort.strip()
     ss["mode"] = MODE_BG if background else MODE_BATCH
     ss["raw"] = raw
     ss["system"] = j.get("system", "")
-    if prov == PROVIDER_OPENAI:
-        if j.get("max_out"):
-            ss["max_openai"] = max(256, min(int(j["max_out"]), OPENAI_MAX_OUT))
-    elif prov == PROVIDER_CLAUDE:
-        if j.get("max_out"):
-            ss["max_claude"] = max(256, min(int(j["max_out"]), CLAUDE_MAX_OUT))
-        ss["cache_claude"] = bool(j.get("cache"))
-    else:
-        if j.get("max_out"):
-            cap, field = (BG_MAX_OUT, "max_bg") if background else (BATCH_MAX_OUT, "max_batch")
-            ss[field] = max(256, min(int(j["max_out"]), cap))
+    if j.get("max_out"):
+        field = spec.max_out(background)
+        ss[field.key] = max(MIN_OUT, min(int(j["max_out"]), field.cap))
+    if spec.cache:
+        ss[spec.cache.key] = bool(j.get("cache"))
     pdfs = j.get("pdf")
     note = text
     if mode == "sync":

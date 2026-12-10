@@ -15,8 +15,8 @@ from datetime import date, datetime
 from decimal import Decimal as D
 from math import isfinite
 
-from .config import PRICES_FILE, PROVIDERS
-from .models import Period, Tier
+from .config import PRICES_FILE
+from .models import Period, Tier, built_in
 
 _REQUIRED = ("provider", "model", "input", "output", "cache")  # Schlüssel eines Eintrags [[price]], die nötig sind
 _OPTIONAL = ("from", "up_to")  # ab welchem Tag der Preis gilt, bis zu welcher Prompt-Länge (Stufe)
@@ -24,10 +24,11 @@ _OPTIONAL = ("from", "up_to")  # ab welchem Tag der Preis gilt, bis zu welcher P
 
 def _provider(value):
     name = value.strip().lower() if isinstance(value, str) else ""
-    for provider in PROVIDERS:
+    providers = list(built_in())  # die Anbieter der Modelltabelle, in der Reihenfolge der Auswahl in der Seitenleiste
+    for provider in providers:
         if provider.lower() == name:
             return provider
-    raise ValueError("provider muss " + ", ".join(PROVIDERS[:-1]) + " oder " + PROVIDERS[-1] + " sein")
+    raise ValueError("provider muss " + ", ".join(providers[:-1]) + " oder " + providers[-1] + " sein")
 
 
 def _model_name(value):
