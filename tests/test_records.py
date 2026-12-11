@@ -53,6 +53,16 @@ def test_every_function_that_returns_a_Row_has_cases_in_READER_CASES():
     assert readers == {reader for reader, _ in READER_CASES.values()}, "Ein Zeilenleser hat keine Fälle in READER_CASES"
 
 
+def test_the_reader_in_the_entry_of_every_provider_has_cases_in_READER_CASES(app):
+    """Issue #86: Der Zeilenleser steht im Eintrag des Anbieters (Feld parse_line). Ein neuer Anbieter bringt ihn mit,
+    und dieser Test verlangt Fälle für ihn: Auch der Fall ohne Antwort muss genau die Schlüssel von Row haben."""
+    covered = {reader for reader, _ in READER_CASES.values()}
+    for name, spec in app.PROVIDERS.items():
+        reader = spec.parse_line.__name__
+        assert reader in covered, f"{name}: Der Zeilenleser {reader} hat keine Fälle in READER_CASES"
+        assert getattr(app, reader) is spec.parse_line
+
+
 def test_every_reader_has_a_case_with_an_answer_and_one_without(app):
     answers = {}
     for reader, args in READER_CASES.values():

@@ -5,17 +5,17 @@ Ein Modul importiert nur Module, die in dieser Liste über ihm stehen. So bleibt
     config         Konstanten, Ordner conf/ und data/
     logs           Protokoll in data/logs/ (Issue #52): einrichten, Schlüssel maskieren, Fehlertexte
     network        IPv4 vor IPv6 bei den Servern der Anbieter (Issue #52)
-    files          Dateien als Eingabe: erlaubte Typen mit MIME-Typ und Art, Prüfung je Anbieter
+    files          Dateien als Eingabe: erlaubte Typen mit MIME-Typ und Art
     history        Verlauf in data/batch_jobs.json (Sperre, Lesen, atomares Schreiben)
     records        Zeilen und Einträge als benannte Strukturen (Row, Entry) mit Konstruktoren (Issue #60)
     rows           Ergebniszeilen: Parser für Gemini, Sortierung
     drive          Google Drive
-    gemini         Gemini: Dateien hochladen, Batch starten
+    gemini         Gemini: Client, Dateien hochladen, Batch starten, Ergebnisse lesen, abbrechen
     background     Gemini: Hintergrund-Modus (Interactions API, Long Decode), starten, abfragen, abbrechen
-    openai_batch   OpenAI: Dateien hochladen, Batch starten, Ergebnisse lesen
-    claude_batch   Claude: Dateien hochladen, Batch starten, Ergebnisse lesen
-    providers      Anbieter: Beschreibung je Anbieter (PROVIDERS, Issue #62), Client, Betriebsart eines Eintrags,
-                   Status holen und sichern, abbrechen
+    openai_batch   OpenAI: Client, Dateien hochladen, Batch starten, Ergebnisse lesen, abbrechen
+    claude_batch   Claude: Client, Dateien hochladen, Batch starten, Ergebnisse lesen, abbrechen
+    providers      Anbieter: Beschreibung je Anbieter (PROVIDERS, Issue #62 und #86), Client, Dateien prüfen und
+                   hochladen, Betriebsart eines Eintrags, Status holen und sichern, abbrechen
     models         Modelltabelle (Issue #64): je Modell Anbieter, Preise, Denktiefen und Kennzeichen „bestes Modell“
     pricefile      Preisdatei conf/prices.toml (Issue #78): lesen, prüfen, Preise je Anbieter und Modell, Fehlertexte
     pricing        Preise: Kosten des gewählten Modells für die Infobox, Liste der Modelle, geltende Preistabelle

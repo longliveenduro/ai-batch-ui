@@ -88,10 +88,11 @@ def test_the_mime_types_are_ones_the_sdk_of_the_interactions_api_knows(app):
 
 # ---------- Arten je Anbieter ----------
 def test_all_providers_take_documents_and_images_but_only_gemini_takes_audio_and_video(app):
-    assert set(app.PROVIDER_KINDS) == {PROVIDER_GEMINI, PROVIDER_OPENAI, PROVIDER_CLAUDE} == set(app.PROVIDERS)
-    assert set(app.PROVIDER_KINDS[PROVIDER_GEMINI]) == {"document", "image", "audio", "video"}
-    assert set(app.PROVIDER_KINDS[PROVIDER_OPENAI]) == {"document", "image"}
-    assert set(app.PROVIDER_KINDS[PROVIDER_CLAUDE]) == {"document", "image"}
+    kinds = {name: set(spec.kinds) for name, spec in app.PROVIDERS.items()}  # Issue #86: Feld kinds im Eintrag
+    assert set(kinds) == {PROVIDER_GEMINI, PROVIDER_OPENAI, PROVIDER_CLAUDE}
+    assert kinds[PROVIDER_GEMINI] == {"document", "image", "audio", "video"}
+    assert kinds[PROVIDER_OPENAI] == {"document", "image"}
+    assert kinds[PROVIDER_CLAUDE] == {"document", "image"}
 
 
 def test_check_files_accepts_everything_the_provider_knows(app):
@@ -146,7 +147,8 @@ def test_check_files_for_claude_keeps_the_order_of_all_kinds_of_problems(app):
 
 
 def test_excluded_extensions_are_documents_the_app_knows_otherwise(app):
-    assert app.PROVIDER_EXCLUDED == {PROVIDER_CLAUDE: app.OFFICE_EXTENSIONS}
+    assert {name: spec.excluded.extensions for name, spec in app.PROVIDERS.items() if spec.excluded} == {
+        PROVIDER_CLAUDE: app.OFFICE_EXTENSIONS}  # Issue #86: Feld excluded im Eintrag
     assert all(app.file_info("x" + ext)[0] == "document" for ext in app.OFFICE_EXTENSIONS)
     assert app.excluded_problem(PROVIDER_CLAUDE, "x.pdf") is None
     assert app.excluded_problem(PROVIDER_OPENAI, "x.docx") is None

@@ -16,13 +16,10 @@ from dataclasses import dataclass
 from typing import Any, NamedTuple
 
 from .background import start_background
-from .claude_batch import start_claude_batch, upload_file_claude
-from .config import PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI
 from .drive import drive_fetch
-from .gemini import start_batch, upload_file
 from .history import mutate_jobs
 from .naming import choose_label, label_kind
-from .openai_batch import start_openai_batch, upload_file_openai
+from .providers import PROVIDERS, background_providers, upload_to_provider
 from .records import Entry, new_entry
 
 log = logging.getLogger(__name__)
@@ -92,46 +89,33 @@ def unique_files(files):
     return unique
 
 
-def upload_function(provider):
-    """Die Funktion, die eine Datei zum Anbieter hochlädt: upload_file_openai(), upload_file_claude() oder bei Gemini
-    upload_file()."""
-    return {PROVIDER_OPENAI: upload_file_openai, PROVIDER_CLAUDE: upload_file_claude}.get(provider, upload_file)
-
-
 def start_at_provider(client, request, files, title) -> Launched:
-    """Den Lauf beim Anbieter anlegen: einen Batch (Gemini, OpenAI, Claude) oder im Hintergrund-Modus je Prompt eine
-    Interaktion. files sind die schon hochgeladenen Dateien (Objekte des Anbieters), title ist der Name, den Gemini und
-    OpenAI beim Batch führen (Claude kennt keinen)."""
+    """Den Lauf beim Anbieter anlegen: im Hintergrund-Modus je Prompt eine Interaktion, sonst einen Batch mit der
+    Funktion start aus der Beschreibung des Anbieters (Gemini, OpenAI, Claude, siehe providers.PROVIDERS). files sind
+    die schon hochgeladenen Dateien (Objekte des Anbieters), title ist der Name, den Gemini und OpenAI beim Batch
+    führen (Claude kennt keinen)."""
     if request.background:
         return Launched(*start_background(client, request.model, files, request.prompts, request.system, request.think,
                                           request.max_out))
-    if request.provider == PROVIDER_OPENAI:
-        return Launched(*start_openai_batch(client, request.model, files, request.prompts, request.system,
-                                            request.think, request.max_out, title))
-    if request.provider == PROVIDER_CLAUDE:
-        return Launched(*start_claude_batch(client, request.model, files, request.prompts, request.system,
-                                            request.think, request.max_out, request.cache))
-    job, keyed = start_batch(client, request.model, files, request.prompts, request.system, request.think,
-                             request.max_out, title)
-    return Launched(job.name, keyed)
+    return Launched(*PROVIDERS[request.provider].start(client, request, files, title))
 
 
 def run_start(client, rt, request: StartRequest, progress: Callable[[str], None]) -> StartResult:
     """Die Anfrage starten und ihren Eintrag vorn im Verlauf speichern. Vor jedem Schritt, der dauern kann, ruft sie
     progress(text) auf (die Schritte stehen oben im Kopf des Moduls). client ist der Client des Anbieters, rt die
     Laufzeit mit der Sperre rt.lock für den Verlauf. Ein Fehler kommt unverändert beim Aufrufer an."""
-    if request.background and request.provider != PROVIDER_GEMINI:
-        raise ValueError("Den Modus „Hintergrund“ gibt es nur bei Gemini.")
+    spec = PROVIDERS[request.provider]
+    if request.background and not spec.has_background:
+        raise ValueError(f"Den Modus „Hintergrund“ gibt es nur bei {background_providers()}.")
     files = list(request.uploads)
     if request.drive_refs:
         progress("Lade PDFs aus Google Drive …")
         files += [drive_fetch(ref) for ref in request.drive_refs]
     unique = unique_files(files)  # gleiche Dateien nur einmal senden
     names, uploaded = [name for name, _ in unique], []
-    upload = upload_function(request.provider)
     for k, (name, data) in enumerate(unique, 1):
         progress(f"Lade Datei {k} von {len(unique)} zu {request.provider} hoch …")
-        uploaded.append(upload(client, name, data))
+        uploaded.append(upload_to_provider(request.provider, client, name, data))
     naming = request.naming
     if naming.auto and not request.label.strip():
         progress("Erzeuge den Namen …")
@@ -143,7 +127,7 @@ def run_start(client, rt, request: StartRequest, progress: Callable[[str], None]
     entry = new_entry(name=launched.name, provider=request.provider, label=title, model=request.model, names=names,
                       prompts=launched.keyed, system=request.system, think=request.think, max_out=request.max_out,
                       mode="background" if request.background else None, interactions=launched.interactions,
-                      cache=request.cache if request.provider == PROVIDER_CLAUDE else None)
+                      cache=request.cache if spec.cache else None)
     mutate_jobs(rt.lock, lambda jobs: jobs.insert(0, entry))
     if launched.interactions is not None:  # Hintergrund-Modus: wie früher das Protokoll von start_background()
         log.info("Gemini: Eintrag %s mit %d Hintergrund-Lauf/-Läufen gespeichert", entry["name"],

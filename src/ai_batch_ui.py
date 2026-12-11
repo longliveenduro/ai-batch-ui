@@ -31,17 +31,17 @@ import os
 
 import streamlit as st
 
-from aibui.config import (DEFAULT_NAME_MODEL, DEFAULT_NAME_THINK, DONE, HINT, MAX_POLL_ERRORS, MIN_OUT, MODE_BATCH,
-                          MODE_BG, NAME_SOURCE_CHARS, NAME_THINK_LEVELS, POLL_SECONDS, PROVIDER_GEMINI, SEPARATOR, TABS,
-                          TALK_NEW, prepare_folders)
+from aibui.config import (DEFAULT_NAME_MODEL, DEFAULT_NAME_THINK, HINT, MAX_POLL_ERRORS, MIN_OUT, MODE_BATCH, MODE_BG,
+                          NAME_SOURCE_CHARS, NAME_THINK_LEVELS, POLL_SECONDS, SEPARATOR, TABS, TALK_NEW,
+                          prepare_folders)
 from aibui.drive import drive_id, recent_pdfs
-from aibui.files import check_files, types_overview
 from aibui.forms import FORM_KEYS, delete_entry, entry_label, generate_title, reuse_inputs, save_details
 from aibui.history import load_jobs, runtime
 from aibui.logs import error_text, log_hint, setup_logging
 from aibui.naming import default_label, label_kind, search_jobs
 from aibui.network import prefer_ipv4
-from aibui.providers import PROVIDERS, batch_info, entry_mode, entry_provider, make_client
+from aibui.providers import (PROVIDERS, background_providers, batch_info, check_files, entry_mode, entry_spec, is_done,
+                             make_client, naming_provider, types_overview)
 from aibui.starts import NamingSettings, StartRequest, run_start
 from aibui.talk import entry_group, parse_conversation
 from aibui.views import effort_field, job_panel, model_field, show_costs
@@ -62,6 +62,7 @@ with st.sidebar:
     keys = {name: st.text_input(f"{name} API-Key", os.getenv(spec.key_env, ""), type="password")
             for name, spec in PROVIDERS.items()}
     spec = PROVIDERS[provider]  # alles Anbieterspezifische des Formulars steht in dieser Beschreibung (Issue #62)
+    namer = naming_provider()  # der Anbieter, der die Namen erzeugt, auch bei einem Lauf mit einem anderen (Issue #86)
     model = model_field(provider, key=spec.model_key, tooltip=spec.model_tooltip)
     show_costs(provider, model)
     with st.expander("Namen der Einträge"):
@@ -83,8 +84,8 @@ with st.sidebar:
             help="Für einen kurzen Namen genügt minimal oder low. gemini-3.5-flash-lite denkt ohne Angabe auf "
                  "minimal, die App sendet die Stufe immer. Welche Stufen ein anderes Modell kennt, steht in dessen "
                  "Doku. Bei einem Fehler gilt der Standardname.")
-        if not keys[PROVIDER_GEMINI]:
-            st.caption("Ohne Gemini API-Key bekommt jeder neue Eintrag den Standardnamen.")
+        if not keys[namer.name]:
+            st.caption(f"Ohne {namer.name} API-Key bekommt jeder neue Eintrag den Standardnamen.")
 if not keys[provider]:
     st.info(f"Trage links deinen {provider} API-Key ein oder setze die Umgebungsvariable {spec.key_env}.")
     st.stop()
@@ -102,9 +103,10 @@ except RuntimeError as e:  # z. B. das Paket openai oder anthropic fehlt
     st.stop()
 
 
-def gemini_client():
-    """Gemini-Client für die Namen: der Client des Laufs, bei OpenAI und Claude ein eigener (None ohne Gemini API-Key)."""
-    return client if provider == PROVIDER_GEMINI else client_for(PROVIDER_GEMINI)
+def naming_client():
+    """Client des Anbieters, der die Namen erzeugt: der Client des Laufs, wenn der Lauf bei ihm liegt, sonst ein eigener
+    (None ohne dessen API-Key)."""
+    return client if spec is namer else client_for(namer.name)
 
 
 rt = runtime()
@@ -120,9 +122,8 @@ with tab_new:
         mode = st.radio("Modus", [MODE_BATCH, MODE_BG], horizontal=True, key="mode")
     else:
         mode = MODE_BATCH
-        only = " und ".join(name for name, other in PROVIDERS.items() if other.has_background)
         st.caption(f"Mit {provider} läuft nur der Batch-Modus (50 % Rabatt, {spec.batch_window}). "
-                   f"Der Modus „Hintergrund“ ist {only} vorbehalten.")
+                   f"Der Modus „Hintergrund“ ist {background_providers()} vorbehalten.")
     bg = mode == MODE_BG
     # Kein type=: Welche Typen gehen, hängt vom Anbieter ab (check_files). Die Hilfe bleibt gleich, denn ein anderer Text
     # würde das Widget beim Anbieterwechsel neu aufbauen und seine Dateien verlieren.
@@ -174,16 +175,16 @@ with tab_new:
     max_out = c2.number_input("Max. Ausgabe-Token", min_value=MIN_OUT, max_value=field.cap, step=1024, key=field.key,
                               help=field.help)
     kind = label_kind(provider, bg)  # gibt den Standardnamen und den Schlüssel des Namensfelds vor
-    naming_on = auto_name and bool(keys[PROVIDER_GEMINI])  # sonst gilt der Standardname
+    naming_on = auto_name and bool(keys[namer.name])  # sonst gilt der Standardname
     label = c3.text_input("Name", key="label_" + kind,
                           placeholder="automatisch aus dem Prompt" if naming_on else default_label(kind),
                           help="Leer lassen: Der Name wird aus dem Prompt erzeugt (Seitenleiste „Namen der Einträge“), "
                                "sonst gilt der Standardname. Im Tab „Jobs und Ergebnisse“ lassen sich Name und "
                                "Beschreibung später ändern.")
-    if naming_on and provider != PROVIDER_GEMINI and not label.strip():
-        st.caption(f"Der Name wird mit Gemini erzeugt: Ein Auszug der Prompts (höchstens {NAME_SOURCE_CHARS} Zeichen, "
-                   f"ohne Dateien) geht dafür an Google, auch bei einem {provider}-Lauf. Abschalten: Seitenleiste, "
-                   "„Namen der Einträge“.")
+    if naming_on and spec is not namer and not label.strip():
+        st.caption(f"Der Name wird mit {namer.name} erzeugt: Ein Auszug der Prompts (höchstens {NAME_SOURCE_CHARS} "
+                   f"Zeichen, ohne Dateien) geht dafür an Google, auch bei einem {provider}-Lauf. Abschalten: "
+                   "Seitenleiste, „Namen der Einträge“.")
     cache = False
     if spec.cache:
         st.session_state.setdefault(spec.cache.key, False)
@@ -218,7 +219,7 @@ with tab_new:
                     provider=provider, background=bg, model=model, uploads=[(f.name, f.getvalue()) for f in uploads],
                     drive_refs=drive_refs, prompts=prompts, system=system.strip(), think=think, max_out=max_out,
                     cache=cache, label=label,
-                    naming=NamingSettings(auto=naming_on, get_client=gemini_client, model=name_model, think=name_think))
+                    naming=NamingSettings(auto=naming_on, get_client=naming_client, model=name_model, think=name_think))
                 entry, generated, name_error = run_start(client, rt, request, progress)
                 status.update(label="Gestartet", state="complete")
             title = entry["label"]
@@ -267,10 +268,10 @@ with tab_jobs:
         j = opts[st.selectbox("Eintrag", list(opts), key="sel")]
         if j.get("description"):
             st.caption(j["description"])
-        mode_j, grp, entry_prov = entry_mode(j), entry_group(j), entry_provider(j)
+        mode_j, grp, job_spec = entry_mode(j), entry_group(j), entry_spec(j)
         kind_txt = ((f"synchron, {grp} Prompts pro Gespräch" if grp > 1 else "synchron") if mode_j == "sync"
                     else "Hintergrund (Long Decode)" if mode_j == "background"
-                    else PROVIDERS[entry_prov].batch_label)
+                    else job_spec.batch_label)
         st.caption(f"{j['name']}, {kind_txt}, gesendet: Modell {j['model']}, "
                    f"Denktiefe {j.get('think', 'unbekannt')}, max. {j.get('max_out', '?')} Ausgabe-Token, "
                    f"Dateien: {j['pdf'] or 'keine'}, {len(j['prompts'])} Prompt(s)"
@@ -280,7 +281,7 @@ with tab_jobs:
         else:
             info = batch_info(j)
             failed = st.session_state.get("errn:" + j["name"], 0) >= MAX_POLL_ERRORS
-            running = not ((info and info["state"] in DONE) or failed)
+            running = not ((info and is_done(j, info["state"])) or failed)
         a1, a2, a3, _ = st.columns([1, 1, 1, 2])
         a1.button("Eingaben übernehmen", on_click=reuse_inputs, args=(j,), key="reuse:" + j["name"],
                   help="Übernimmt Prompts und Einstellungen ins Formular „Neue Anfrage“.")
@@ -296,10 +297,10 @@ with tab_jobs:
                          help="Freier Text, den die Suche mit durchsucht, z. B. wofür der Lauf war.")
             st.button("Speichern", on_click=save_details, args=(j,), key="save:" + j["name"])
             st.button("Name aus dem Prompt erzeugen", on_click=generate_title,
-                      args=(j, gemini_client, name_model, name_think), key="gen:" + j["name"],
-                      disabled=not keys[PROVIDER_GEMINI],
+                      args=(j, naming_client, name_model, name_think), key="gen:" + j["name"],
+                      disabled=not keys[namer.name],
                       help="Erzeugt den Namen neu, mit den Einstellungen unter „Namen der Einträge“ (Seitenleiste)."
-                           if keys[PROVIDER_GEMINI] else "Dafür fehlt der Gemini API-Key (Seitenleiste).")
-        job_client = client if entry_prov == provider else client_for(entry_prov)  # jeder Eintrag mit seinem Anbieter
+                           if keys[namer.name] else f"Dafür fehlt der {namer.name} API-Key (Seitenleiste).")
+        job_client = client if job_spec is spec else client_for(job_spec.name)  # jeder Eintrag mit seinem Anbieter
         polling = on_jobs_tab and running and job_client is not None
         st.fragment(run_every=POLL_SECONDS if polling else None)(job_panel)(job_client, j, polling)

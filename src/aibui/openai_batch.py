@@ -5,13 +5,17 @@ import json
 import logging
 import time
 
-from .config import DATA_DIR, DONE, OPENAI_ENDPOINT, OPENAI_FILE_TTL, OPENAI_FILES_DB
+from .config import DATA_DIR, OPENAI_ENDPOINT, OPENAI_FILE_TTL, OPENAI_FILES_DB
 from .files import file_info
 from .logs import error_text, size_text
 from .records import Row, keyed_prompts, new_row
 from .rows import parse_results, pick
 
 log = logging.getLogger(__name__)
+
+# Endzustände eines Batches (Status der Batch API, klein geschrieben): Ab ihnen holt fetch_openai_batch() die
+# Ergebnisse, und die App fragt den Eintrag nicht mehr ab (Feld done von OpenAI in providers.PROVIDERS, Issue #86).
+OPENAI_DONE = frozenset({"completed", "failed", "cancelled", "expired"})
 
 
 def openai_client(api_key):
@@ -144,7 +148,7 @@ def fetch_openai_batch(client, j):
     Fehlerdatei geladen. Bei Ablauf oder Abbruch enthalten sie die bis dahin fertigen Antworten und die Fehler."""
     b = client.batches.retrieve(j["name"])
     rows = None
-    if b.status in DONE:
+    if b.status in OPENAI_DONE:
         raw = b"\n".join(client.files.content(fid).read() for fid in (b.output_file_id, b.error_file_id) if fid)
         rows = parse_results(raw, j["prompts"], parse_openai_line) if raw.strip() else None
     errors = []  # Fehler des ganzen Batches, z. B. ein überschrittenes Token-Limit der Warteschlange
@@ -152,3 +156,8 @@ def fetch_openai_batch(client, j):
         where = f" (Zeile {e.line})" if e.line else ""
         errors.append(openai_error_text({"code": e.code, "message": e.message}) + where)
     return b.status, rows, "; ".join(errors) or None, b.model
+
+
+def cancel_openai_batch(client, j):
+    """Einen OpenAI-Batch abbrechen (Status cancelling, danach cancelled)."""
+    client.batches.cancel(j["name"])

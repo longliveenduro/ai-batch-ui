@@ -131,7 +131,7 @@ def real_gemini(app, silent_server, monkeypatch):
     for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("NO_PROXY", "127.0.0.1")
-    monkeypatch.setattr(app.modules["providers"], "GEMINI_TIMEOUT_MS", 300)
+    monkeypatch.setattr(app.modules["gemini"], "GEMINI_TIMEOUT_MS", 300)  # gemini_client() baut den Client (Issue #86)
     return app.make_client(PROVIDER_GEMINI, "test-key")
 
 

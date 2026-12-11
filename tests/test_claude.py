@@ -128,7 +128,16 @@ def test_claude_mime_sends_pdf_and_images_as_they_are_and_all_text_as_text_plain
     ("film.mp4", "Video nimmt Claude nicht an"), ("archiv.zip", "wird nicht unterstützt"),
     ("LIESMICH", "Ohne Endung"),
 ])
-def test_claude_mime_rejects_what_claude_does_not_take(app, name, part):
+def test_the_upload_to_claude_rejects_what_claude_does_not_take_with_the_message_of_check_files(app, name, part):
+    """Issue #86: Die Prüfung liegt nicht mehr in claude_mime() (es steht unter providers.py und kennt nur Claude),
+    sondern in der Funktion über dem Verzeichnis. Die Meldung ist dieselbe wie vorher."""
+    with pytest.raises(ValueError, match=part) as raised:
+        app.upload_to_provider(PROVIDER_CLAUDE, FakeClaude(), name, b"X")
+    assert str(raised.value) == app.check_files(PROVIDER_CLAUDE, [name])[0]
+
+
+@pytest.mark.parametrize("name, part", [("archiv.zip", "wird nicht unterstützt"), ("LIESMICH", "Ohne Endung")])
+def test_claude_mime_only_maps_and_still_refuses_a_type_the_app_does_not_know_at_all(app, name, part):
     with pytest.raises(ValueError, match=part):
         app.claude_mime(name)
 
@@ -274,10 +283,10 @@ def test_a_remembered_image_stays_an_image_block_after_a_restart(app):
 
 @pytest.mark.parametrize("name", ["bericht.docx", "folien.pptx", "zahlen.xlsx", "ton.mp3", "film.mp4", "archiv.zip",
                                   "LIESMICH"])
-def test_upload_file_claude_rejects_what_claude_does_not_take_before_uploading(app, home, name):
+def test_the_upload_to_claude_rejects_what_claude_does_not_take_before_uploading(app, home, name):
     fake = FakeClaude()
     with pytest.raises(ValueError):
-        app.upload_file_claude(fake, name, b"X")
+        app.upload_to_provider(PROVIDER_CLAUDE, fake, name, b"X")
     assert fake.uploads == [] and not (home / "data" / "claude_files.json").exists()
 
 
@@ -492,8 +501,9 @@ def test_fetch_claude_batch_of_an_empty_result_list_gives_no_rows(app):
 
 
 def test_only_ended_counts_as_done_for_claude(app):
-    assert "ended" in app.DONE
-    assert not {"in_progress", "canceling"} & app.DONE
+    done = app.PROVIDERS[PROVIDER_CLAUDE].done  # Issue #86: Die Endzustände stehen im Eintrag (früher config.DONE)
+    assert "ended" in done
+    assert not {"in_progress", "canceling"} & done
 
 
 def test_cancel_batch_calls_the_messages_batches_api_for_claude_entries(app):

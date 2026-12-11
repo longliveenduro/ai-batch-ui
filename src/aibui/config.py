@@ -39,9 +39,6 @@ PROVIDER_OPENAI = "OpenAI"
 PROVIDER_CLAUDE = "Claude"
 SCOPES = ["https://www.googleapis.com/auth/drive.readonly"]
 POLL_SECONDS = 10  # Abstand der automatischen Prüfung im Tab „Jobs und Ergebnisse“
-DONE = {"JOB_STATE_SUCCEEDED", "JOB_STATE_FAILED", "JOB_STATE_CANCELLED", "JOB_STATE_EXPIRED",  # Gemini
-        "completed", "failed", "cancelled", "expired",  # OpenAI (Status der Batch API, klein geschrieben)
-        "ended"}  # Claude (processing_status der Message Batches API: Ergebnisse stehen erst, wenn der Batch endet)
 MIN_OUT = 256              # kleinster Wert im Feld „Max. Ausgabe-Token“ (alle Anbieter)
 BATCH_MAX_OUT = 32768      # Batch läuft über generateContent (nicht streamend: 32.768 je Anfrage), kein Long Decode
 BG_MAX_OUT = 1_048_576     # Hintergrund (Interactions API, background=true): Long Decode bis zum gemeinsamen Fenster
