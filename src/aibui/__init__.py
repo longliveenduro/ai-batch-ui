@@ -14,7 +14,7 @@ Ein Modul importiert nur Module, die in dieser Liste über ihm stehen. So bleibt
     background     Gemini: Hintergrund-Modus (Interactions API, Long Decode), starten, abfragen, abbrechen
     openai_batch   OpenAI: Client, Dateien hochladen, Batch starten, Ergebnisse lesen, abbrechen
     claude_batch   Claude: Client, Dateien hochladen, Batch starten, Ergebnisse lesen, abbrechen
-    providers      Anbieter: Beschreibung je Anbieter (PROVIDERS, Issue #62 und #86), Client, Dateien prüfen und
+    providers      Anbieter: Beschreibung je Anbieter (PROVIDERS, Issue #62, #86 und #87), Client, Dateien prüfen und
                    hochladen, Betriebsart eines Eintrags, Status holen und sichern, abbrechen
     models         Modelltabelle (Issue #64): je Modell Anbieter, Preise, Denktiefen und Kennzeichen „bestes Modell“
     pricefile      Preisdatei conf/prices.toml (Issue #78): lesen, prüfen, Preise je Anbieter und Modell, Fehlertexte

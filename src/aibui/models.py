@@ -64,7 +64,7 @@ _LEVELS_OPENAI_NO_NONE = ("low", "medium", "high", "xhigh", "max")  # die Modell
 _LEVELS_OPENAI_ALL = ("none", *_LEVELS_OPENAI_NO_NONE)
 _LEVELS_CLAUDE_ALL = ("low", "medium", "high", "xhigh", "max")  # alle fünf Stufen kennen alle vier aktuellen Modelle
 
-# Die Tabelle: ein Eintrag je Modell, nach Anbieter geordnet, der Reihenfolge der Anbieter in config.PROVIDERS.
+# Die Tabelle: ein Eintrag je Modell, nach Anbieter geordnet, der Reihenfolge der Anbieter in providers.PROVIDERS.
 #
 # Preise: USD je 1 Mio. Token im Standardtarif, wie die Preisseite des Anbieters sie nennt, als Decimal (aus einem Text,
 # nie aus einer Fließkommazahl). Der Batch wird nicht eingetragen, er ergibt sich mit pricing.BATCH_FACTOR.

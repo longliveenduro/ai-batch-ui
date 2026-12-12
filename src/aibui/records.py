@@ -75,6 +75,13 @@ def keyed_prompts(prompts: list[str]) -> dict[str, str]:
     return {f"prompt-{i}": p for i, p in enumerate(prompts, 1)}
 
 
+def token_count(source: Any, name: str) -> int:
+    """Token-Zahl aus einem Feld eines Dicts (eine ganze Zahl über 0). Fehlt es oder ist es etwas anderes, zählt es 0:
+    Zeilen älterer Läufe und Nutzungsdaten haben nicht jedes Feld."""
+    value = source.get(name) if isinstance(source, dict) else None
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+
 def new_entry(*, name: str, provider: str, label: str, model: str, names: list[str], prompts: dict[str, str],
               system: str, think: str, max_out: int, mode: str | None = None,
               interactions: dict[str, str] | None = None, cache: bool | None = None,

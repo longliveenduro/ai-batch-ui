@@ -17,14 +17,11 @@ from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal as D
 
-from .config import PROVIDER_CLAUDE, PROVIDER_GEMINI
 from .models import PRICES_AS_OF, Model, best_model, built_in
 from .pricefile import read_price_file
+from .providers import PROVIDERS
 
 BATCH_FACTOR = D("0.5")  # Batch kostet bei Gemini, OpenAI und Claude die Hälfte des Standardpreises
-# Claude: Das Schreiben in den Cache kostet ein Vielfaches des Eingabepreises, je nach Lebensdauer der Cache-Marke (die
-# App nutzt CLAUDE_CACHE_TTL, ein Test prüft, dass sie hier steht). Der Batch-Rabatt gilt zusätzlich.
-CLAUDE_CACHE_WRITE = {"5m": D("1.25"), "1h": D("2")}
 
 
 def today():
@@ -135,10 +132,11 @@ def price_tier(table, provider, key, on, prompt_tokens):
 
 
 def _rows(provider, tiers):
-    """Zeilen (Abrechnungsart, Eingabe, Ausgabe, Cache) eines Preisstands: Batch, bei Gemini auch der Hintergrund-Modus
-    (Long Decode, er kostet den Standardpreis)."""
+    """Zeilen (Abrechnungsart, Eingabe, Ausgabe, Cache) eines Preisstands: Batch, und bei einem Anbieter mit
+    Hintergrund-Modus (Feld has_background in providers.PROVIDERS) auch dieser zum Standardpreis."""
+    spec = PROVIDERS.get(provider)
     modes = [("Batch", BATCH_FACTOR)]
-    if provider == PROVIDER_GEMINI:
+    if spec and spec.has_background:
         modes.append(("Hintergrund (Long Decode)", D(1)))
     return [(name + _tier_name(tiers, k), *(price * factor for price in (tier.input, tier.output, tier.cache)))
             for name, factor in modes for k, tier in enumerate(tiers)]
@@ -196,13 +194,11 @@ def costs_caption(custom=False):
 
 
 def costs_help(provider):
-    """Erklärung zur Infobox (Tooltip der Zeile darunter), je Anbieter ergänzt um das, was bei ihm anders ist."""
+    """Erklärung zur Infobox (Tooltip der Zeile darunter), ergänzt um das Feld costs_help aus dem Eintrag des Anbieters
+    in PROVIDERS."""
+    spec = PROVIDERS.get(provider)
     text = ("Batch kostet die Hälfte des Standardpreises. Cache: Eingabe-Token, die aus dem Cache gelesen werden "
             "und weniger kosten als neue Eingabe-Token.")
-    if provider == PROVIDER_GEMINI:
-        text += (" Der Hintergrund-Modus (Long Decode) kostet den Standardpreis und berechnet die Eingabe bei jedem "
-                 "Schritt von 64K Token erneut, meist als Cache.")
-    if provider == PROVIDER_CLAUDE:
-        text += (" Einen Cache-Treffer gibt es nur mit dem Kästchen „Dateien im Prompt-Cache halten“. Das Schreiben in "
-                 "den Cache kostet extra und steht hier nicht.")
+    if spec and spec.costs_help:
+        text += f" {spec.costs_help}"
     return text + " Eigene Preise stehen in conf/prices.toml (README, Abschnitt 6.6)."

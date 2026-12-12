@@ -197,7 +197,7 @@ def test_the_model_is_taken_from_the_entry_then_from_what_the_api_reported(app):
 
 
 def test_the_constants_fit_together(app, pricing):
-    assert app.CLAUDE_CACHE_TTL in pricing.CLAUDE_CACHE_WRITE  # ändert sich die Lebensdauer, braucht sie einen Faktor
+    assert app.CLAUDE_CACHE_TTL in app.CLAUDE_CACHE_WRITE  # ändert sich die Lebensdauer, braucht sie einen Faktor
     assert set(app.KINDS) == {"batch", "background", "sync"}  # die Betriebsarten von providers.entry_mode()
     assert {app.entry_mode(e) for e in (batch_entry(), background_entry(), sync_entry())} == set(app.KINDS)
     assert app.KINDS["batch"][1] == pricing.BATCH_FACTOR and app.KINDS["background"][1] == D(1)

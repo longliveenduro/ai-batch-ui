@@ -1,31 +1,36 @@
-"""Tests der Anbieter-Beschreibung (Issue #62, Schritte 1 und 2): Je Anbieter gibt es in providers.PROVIDERS einen
+"""Tests der Anbieter-Beschreibung (Issue #62, Schritte 1 bis 3): Je Anbieter gibt es in providers.PROVIDERS einen
 Eintrag mit allem, was die App über ihn wissen muss. Schritt 1: Schlüssel der Felder, Texte und Grenzen des
 Formulars. Schritt 2 (Issue #86): die Arten und Endungen von Dateien, die er annimmt, Client, Upload, Start, Abruf und
-Abbruch, die Endzustände und die Art des Eintrags im Standardnamen. Das Hauptskript, fill_form(), die Prüfung der
-Dateien, der Start und der Abruf fragen diesen Eintrag, statt den Anbieter zu vergleichen, und FORM_KEYS leitet die
-Schlüssel daraus ab.
+Abbruch, die Endzustände und die Art des Eintrags im Standardnamen. Schritt 3 (Issue #87): die Stufen der Denktiefe,
+das Schreiben in den Cache und die Hinweise zu Preisen und geschätzten Kosten (die Preise stehen in models.MODELS).
+Das Hauptskript, fill_form(), die Prüfung der Dateien, der Start, der Abruf, die Denktiefen und die Kosten fragen
+diesen Eintrag, statt den Anbieter zu vergleichen, und FORM_KEYS leitet die Schlüssel daraus ab.
 
 Dass die Oberfläche dabei dieselbe geblieben ist, halten die Tests der Anbieter fest (test_openai, test_claude,
-test_background, test_efforts, test_ui): Sie lesen Felder, Hilfetexte und Grenzen aus der gerenderten Seite.
-Preise, Kosten und Denktiefen gehören zu Schritt 3 (Issue #87).
+test_background, test_efforts, test_pricing, test_costs, test_ui): Sie lesen Felder, Hilfetexte, Grenzen und Beträge
+aus der gerenderten Seite.
 """
 import ast
 import dataclasses
 import os
 import re
+from decimal import Decimal as D
 from types import SimpleNamespace
 
 import pytest
 
-from helpers import (MODE_BG, PACKAGE_DIR, PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, SOURCE_FILES, captions,
-                     docs_text, model_field, new_app, new_claude_app, new_openai_app, read_history, row, set_prompts)
+from helpers import (MODE_BG, PACKAGE_DIR, PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, SOURCE_FILES, TAB_JOBS,
+                     captions, click, docs_text, model_field, new_app, new_claude_app, new_openai_app, read_history,
+                     row, set_prompts, type_model)
 
 ui = pytest.mark.ui
 ORDER = [PROVIDER_GEMINI, PROVIDER_OPENAI, PROVIDER_CLAUDE]  # Reihenfolge der Auswahl in der Seitenleiste
-# Felder, die nur Anbieter mit dem Merkmal setzen: Der Hintergrund-Modus hat nur Gemini, das Cache-Kästchen nur Claude,
-# Endungen, die er trotz passender Art ablehnt, nur Claude, und die Namen erzeugt nur Gemini. Der Test „…come_together“
-# prüft, dass die des Hintergrund-Modus zusammen gesetzt sind oder zusammen fehlen.
-OPTIONAL = {"max_background", "background_caption", "batch_window", "cache", "excluded", "creates_names"}
+# Felder, die nur Anbieter mit dem Merkmal setzen: Der Hintergrund-Modus (samt Vergleichshinweis) hat nur Gemini, das
+# Cache-Kästchen und das Schreiben in den Cache nur Claude, Endungen, die er trotz passender Art ablehnt, nur Claude,
+# eigene Zusätze zu Preisen und Kosten nur wo etwas anders ist, und die Namen erzeugt nur Gemini. Der Test
+# „…come_together“ prüft, dass die des Hintergrund-Modus zusammen gesetzt sind oder zusammen fehlen.
+OPTIONAL = {"max_background", "background_caption", "comparison_note", "batch_window", "cache", "cache_writes",
+            "costs_help", "costs_note", "excluded", "creates_names"}
 RESERVED = {"provider", "view", "sel", "label_", "jobs_search"}  # Schlüssel der Oberfläche, die kein Anbieter belegen darf
 
 
@@ -48,12 +53,13 @@ def test_the_directory_has_the_three_providers_in_the_order_of_the_sidebar(app):
 
 def test_every_entry_has_every_field_set(app):
     """Ein Feld, das ein Eintrag offen lässt, wäre ein Formularfeld ohne Beschriftung, Grenze oder Schlüssel. Fehlt ein
-    Pflichtfeld ganz, scheitert schon der Import (siehe den nächsten Test); hier geht es um leere Werte."""
+    Pflichtfeld ganz, scheitert schon der Import (siehe den nächsten Test); hier geht es um leere Werte (auch bei
+    optionalen Feldern, sobald sie gesetzt sind)."""
     for spec in app.PROVIDERS.values():
         for path, value in text_fields(spec):
-            if path in OPTIONAL:
+            if path in OPTIONAL and (value is None or value is False):
                 continue
-            assert value is not None and value != "" and value != 0, (spec.name, path)
+            assert value is not None and value not in ("", 0, (), frozenset()), (spec.name, path)
             if isinstance(value, str):
                 assert value == value.strip(), (spec.name, path, "Leerzeichen am Rand")
 
@@ -69,11 +75,14 @@ def test_an_entry_without_a_required_field_cannot_be_built(app):
 
 def test_the_optional_fields_come_together_or_not_at_all(app):
     for spec in app.PROVIDERS.values():
-        assert spec.has_background == (spec.max_background is not None) == (spec.background_caption is not None), spec
+        bg_parts = (spec.max_background is not None, spec.background_caption is not None,
+                    spec.comparison_note is not None)
+        assert all(part == spec.has_background for part in bg_parts), spec
         assert (spec.batch_window is None) == spec.has_background, "Der Satz zur Dauer gehört zum Batch-only-Hinweis"
-    # die Merkmale, die die README nennt: Hintergrund-Modus nur Gemini, Prompt-Cache nur Claude
+    # die Merkmale, die die README nennt: Hintergrund-Modus nur Gemini, Prompt-Cache und Cache-Schreiben nur Claude
     assert [n for n, s in app.PROVIDERS.items() if s.has_background] == [PROVIDER_GEMINI]
     assert [n for n, s in app.PROVIDERS.items() if s.cache] == [PROVIDER_CLAUDE]
+    assert [n for n, s in app.PROVIDERS.items() if s.cache_writes] == [PROVIDER_CLAUDE]
 
 
 def test_entries_cannot_be_changed_after_the_import(app):
@@ -160,19 +169,26 @@ def comparisons(path):
             if COMPARISON.search(line) and not line.lstrip().startswith(("#", '"""'))]
 
 
-def test_the_main_script_and_fill_form_name_no_provider_at_all():
-    """Issue #62, Schritt 1: keine Zweige OpenAI und Claude. Schritt 2 (Issue #86): auch keine für Gemini. Die Namen der
-    Einträge kommen vom Anbieter, den naming_provider() nennt, der Hintergrund-Modus aus has_background."""
-    for path in SOURCE_FILES:
-        if path.name in ("ai_batch_ui.py", "forms.py"):
-            assert "PROVIDER_" not in path.read_text("utf-8"), path.name
+def test_only_config_models_and_providers_name_a_provider_constant():
+    """Issue #62, Schritt 1: keine Zweige OpenAI und Claude im Hauptskript und in forms.py. Schritt 2 (Issue #86): auch
+    keine für Gemini. Schritt 3 (Issue #87): auch costs.py, pricing.py und efforts.py nennen keinen Anbieter mehr als
+    Konstante — Treffer auf PROVIDER_* bleiben im ganzen Quelltext nur in config.py, models.py und providers.py."""
+    with_constant = {path.name for path in SOURCE_FILES if "PROVIDER_" in path.read_text("utf-8")}
+    assert with_constant == {"config.py", "models.py", "providers.py"}
 
 
-def test_the_main_script_has_no_comparison_on_a_provider_left_by_the_measurement_of_issue_62():
-    """Die Messung aus Issue #62 (grep nach PROVIDER_*, entry_provider( und provider ==/in/!=) findet im Hauptskript
-    nichts mehr: vor Schritt 1 waren es 18 Zeilen, nach ihm 8, jetzt keine."""
-    main = next(path for path in SOURCE_FILES if path.name == "ai_batch_ui.py")
-    assert comparisons(main) == []
+def test_the_main_script_costs_pricing_and_efforts_have_no_comparison_on_a_provider_left():
+    """Die Messung aus Issue #62 (grep nach PROVIDER_*, entry_provider( und provider ==/in/!=): Im Hauptskript waren es
+    vor Schritt 1 18 Zeilen, nach ihm 8, seit Schritt 2 keine; seit Schritt 3 (Issue #87) auch in costs.py, pricing.py
+    und efforts.py keine mehr. Außerhalb von config.py, models.py und providers.py bleiben nur die drei Stellen ohne
+    Anbieternamen: entry_provider(j) in forms.py und views.py sowie „for provider in providers:“ in pricefile.py."""
+    for name in ("ai_batch_ui.py", "costs.py", "pricing.py", "efforts.py"):
+        path = next(p for p in SOURCE_FILES if p.name == name)
+        assert comparisons(path) == [], name
+    outside = {p.name: comparisons(p) for p in SOURCE_FILES
+               if p.name not in ("config.py", "models.py", "providers.py") and comparisons(p)}
+    assert set(outside) == {"forms.py", "pricefile.py", "views.py"}
+    assert all(len(lines) == 1 for lines in outside.values()), outside
 
 
 @ui
@@ -285,13 +301,13 @@ def test_the_excluded_extensions_are_lower_case_extensions_and_the_hint_ends_the
 def test_the_functions_of_the_entries_are_the_ones_of_the_modules_of_the_providers(app):
     expected = {
         PROVIDER_GEMINI: dict(make_client=app.gemini_client, upload_file=app.upload_file, fetch=app.fetch_gemini_batch,
-                              cancel=app.cancel_gemini_batch, parse_line=app.parse_line),
+                              cancel=app.cancel_gemini_batch, parse_line=app.parse_line, cache_writes=None),
         PROVIDER_OPENAI: dict(make_client=app.openai_client, upload_file=app.upload_file_openai,
                               fetch=app.fetch_openai_batch, cancel=app.cancel_openai_batch,
-                              parse_line=app.parse_openai_line),
+                              parse_line=app.parse_openai_line, cache_writes=None),
         PROVIDER_CLAUDE: dict(make_client=app.claude_client, upload_file=app.upload_file_claude,
                               fetch=app.fetch_claude_batch, cancel=app.cancel_claude_batch,
-                              parse_line=app.parse_claude_line),
+                              parse_line=app.parse_claude_line, cache_writes=app.claude_cache_writes),
     }
     for name, functions in expected.items():
         for field, function in functions.items():
@@ -363,16 +379,41 @@ def test_exactly_one_provider_creates_the_names_and_it_is_gemini(app):
     assert app.naming_provider() is app.PROVIDERS[PROVIDER_GEMINI]
 
 
-# ---------- Gegenprobe: Ein weiterer Anbieter braucht nur seinen Eintrag ----------
+# ---------- Schritt 3 (Issue #87): Preise, Kosten und Denktiefen ----------
+def test_every_provider_lists_its_effort_levels_without_standard_and_its_default_fits(app):
+    for name, spec in app.PROVIDERS.items():
+        assert isinstance(spec.efforts, tuple) and spec.efforts, name
+        assert len(set(spec.efforts)) == len(spec.efforts) and "Standard" not in spec.efforts, name
+        assert all(level == level.lower() == level.strip() and level for level in spec.efforts), name
+        assert spec.effort_default == "Standard" or spec.effort_default in spec.efforts, name
+        assert app.all_levels(name) == list(spec.efforts)
+
+
+def test_pricing_costs_and_efforts_follow_changes_to_the_entry_of_a_provider(app, monkeypatch):
+    spec = app.PROVIDERS[PROVIDER_OPENAI]
+    changed = dataclasses.replace(
+        spec, efforts=("sanft", "stark"), costs_help="Neuer Infobox-Zusatz.", costs_note="Neuer Kosten-Zusatz.",
+        cache_writes=lambda usage: (10_000, D(10_000) * D("1.5")))
+    monkeypatch.setitem(app.PROVIDERS, PROVIDER_OPENAI, changed)
+    assert app.all_levels(PROVIDER_OPENAI) == ["sanft", "stark"]
+    assert "Neuer Infobox-Zusatz." in app.costs_help(PROVIDER_OPENAI)
+    assert "Neuer Kosten-Zusatz." in app.costs_note(PROVIDER_OPENAI, "batch")
+    # 90.000 frisch × 10 + 10.000 geschrieben × 1,5 × 10 = 1,05 USD Standard, als Batch 0,525 USD
+    r = row(**{"in": 100_000, "cached": 0, "think": 0, "out": 0})
+    costs = app.run_costs(PROVIDER_OPENAI, "batch", "gpt-6-astra", "2026-10-19T14:38:00", [r])
+    assert costs["total"] == D("0.525")
+
+
+# ---------- Gegenprobe: Ein weiterer Anbieter braucht nur seinen Eintrag (und Zeilen in MODELS) ----------
 NEW = "Neu"  # ein erfundener vierter Anbieter
 
 
-@pytest.fixture
-def fourth(app, monkeypatch, rt):
-    """Ein vierter Anbieter, der nur aus einem Eintrag besteht: Er nimmt nur Dokumente an, hat eigene Endzustände und
-    eigene Funktionen, die sich merken, was bei ihnen ankam. Die Seite (st) und die Laufzeit ersetzt der Test, damit
-    refresh() ohne Oberfläche läuft."""
-    seen = SimpleNamespace(clients=[], uploads=[], starts=[], fetches=[], cancels=[], session={})
+def build_fourth(app):
+    """Baut den Eintrag und den Fake-Zustand eines erfundenen vierten Anbieters „Neu“: eigene Dateiarten, Endzustände,
+    Denktiefen, Cache-Schreibkosten (dreifacher Eingabepreis), Kostenhinweise und Funktionen."""
+    seen = SimpleNamespace(clients=[], uploads=[], starts=[], fetches=[], cancels=[], session={}, state="fertig",
+                           rows=[row(model="neu-2", usage={"neu_write": 20_000},
+                                     **{"in": 100_000, "cached": 30_000, "think": 10_000, "out": 40_000})])
     base = app.PROVIDERS[PROVIDER_OPENAI]
 
     def make_client(api_key):
@@ -384,26 +425,55 @@ def fourth(app, monkeypatch, rt):
         return f"datei-{len(seen.uploads)}"
 
     def start(client, request, files, title):
-        seen.starts.append((request.model, list(files), title))
+        seen.starts.append((request.model, request.think, list(files), title))
         return "neu-batch-1", app.keyed_prompts(request.prompts)
 
     def fetch(client, j):
         seen.fetches.append(j["name"])
-        return "fertig", [row(model="neu-1")], None, "neu-1"
+        rows = seen.rows if seen.state == "fertig" else None
+        return seen.state, rows, None, "neu-2" if rows else None
 
     def cancel(client, j):
         seen.cancels.append(j["name"])
 
+    def cache_writes(usage):
+        written = app.token_count(usage, "neu_write")
+        return written, D(written) * D(3)
+
     spec = dataclasses.replace(
-        base, name=NEW, key_env="NEU_API_KEY", model_key="model_neu", effort_key="effort_neu", label_kind="neu",
+        base, name=NEW, key_env="NEU_API_KEY", batch_label="Batch (Neu)", model_key="model_neu",
+        effort_key="effort_neu", effort_default="mittel", efforts=("kurz", "mittel", "tief"), label_kind="neu",
         max_batch=dataclasses.replace(base.max_batch, key="max_neu"), kinds=("document",),
         done=frozenset({"fertig", "abgebrochen"}), make_client=make_client, upload_file=upload_file, start=start,
-        fetch=fetch, cancel=cancel)
+        fetch=fetch, cancel=cancel, cache_writes=cache_writes,
+        costs_help="Eigener Hilfetext zur Infobox von Neu.",
+        costs_note="Das Schreiben in den Cache zählt bei Neu dreifach.")
+    return spec, seen
+
+
+@pytest.fixture
+def fourth(app, monkeypatch, rt):
+    """Der vierte Anbieter für Logiktests ohne Oberfläche: st und runtime() in providers sind durch Attrappen ersetzt."""
+    spec, seen = build_fourth(app)
+    seen.rows = [row(model="neu-1")]
     monkeypatch.setitem(app.PROVIDERS, NEW, spec)
     providers = app.modules["providers"]
     monkeypatch.setattr(providers, "st", SimpleNamespace(session_state=seen.session))
     monkeypatch.setattr(providers, "runtime", lambda: rt)
     return seen
+
+
+@pytest.fixture
+def fourth_models(models, monkeypatch):
+    """Zwei Modelle für „Neu“ in MODELS: neu-1 ist teurer und kennt alle drei Stufen, neu-2 ist günstiger, als bestes
+    vorausgewählt und kennt „tief“ nicht."""
+    added = (
+        models.Model(NEW, "neu-1", efforts=("kurz", "mittel", "tief"),
+                     prices=(models.Period((models.Tier(D("10"), D("40"), D("1")),)),)),
+        models.Model(NEW, "neu-2", efforts=("kurz", "mittel"), best=True,
+                     prices=(models.Period((models.Tier(D("4"), D("20"), D("0.40")),)),)),
+    )
+    monkeypatch.setattr(models, "MODELS", (*models.MODELS, *added))
 
 
 def new_request(app, **over):
@@ -429,7 +499,7 @@ def test_a_fourth_provider_is_started_through_its_entry_with_its_own_functions_a
     result = app.run_start(client, rt, new_request(app), steps.append)
     assert steps == ["Lade Datei 1 von 1 zu Neu hoch …", "Starte …"]
     assert fourth.uploads == [("A.pdf", b"%PDF-1.7 A")]
-    assert fourth.starts == [("neu-1", ["datei-1"], result.entry["label"])]
+    assert fourth.starts == [("neu-1", "Standard", ["datei-1"], result.entry["label"])]
     entry = result.entry
     assert entry["provider"] == NEW and entry["name"] == "neu-batch-1" and "cache" not in entry
     assert re.fullmatch(r"neu-\d{8}-\d{4}", entry["label"])  # der Standardname trägt die Art aus dem Eintrag
@@ -452,10 +522,78 @@ def test_a_fourth_provider_is_polled_saved_and_cancelled_through_its_entry(app, 
     assert fourth.fetches == ["neu-batch-1"] and fourth.session["res:neu-batch-1"]["state"] == "fertig"
     assert app.is_done(entry, "fertig") and not app.is_done(entry, "ended")  # „ended“ gehört Claude, nicht ihm
     saved = read_history(home)[0]
-    assert saved["state"] == "fertig" and saved["api_model"] == "neu-1" and saved["rows"] == [row(model="neu-1")]
+    assert saved["state"] == "fertig" and saved["api_model"] == "neu-2" and saved["rows"] == [row(model="neu-1")]
     app.cancel_batch(client, entry)
     assert fourth.cancels == ["neu-batch-1"]
     fourth.session.clear()  # eine neue Sitzung: Ohne Abruf kommt der Stand aus der lokalen Sicherung des Endergebnisses
     assert app.batch_info({**entry, "state": "abgebrochen", "rows": None}) == {
         "state": "abgebrochen", "rows": None, "error": None, "model": None}
     assert app.batch_info({**entry, "state": "läuft"}) is None  # kein Endzustand: nichts gesichert, nichts zu zeigen
+
+
+def test_a_fourth_provider_with_models_gets_prices_costs_efforts_and_pricefile_support(app, fourth, fourth_models, home):
+    assert app.model_choices(NEW) == ["neu-1", "neu-2"] and app.default_model(NEW) == "neu-2"
+    box = app.costs_markdown(NEW, "neu-2")
+    assert "| Batch | 2,00 | 10,00 | 0,20 |" in box and "Hintergrund" not in box
+    assert "Eigener Hilfetext zur Infobox von Neu." in app.costs_help(NEW)
+    assert app.effort_choices(NEW, "neu-2") == ["Standard", "kurz", "mittel"]
+    assert "neu-2 kennt laut Doku die Denktiefe „tief“ nicht" in app.effort_note(NEW, "neu-2", "tief")
+    assert app.effort_choices(NEW, "neu-9") == ["Standard", "kurz", "mittel", "tief"]  # unbekannt: alle des Anbieters
+    assert app.effort_note(NEW, "neu-9", "tief") is None
+    # neu-2 (4/20/0,40): 50.000 frisch × 4 + 20.000 geschrieben × 3 × 4 + 30.000 Cache × 0,40 + 50.000 Ausgabe × 20
+    # = (200.000 + 240.000 + 12.000 + 1.000.000) / 1 Mio. = 1,452 USD Standard, als Batch 0,726 USD
+    r = row(model="neu-2", usage={"neu_write": 20_000},
+            **{"in": 100_000, "cached": 30_000, "think": 10_000, "out": 40_000})
+    costs = app.run_costs(NEW, "batch", "neu-2", "2026-10-19T14:38:00", [r])
+    assert costs["total"] == D("0.726") and costs["other"] is None
+    assert "Das Schreiben in den Cache zählt bei Neu dreifach." in app.costs_note(NEW, "batch")
+    (home / "conf").mkdir(exist_ok=True)
+    (home / "conf" / "prices.toml").write_text(
+        '[[price]]\nprovider = "neu"\nmodel = "neu-3"\ninput = 6\noutput = 30\ncache = 0.6\n', "utf-8")
+    assert app.current_prices().problems == [] and app.model_choices(NEW) == ["neu-1", "neu-3", "neu-2"]
+
+
+@ui
+def test_a_fourth_provider_runs_through_form_start_poll_cancel_costs_and_efforts_in_the_ui(use_all, app, fourth_models,
+                                                                                           monkeypatch, home):
+    """Gegenprobe aus Issue #87: Nur Eintrag in PROVIDERS, Fake-Funktionen und Zeilen in MODELS — Formular, Denktiefen,
+    Kosten-Infobox, Start, Abruf, Abbruch und geschätzte Kosten laufen ohne weitere Änderung am Code."""
+    spec, seen = build_fourth(app)
+    seen.state = "läuft"
+    monkeypatch.setenv("NEU_API_KEY", "test-neu-key")
+    monkeypatch.setitem(app.PROVIDERS, NEW, spec)
+    monkeypatch.setattr(app.modules["forms"], "FORM_KEYS", [*app.FORM_KEYS, *spec.form_keys()])
+    at = new_app()
+    at.session_state["auto_name"] = False
+    at.run()
+    at.radio(key="provider").set_value(NEW).run()
+    assert not at.exception
+    assert model_field(at).options == ["neu-1", "neu-2"] and model_field(at).value == "neu-2"
+    assert "| Batch | 2,00 | 10,00 | 0,20 |" in at.sidebar.info[0].value
+    stand = [c for c in at.sidebar.caption if "Stand der Preise" in c.value][0]
+    assert "Eigener Hilfetext zur Infobox von Neu." in stand.help
+    assert at.selectbox(key="effort_neu").options == ["Standard", "kurz", "mittel"]
+    assert at.selectbox(key="effort_neu").value == "mittel"
+    model_field(at).set_value("neu-1").run()
+    at.selectbox(key="effort_neu").set_value("tief").run()
+    model_field(at).set_value("neu-2").run()
+    assert any("neu-2 kennt laut Doku die Denktiefe „tief“ nicht" in w.value for w in at.warning)
+    at.selectbox(key="effort_neu").set_value("mittel").run()
+    type_model(at, "model_neu", "neu-9")
+    assert at.selectbox(key="effort_neu").options == ["Standard", "kurz", "mittel", "tief"] and not at.warning
+    model_field(at).set_value("neu-2").run()
+    set_prompts(at, "Frage an Neu")
+    click(at, "Batch starten")
+    assert not at.exception and seen.starts == [("neu-2", "mittel", [], read_history(home)[0]["label"])]
+    at.session_state["view"] = TAB_JOBS
+    at.run()
+    assert seen.fetches == ["neu-batch-1"]
+    click(at, "Batch abbrechen")
+    assert seen.cancels == ["neu-batch-1"]
+    seen.state = "fertig"
+    click(at, "Status prüfen / Ergebnisse laden")  # beendet den Lauf, ein Rerun dahinter zeigt die Kosten
+    at.run()
+    assert not at.exception
+    total = [c for c in at.caption if c.value.startswith("Geschätzte Kosten:")][0]
+    assert total.value == "Geschätzte Kosten: 0,726 USD als Batch."
+    assert "Das Schreiben in den Cache zählt bei Neu dreifach." in total.help

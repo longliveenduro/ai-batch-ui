@@ -168,8 +168,9 @@ def test_claude_request_with_standard_effort_and_no_system_sends_neither(app):
 
 
 def test_every_effort_except_standard_is_sent_as_output_config_effort(app):
-    assert app.CLAUDE_EFFORTS == ["Standard", "low", "medium", "high", "xhigh", "max"]
-    for effort in app.CLAUDE_EFFORTS[1:]:
+    efforts = app.PROVIDERS[PROVIDER_CLAUDE].efforts  # Issue #87: Die Stufen stehen im Eintrag (früher CLAUDE_EFFORTS)
+    assert efforts == ("low", "medium", "high", "xhigh", "max")
+    for effort in efforts:
         assert app.claude_request("m", [], "F", "", effort, 100)["output_config"] == {"effort": effort}
 
 
@@ -192,7 +193,7 @@ def test_the_cache_marker_needs_a_file_and_otherwise_nothing_is_marked(app):
 def test_the_claude_requests_are_valid_for_the_sdk_schema(app):
     files = FILES + [SimpleNamespace(id="file_C", mime_type="image/png")]
     schema = TypeAdapter(MessageCreateParamsNonStreaming)
-    for effort in app.CLAUDE_EFFORTS:
+    for effort in ("Standard", *app.PROVIDERS[PROVIDER_CLAUDE].efforts):
         for cache in (False, True):
             params = app.claude_request("claude-sonnet-5-5", files, "Frage", "Sei kurz.", effort, 4096, cache)
             schema.validate_python(params)
