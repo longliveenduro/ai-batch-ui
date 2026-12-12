@@ -1,39 +1,46 @@
-"""Anbieter (Gemini, OpenAI, Claude): die Beschreibung jedes Anbieters (PROVIDERS, Issue #62), Client bauen, Anbieter
-und Betriebsart eines Eintrags, Status holen und sichern, Batch abbrechen. Hier kommt ein weiterer Anbieter dazu (siehe
-README, Abschnitt 9.2)."""
+"""Anbieter (Gemini, OpenAI, Claude): die Beschreibung jedes Anbieters (PROVIDERS, Issue #62 und #86) und was sich aus
+ihr ergibt: Client bauen, Dateien prüfen und hochladen, Anbieter und Betriebsart eines Eintrags, Status holen und
+sichern, Batch abbrechen. Hier kommt ein weiterer Anbieter dazu (siehe README, Abschnitt 9.2)."""
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import PurePath
+from typing import Any
 
 import streamlit as st
-from google import genai
-from google.genai import types
 
-from .background import cancel_background, fetch_background
-from .claude_batch import claude_client, fetch_claude_batch
-from .config import (BATCH_MAX_OUT, BG_DEFAULT_OUT, BG_MAX_OUT, CLAUDE_MAX_OUT, DONE, GEMINI_TIMEOUT_MS, OPENAI_MAX_OUT,
-                     PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI)
+from .background import BACKGROUND_DONE, cancel_background, fetch_background
+from .claude_batch import (CLAUDE_DONE, cancel_claude_batch, claude_client, fetch_claude_batch, parse_claude_line,
+                           start_claude_batch, upload_file_claude)
+from .config import (BATCH_MAX_OUT, BG_DEFAULT_OUT, BG_MAX_OUT, CLAUDE_MAX_OUT, OPENAI_MAX_OUT, PROVIDER_CLAUDE,
+                     PROVIDER_GEMINI, PROVIDER_OPENAI)
+from .files import FILE_TYPES, KIND_LABELS, OFFICE_EXTENSIONS, file_info
+from .gemini import BATCH_DONE, cancel_gemini_batch, fetch_gemini_batch, gemini_client, start_batch, upload_file
 from .history import mutate_jobs, runtime
-from .openai_batch import fetch_openai_batch, openai_client
-from .rows import parse_results
+from .openai_batch import (OPENAI_DONE, cancel_openai_batch, fetch_openai_batch, openai_client, parse_openai_line,
+                           start_openai_batch, upload_file_openai)
+from .rows import parse_line
 
 log = logging.getLogger(__name__)
 
 
 def make_client(provider, api_key):
-    """Client des Anbieters. Der von Gemini bekommt ein Zeitlimit je HTTP-Anfrage (Issue #52): Das SDK hat von sich aus
-    keines und wartet bei einem Server, der nicht antwortet, ewig. OpenAI und Anthropic haben eines in ihren SDKs."""
-    if provider == PROVIDER_OPENAI:
-        return openai_client(api_key)
-    if provider == PROVIDER_CLAUDE:
-        return claude_client(api_key)
-    return genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS))
+    """Client des Anbieters, gebaut mit der Funktion make_client aus dessen Eintrag (der von Gemini bekommt ein
+    Zeitlimit, siehe gemini_client() und Regel 12 in 9.1)."""
+    return PROVIDERS[provider].make_client(api_key)
 
 
 def entry_provider(j):
     """Anbieter eines Eintrags. Das Feld provider ist Pflicht: Neue Einträge schreiben es immer. Einträge von vor
-    Issue #8 haben es nicht (sie stammen alle von Gemini) und werden nicht nachträglich ergänzt. Fehlt es oder ist der
-    Wert unbekannt, gilt der Eintrag als Gemini-Eintrag."""
-    return j["provider"] if j.get("provider") in (PROVIDER_OPENAI, PROVIDER_CLAUDE) else PROVIDER_GEMINI
+    Issue #8 haben es nicht (sie stammen alle von Gemini) und werden nicht nachträglich ergänzt. Fehlt es oder steht der
+    Wert nicht in PROVIDERS, gilt der Eintrag als Gemini-Eintrag."""
+    provider = j.get("provider")
+    return provider if isinstance(provider, str) and provider in PROVIDERS else PROVIDER_GEMINI
+
+
+def entry_spec(j):
+    """Die Beschreibung (Provider) des Anbieters eines Eintrags: PROVIDERS[entry_provider(j)]."""
+    return PROVIDERS[entry_provider(j)]
 
 
 def entry_mode(j):
@@ -42,26 +49,25 @@ def entry_mode(j):
     return j["mode"] if j.get("mode") in ("sync", "background") else "batch"
 
 
+def is_done(j, state):
+    """Ist state ein Endzustand des Anbieters dieses Eintrags (Feld done seiner Beschreibung)? Ab dann fragt die App den
+    Eintrag nicht mehr ab, und sein Ergebnis bleibt lokal gesichert."""
+    return state in entry_spec(j).done
+
+
 def refresh(client, j):
+    spec = entry_spec(j)
     before = (st.session_state.get("res:" + j["name"]) or {}).get("state") or j.get("state")
     if entry_mode(j) == "background":  # Hintergrund-Interaktionen: beendete Zeilen der letzten Abfrage bleiben stehen
         known = (st.session_state.get("res:" + j["name"]) or {}).get("rows") or j.get("rows")
         state, rows, err, api_model = fetch_background(client, j, known)
-    elif entry_provider(j) == PROVIDER_OPENAI:
-        state, rows, err, api_model = fetch_openai_batch(client, j)
-    elif entry_provider(j) == PROVIDER_CLAUDE:
-        state, rows, err, api_model = fetch_claude_batch(client, j)
     else:
-        job = client.batches.get(name=j["name"])
-        state, rows = job.state.name, None
-        if state == "JOB_STATE_SUCCEEDED" and job.dest and job.dest.file_name:
-            rows = parse_results(client.files.download(file=job.dest.file_name), j["prompts"])
-        err, api_model = (str(job.error) if job.error else None), job.model
+        state, rows, err, api_model = spec.fetch(client, j)
     st.session_state["res:" + j["name"]] = {"state": state, "rows": rows, "error": err, "model": api_model}
     if state != before:  # nur ein Wechsel kommt ins Protokoll, nicht jede Abfrage im Abstand von POLL_SECONDS
-        log.info("%s (%s, %s): Status %s, vorher %s%s", j["name"], entry_provider(j), entry_mode(j), state,
+        log.info("%s (%s, %s): Status %s, vorher %s%s", j["name"], spec.name, entry_mode(j), state,
                  before or "unbekannt", f", Fehler: {err}" if err else "")
-    if state in DONE:  # Endergebnis lokal sichern: bleibt nach Ablauf beim Anbieter erhalten und lädt ohne Abruf
+    if state in spec.done:  # Endergebnis lokal sichern: bleibt nach Ablauf beim Anbieter erhalten und lädt ohne Abruf
         def save(jobs):
             for x in jobs:
                 if x["name"] == j["name"]:
@@ -72,27 +78,88 @@ def refresh(client, j):
 def batch_info(j):
     """Stand eines Batches: aus der laufenden Sitzung, sonst aus der lokalen Sicherung des Endergebnisses."""
     info = st.session_state.get("res:" + j["name"])
-    if info is None and j.get("state") in DONE:
+    if info is None and is_done(j, j.get("state")):
         info = {"state": j["state"], "rows": j.get("rows"), "error": j.get("error"), "model": j.get("api_model")}
     return info
 
 
 def cancel_batch(client, j):
-    log.info("Abbruch angefordert: %s (%s, %s)", j["name"], entry_provider(j), entry_mode(j))
+    spec = entry_spec(j)
+    log.info("Abbruch angefordert: %s (%s, %s)", j["name"], spec.name, entry_mode(j))
     if entry_mode(j) == "background":
         cancel_background(client, j)
-    elif entry_provider(j) == PROVIDER_OPENAI:
-        client.batches.cancel(j["name"])
-    elif entry_provider(j) == PROVIDER_CLAUDE:
-        client.messages.batches.cancel(j["name"])
     else:
-        client.batches.cancel(name=j["name"])
+        spec.cancel(client, j)
 
 
-# ---------- Beschreibung der Anbieter (Issue #62) ----------
-# Sie steht am Ende der Datei, weil sie in den folgenden Schritten die Funktionen der Anbieter nennt (gemini,
-# openai_batch und claude_batch, siehe README, Abschnitt 9.1, Regel 1): Eine Registry in config.py könnte sie nicht
-# importieren.
+def background_providers():
+    """Die Anbieter mit Hintergrund-Modus als Text für Meldungen: „Gemini“, bei mehreren „Gemini und …“."""
+    return " und ".join(name for name, spec in PROVIDERS.items() if spec.has_background)
+
+
+def naming_provider():
+    """Die Beschreibung des Anbieters, der die Namen der Einträge erzeugt (Feld creates_names, heute Gemini). Das
+    Hauptskript fragt ihn nach Name und API-Key, statt einen Anbieter zu nennen. Die Namensvergabe nutzt immer ihn, auch
+    bei einem Lauf mit einem anderen Anbieter (Issue #86)."""
+    return next(spec for spec in PROVIDERS.values() if spec.creates_names)
+
+
+# ---------- Dateien je Anbieter (Issue #86) ----------
+# Die Prüfung steht hier und nicht in files.py: Sie braucht die Angaben aller Anbieter, und files.py steht in der
+# Modulliste unter providers.py und darf es nicht importieren (Regel 1 in 9.1).
+def excluded_problem(provider, name):
+    """Meldung, wenn der Anbieter Dateien mit dieser Endung nicht annimmt (Feld excluded), sonst None."""
+    excluded = PROVIDERS[provider].excluded
+    ext = PurePath(name).suffix.lower()
+    if excluded and ext in excluded.extensions:
+        return f"„{name}“: {ext}-Dateien nimmt {provider} nicht an, {excluded.hint}"
+    return None
+
+
+def check_files(provider, names):
+    """Meldungen zu Dateien, die der Anbieter nicht annimmt, in der Reihenfolge der Namen. Eine leere Liste heißt: alles
+    in Ordnung. Geprüft wird nur die Endung."""
+    problems = []
+    for name in names:
+        try:
+            kind, _ = file_info(name)
+        except ValueError as e:
+            problems.append(str(e))
+            continue
+        if kind not in PROVIDERS[provider].kinds:
+            accepted = ", ".join(p for p, spec in PROVIDERS.items() if kind in spec.kinds)
+            problems.append(f"„{name}“: {KIND_LABELS[kind]} nimmt {provider} nicht an, nur {accepted}.")
+        elif problem := excluded_problem(provider, name):
+            problems.append(problem)
+    return problems
+
+
+def types_overview():
+    """Alle Endungen nach Art, als Text für die Hilfe am Datei-Feld. Eine Art, die nicht jeder Anbieter annimmt, nennt
+    die Anbieter, die sie annehmen. Am Ende stehen die Endungen, die einzelne Anbieter ablehnen."""
+    parts = []
+    for kind, label in KIND_LABELS.items():
+        extensions = ", ".join(ext for ext, (k, _) in FILE_TYPES.items() if k == kind)
+        accepted = [name for name, spec in PROVIDERS.items() if kind in spec.kinds]
+        only = "" if len(accepted) == len(PROVIDERS) else f" (nur {', '.join(accepted)})"
+        parts.append(f"{label}{only}: {extensions}")
+    for name, spec in PROVIDERS.items():
+        if spec.excluded:
+            parts.append(f"Nicht bei {name}: {', '.join(spec.excluded.extensions)}")
+    return "\n\n".join(parts)
+
+
+def upload_to_provider(provider, client, name, data):
+    """Eine Datei zum Anbieter hochladen: Erst prüft check_files(), ob er sie annimmt (sonst ValueError mit der Meldung,
+    bevor etwas hochgeht), dann lädt die Funktion upload_file aus seinem Eintrag sie hoch."""
+    if problems := check_files(provider, [name]):
+        raise ValueError(problems[0])
+    return PROVIDERS[provider].upload_file(client, name, data)
+
+
+# ---------- Beschreibung der Anbieter (Issue #62 und #86) ----------
+# Sie steht am Ende der Datei, weil sie die Funktionen der Anbieter nennt (gemini, openai_batch und claude_batch, siehe
+# README, Abschnitt 9.1, Regel 1): Eine Registry in config.py könnte sie nicht importieren.
 @dataclass(frozen=True, kw_only=True)
 class MaxOut:
     """Das Feld „Max. Ausgabe-Token“ in einer Betriebsart: sein Schlüssel im Session State, die Obergrenze (sie gilt
@@ -112,12 +179,25 @@ class CacheField:
 
 
 @dataclass(frozen=True, kw_only=True)
+class ExcludedFiles:
+    """Endungen, die ein Anbieter nicht annimmt, obwohl er ihre Art kennt (Claude liest als Dokument nur PDF und Text,
+    kein Word, PowerPoint und Excel): die Endungen und der Schluss der Meldung dazu. Die Meldung lautet „<Name>:
+    <Endung>-Dateien nimmt <Anbieter> nicht an, <hint>“. Der Hinweis nennt also, was der Anbieter annimmt und was sich
+    tun lässt."""
+    extensions: tuple[str, ...]
+    hint: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class Provider:
-    """Was die App über einen Anbieter weiß, soweit es die Formularfelder betrifft (Issue #62, Schritt 1): ein Eintrag
-    je Anbieter in PROVIDERS. Das Hauptskript und fill_form() fragen diese Beschreibung, statt den Namen zu vergleichen,
-    und FORM_KEYS (forms.py) leitet die Schlüssel der Felder daraus ab. Die Einträge sind unveränderlich (ein Tippfehler
-    im Namen eines Felds ist schon beim Import ein TypeError). Wer ein Feld ergänzt, setzt es für jeden Anbieter: Ein
-    Test prüft, dass kein Eintrag eines offen lässt."""
+    """Was die App über einen Anbieter weiß, ein Eintrag je Anbieter in PROVIDERS (Issue #62): die Formularfelder
+    (Schritt 1) und alles, was sich sonst nach dem Namen des Anbieters richtete: die Arten von Dateien, die er annimmt,
+    Client, Upload, Start, Abruf und Abbruch, die Endzustände und die Art des Eintrags im Standardnamen (Schritt 2,
+    Issue #86). Das Hauptskript, die Prüfung der Dateien, der Start und der Abruf fragen diese Beschreibung, statt den
+    Namen zu vergleichen, und FORM_KEYS (forms.py) leitet die Schlüssel der Felder daraus ab. Die Einträge sind
+    unveränderlich (ein Tippfehler im Namen eines Felds ist schon beim Import ein TypeError). Wer ein Feld ergänzt,
+    setzt es für jeden Anbieter: Ein Test prüft, dass kein Eintrag eines offen lässt. Preise, Kosten und Denktiefen
+    folgen in Schritt 3 (Issue #87)."""
     name: str  # PROVIDER_…: im Radio der Seitenleiste, im Feld provider der Einträge und in den Texten
     key_env: str  # Umgebungsvariable des API-Keys (Vorbelegung des Felds in der Seitenleiste)
     model_key: str  # Schlüssel der Combobox „Modell“ (Session State, in FORM_KEYS)
@@ -129,10 +209,21 @@ class Provider:
     batch_caption: str  # Zeile unter dem Formular im Batch, {n} ist die Zahl der erkannten Prompts
     files_hint: str  # Satzende nach „Möglich sind “, wenn keine Datei angehängt ist
     batch_label: str  # Art des Eintrags im Tab „Jobs und Ergebnisse“: „Batch“, „Batch (OpenAI)“ usw.
+    label_kind: str  # Art des Eintrags im Standardnamen (gemini-…, openai-…) und im Schlüssel des Namensfelds
+    kinds: tuple[str, ...]  # Arten von Dateien, die er annimmt (Schlüssel von files.KIND_LABELS)
+    done: frozenset[str]  # Endzustände des Batches beim Anbieter: Ab ihnen fragt die App einen Eintrag nicht mehr ab
+    make_client: Callable[..., Any]  # (api_key) -> Client. Er braucht ein Zeitlimit je Anfrage (Regel 12 in 9.1)
+    upload_file: Callable[..., Any]  # (client, name, data) -> hochgeladene Datei. Geprüft hat check_files() schon
+    start: Callable[..., Any]  # (client, request, files, title) -> (Name beim Anbieter, Prompts je Schlüssel)
+    fetch: Callable[..., Any]  # (client, j) -> (Status, Zeilen, Fehlertext, Modell)
+    cancel: Callable[..., Any]  # (client, j): den Batch abbrechen
+    parse_line: Callable[..., Any]  # der Zeilenleser (-> Row) von fetch: Ein Test verlangt Fälle dafür (READER_CASES)
     max_background: MaxOut | None = None  # dasselbe Feld im Hintergrund-Modus, None: den Modus gibt es nicht
     background_caption: str | None = None  # Zeile unter dem Formular im Hintergrund-Modus ({n} wie oben)
     batch_window: str | None = None  # Dauer des Batches in „Mit … läuft nur der Batch-Modus“ (nur ohne Hintergrund)
     cache: CacheField | None = None  # Kästchen für den Prompt-Cache, None: der Anbieter hat keines
+    excluded: ExcludedFiles | None = None  # Endungen, die er trotz passender Art ablehnt, None: keine
+    creates_names: bool = False  # erzeugt dieser Anbieter die Namen der Einträge? Genau einer (siehe naming_provider())
 
     @property
     def has_background(self) -> bool:
@@ -149,12 +240,39 @@ class Provider:
         return (self.model_key, self.effort_key, *(f.key for f in fields if f))
 
 
+# Die Starts der Batches (Feld start): Sie rufen die Funktionen der Anbieter mit dem, was die StartRequest (starts.py)
+# trägt. Die Funktionen haben je Anbieter eine eigene Parameterliste (Gemini und OpenAI führen den Namen des Eintrags
+# beim Batch, Claude kennt keinen, dafür die Cache-Marke), darum steht diese Zuordnung hier einmal und nicht mehr in
+# einem Zweig je Anbieter. Ein neuer Anbieter schreibt seine Startfunktion gleich in dieser Form und braucht keine.
+def _start_gemini(client, request, files, title):
+    job, keyed = start_batch(client, request.model, files, request.prompts, request.system, request.think,
+                             request.max_out, title)
+    return job.name, keyed
+
+
+def _start_openai(client, request, files, title):
+    return start_openai_batch(client, request.model, files, request.prompts, request.system, request.think,
+                              request.max_out, title)
+
+
+def _start_claude(client, request, files, title):
+    return start_claude_batch(client, request.model, files, request.prompts, request.system, request.think,
+                              request.max_out, request.cache)
+
+
 # Hinweis für Gemini und OpenAI gleich: Was die App an Dateien nennt, wenn keine angehängt ist
 _FILES_HINT_ALL = "Dokumente (PDF, Word, PowerPoint, Excel, Text), Bilder und bei Gemini auch Audio und Video."
 
+# Welche Arten von Dateien ein Anbieter annimmt (Feld kinds): OpenAI nennt in der Doku zu Dateieingaben (Responses API)
+# Dokumente, Text und Tabellen als input_file, Bilder gehen als input_image. Audio und Video kennt es dort nicht. Claude
+# liest Dokumente als document-Block und Bilder als image-Block, Audio und Video kennt es nicht. Gemini nimmt alle vier.
+# Die Endzustände (Feld done) und die Funktionen (make_client bis parse_line) kommen aus dem Modul des Anbieters.
 _SPECS = (
     Provider(
-        name=PROVIDER_GEMINI, key_env="GEMINI_API_KEY", batch_label="Batch",
+        name=PROVIDER_GEMINI, key_env="GEMINI_API_KEY", batch_label="Batch", label_kind="gemini", creates_names=True,
+        kinds=("document", "image", "audio", "video"), done=BATCH_DONE | BACKGROUND_DONE,
+        make_client=gemini_client, upload_file=upload_file, start=_start_gemini, fetch=fetch_gemini_batch,
+        cancel=cancel_gemini_batch, parse_line=parse_line,
         model_key="model_gemini",
         model_tooltip=("Die App ist auf die Gemini-4-Modelle zugeschnitten (Batch-Limit, Stufen der Denktiefe, "
                        "Caching)."),
@@ -185,7 +303,10 @@ _SPECS = (
                             "Prompt eine Interaktion), eine Fortsetzung steckt im Prompt."),
     ),
     Provider(
-        name=PROVIDER_OPENAI, key_env="OPENAI_API_KEY", batch_label="Batch (OpenAI)",
+        name=PROVIDER_OPENAI, key_env="OPENAI_API_KEY", batch_label="Batch (OpenAI)", label_kind="openai",
+        kinds=("document", "image"), done=OPENAI_DONE,
+        make_client=openai_client, upload_file=upload_file_openai, start=_start_openai, fetch=fetch_openai_batch,
+        cancel=cancel_openai_batch, parse_line=parse_openai_line,
         model_key="model_openai",
         model_tooltip="Das Modell muss die Batch API und Dateieingaben (bei Bildern: Bildeingaben) unterstützen.",
         effort_key="effort",
@@ -204,7 +325,12 @@ _SPECS = (
                        "Treffer siehst du unter „Jobs und Ergebnisse“."),
     ),
     Provider(
-        name=PROVIDER_CLAUDE, key_env="ANTHROPIC_API_KEY", batch_label="Batch (Claude)",
+        name=PROVIDER_CLAUDE, key_env="ANTHROPIC_API_KEY", batch_label="Batch (Claude)", label_kind="claude",
+        kinds=("document", "image"), done=CLAUDE_DONE,
+        excluded=ExcludedFiles(extensions=OFFICE_EXTENSIONS,
+                               hint="nur PDF, Text (auch CSV) und Bilder. Exportiere sie als PDF (Tabellen als CSV)."),
+        make_client=claude_client, upload_file=upload_file_claude, start=_start_claude, fetch=fetch_claude_batch,
+        cancel=cancel_claude_batch, parse_line=parse_claude_line,
         model_key="model_claude",
         model_tooltip=("Das Modell muss die Message Batches API und für die Denktiefe den Parameter effort kennen "
                        "(die aktuellen Modelle tun es)."),
@@ -237,6 +363,6 @@ _SPECS = (
 
 
 # Das Verzeichnis: ein Eintrag je Anbieter in der Reihenfolge der Auswahl in der Seitenleiste, die Vorgabe ist der
-# erste. Die Texte stammen aus dem Hauptskript, in dem sie bis Schritt 1 von Issue #62 je Anbieter in einer
-# if/elif-Kette standen.
+# erste. Die Texte der Formularfelder stammen aus dem Hauptskript, in dem sie bis Schritt 1 von Issue #62 je Anbieter in
+# einer if/elif-Kette standen.
 PROVIDERS = {spec.name: spec for spec in _SPECS}

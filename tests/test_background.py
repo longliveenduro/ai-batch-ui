@@ -7,8 +7,8 @@ import pytest
 
 from fakes import ApiError, FakeGemini, InteractionsError, install, make_interaction
 from helpers import (MODE_BATCH, MODE_BG, PROVIDER_GEMINI, TAB_JOBS, TAB_NEW, background_entry, batch_entry, button,
-                     captions, click, finished_background, markdown, new_app, read_history, row, set_prompts,
-                     write_history)
+                     captions, click, finished_background, finished_claude_batch, finished_openai_batch, markdown,
+                     new_app, read_history, row, set_prompts, write_history)
 
 pytestmark = pytest.mark.usefixtures("fake_time")  # Wiederholungspausen kosten keine Zeit
 ui = pytest.mark.ui
@@ -496,6 +496,20 @@ def test_a_truncated_batch_answer_points_to_the_background_mode(use_fake, home):
     at.run()
     assert any("Abgeschnitten" in w.value for w in at.warning)
     assert any("Gemini-Batch ist auf 32,768" in c and "„Hintergrund“" in c for c in captions(at))
+
+
+@ui
+@pytest.mark.parametrize("make_entry", [finished_openai_batch, finished_claude_batch])
+def test_a_truncated_batch_answer_of_a_provider_without_the_background_mode_gets_no_such_pointer(use_all, home,
+                                                                                                 make_entry):
+    """Der Hinweis auf den Modus „Hintergrund“ steht nur dort, wo es ihn gibt (Feld max_background des Anbieters, Issue
+    #86): Bei OpenAI und Claude führte er zu einem Modus, den sie nicht haben."""
+    truncated = row(text="", finish="MAX_TOKENS", error="Keine Antwort (finishReason: MAX_TOKENS)")
+    write_history(home, [{**make_entry(), "rows": [truncated]}])
+    at = new_app(TAB_JOBS)
+    at.run()
+    assert not at.exception and any("Abgeschnitten" in w.value for w in at.warning)
+    assert not any("-Batch ist auf" in c or "„Hintergrund“" in c for c in captions(at))
 
 
 @ui

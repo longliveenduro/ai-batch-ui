@@ -341,7 +341,7 @@ def test_fetch_openai_batch_expired_or_cancelled_keeps_the_finished_answers(app,
     fake = FakeOpenAI(batch_status=status, failing={"prompt-2": {"code": f"batch_{status}", "message": "Nicht fertig."}})
     fake.batch_requests = requests("prompt-1", "prompt-2")
     state, rows, err, _ = app.fetch_openai_batch(fake, openai_entry(prompts={"prompt-1": "A", "prompt-2": "B"}))
-    assert state == status and state in app.DONE
+    assert state == status and state in app.PROVIDERS[PROVIDER_OPENAI].done
     assert rows[0]["text"] == "OpenAI-Antwort prompt-1" and rows[1]["error"] == f"batch_{status}: Nicht fertig."
 
 
@@ -355,8 +355,9 @@ def test_fetch_openai_batch_failed_shows_the_errors_of_the_whole_batch(app):
 
 
 def test_every_final_openai_status_counts_as_done_and_the_others_do_not(app):
-    assert {"completed", "failed", "cancelled", "expired"} <= app.DONE
-    assert not {"validating", "in_progress", "finalizing", "cancelling"} & app.DONE
+    done = app.PROVIDERS[PROVIDER_OPENAI].done  # Issue #86: Die Endzustände stehen im Eintrag (früher config.DONE)
+    assert {"completed", "failed", "cancelled", "expired"} <= done
+    assert not {"validating", "in_progress", "finalizing", "cancelling"} & done
 
 
 def test_cancel_batch_calls_the_api_of_the_entry_provider(app):

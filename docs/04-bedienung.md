@@ -31,7 +31,7 @@ Ohne angehängte Datei werden die Prompts ohne Datei gesendet (steht als Hinweis
 
 ## Dateien und erlaubte Typen (Issue #16)
 
-Das Feld „Dateien“ nimmt jede Datei an. Ob der **gewählte Anbieter** sie annimmt, prüft die App nach der **Endung** (Groß- und Kleinschreibung egal, maßgeblich ist die letzte Endung). Nimmt er eine Datei nicht an, steht unter dem Feld ein Fehler mit den Dateinamen, und der Start ist gesperrt, bis sie entfernt sind. Wechselt man den Anbieter, bleiben die Dateien im Feld, nur die Prüfung ändert sich. Die Typen stehen an einer Stelle, in `src/aibui/files.py`: `FILE_TYPES` (Endung → Art und MIME-Typ), `TEXT_EXTENSIONS` (die Endungen der Textdateien) `PROVIDER_KINDS` (welche Arten ein Anbieter annimmt) und `PROVIDER_EXCLUDED` (welche Endungen er trotz passender Art ablehnt: bei Claude `OFFICE_EXTENSIONS`).
+Das Feld „Dateien“ nimmt jede Datei an. Ob der **gewählte Anbieter** sie annimmt, prüft die App nach der **Endung** (Groß- und Kleinschreibung egal, maßgeblich ist die letzte Endung). Nimmt er eine Datei nicht an, steht unter dem Feld ein Fehler mit den Dateinamen, und der Start ist gesperrt, bis sie entfernt sind. Wechselt man den Anbieter, bleiben die Dateien im Feld, nur die Prüfung ändert sich. Die Typen stehen an zwei Stellen: in `src/aibui/files.py` `FILE_TYPES` (Endung → Art und MIME-Typ) und `TEXT_EXTENSIONS` (die Endungen der Textdateien), im Eintrag jedes Anbieters in `PROVIDERS` (`src/aibui/providers.py`) `kinds` (welche Arten er annimmt) und `excluded` (welche Endungen er trotz passender Art ablehnt: bei Claude `OFFICE_EXTENSIONS`).
 
 | Art | Endungen | Gemini | OpenAI | Claude |
 |---|---|---|---|---|

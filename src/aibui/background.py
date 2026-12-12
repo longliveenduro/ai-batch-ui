@@ -16,6 +16,9 @@ from .rows import as_dict, parse_interaction
 
 log = logging.getLogger(__name__)
 
+# Endzustände, die fetch_background() meldet (in_progress ist keiner). Ein Hintergrund-Eintrag trägt sie als state, sie
+# gehören darum zu den Endzuständen (Feld done) des Anbieters, der den Modus kennt (providers.PROVIDERS, Issue #86).
+BACKGROUND_DONE = frozenset({"completed", "failed", "cancelled"})
 RETRY_CODES = (429,)  # nur Ratenbegrenzung. Nach einem 5xx könnte die Interaktion schon angelegt sein: Ein zweiter
                       # Aufruf würde sie doppelt berechnen (das SDK wiederholt 5xx selbst, kurz und höchstens zweimal)
 

@@ -1,18 +1,30 @@
-"""Gemini: Dateien in die Files API laden, Batch-Anfragen bauen und starten."""
+"""Gemini: Client, Dateien in die Files API laden, Batch-Anfragen bauen und starten, Stand holen, abbrechen."""
 import hashlib
 import io
 import json
 import logging
 import time
 
+from google import genai
 from google.genai import types
 
-from .config import DATA_DIR, FILE_POLL_SECONDS, FILE_PROCESSING_SECONDS, FILES_DB
+from .config import DATA_DIR, FILE_POLL_SECONDS, FILE_PROCESSING_SECONDS, FILES_DB, GEMINI_TIMEOUT_MS
 from .files import file_info, file_mime
 from .logs import error_text, size_text
 from .records import keyed_prompts
+from .rows import parse_results
 
 log = logging.getLogger(__name__)
+
+# Endzustände eines Batches (job.state.name der Batch API): Ab ihnen fragt die App den Eintrag nicht mehr ab. Sie stehen
+# im Feld done von Gemini in providers.PROVIDERS (Issue #86), zusammen mit BACKGROUND_DONE aus background.py.
+BATCH_DONE = frozenset({"JOB_STATE_SUCCEEDED", "JOB_STATE_FAILED", "JOB_STATE_CANCELLED", "JOB_STATE_EXPIRED"})
+
+
+def gemini_client(api_key):
+    """Gemini-Client. Er bekommt ein Zeitlimit je HTTP-Anfrage (Issue #52): Das SDK hat von sich aus keines und wartet
+    bei einem Server, der nicht antwortet, ewig. OpenAI und Anthropic haben eines in ihren SDKs."""
+    return genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS))
 
 
 def upload_file(client, name, data):
@@ -93,3 +105,18 @@ def start_batch(client, model, files, prompts, system, think, max_out, label):
     job = client.batches.create(model=model, src=jf.name, config={"display_name": label})
     log.info("Gemini: Batch angelegt: %s (Modell %s, Anfragen in %s)", job.name, model, jf.name)
     return job, keyed
+
+
+def fetch_gemini_batch(client, j):
+    """Stand eines Gemini-Batches als (Status, Zeilen, Fehlertext, Modell), wie bei OpenAI und Claude. Erst wenn er
+    erfolgreich endet, werden die Ergebnisse aus der Ausgabedatei geladen."""
+    job = client.batches.get(name=j["name"])
+    state, rows = job.state.name, None
+    if state == "JOB_STATE_SUCCEEDED" and job.dest and job.dest.file_name:
+        rows = parse_results(client.files.download(file=job.dest.file_name), j["prompts"])
+    return state, rows, (str(job.error) if job.error else None), job.model
+
+
+def cancel_gemini_batch(client, j):
+    """Einen Gemini-Batch abbrechen."""
+    client.batches.cancel(name=j["name"])

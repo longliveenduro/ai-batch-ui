@@ -177,10 +177,43 @@ def test_without_files_nothing_is_uploaded_and_the_entry_has_no_file_names(app, 
     assert result.entry["pdf"] is None and result.entry["pdfs"] == []
 
 
-def test_the_upload_function_follows_the_provider(app):
-    assert app.upload_function(PROVIDER_OPENAI) is app.upload_file_openai
-    assert app.upload_function(PROVIDER_CLAUDE) is app.upload_file_claude
-    assert app.upload_function(PROVIDER_GEMINI) is app.upload_file
+def test_the_upload_function_is_the_one_in_the_entry_of_the_provider(app):
+    """Issue #86: Die Zuordnung Anbieter -> Upload-Funktion (früher upload_function() in starts.py) steht im Eintrag."""
+    assert app.PROVIDERS[PROVIDER_OPENAI].upload_file is app.upload_file_openai
+    assert app.PROVIDERS[PROVIDER_CLAUDE].upload_file is app.upload_file_claude
+    assert app.PROVIDERS[PROVIDER_GEMINI].upload_file is app.upload_file
+
+
+@pytest.mark.parametrize("provider, fake", [(PROVIDER_GEMINI, FakeGemini), (PROVIDER_OPENAI, FakeOpenAI),
+                                            (PROVIDER_CLAUDE, FakeClaude)])
+def test_upload_to_provider_sends_a_file_the_provider_takes_with_its_own_function(app, provider, fake):
+    client = fake()
+    app.upload_to_provider(provider, client, "A.pdf", PDF_A)
+    assert uploads_of(client) == [PDF_A]
+
+
+@pytest.mark.parametrize("provider, fake, name, message", [
+    (PROVIDER_OPENAI, FakeOpenAI, "ton.mp3", "„ton.mp3“: Audio nimmt OpenAI nicht an, nur Gemini."),
+    (PROVIDER_CLAUDE, FakeClaude, "bericht.docx", "„bericht.docx“: .docx-Dateien nimmt Claude nicht an, nur PDF, Text "
+                                                  "(auch CSV) und Bilder. Exportiere sie als PDF (Tabellen als CSV)."),
+])
+def test_upload_to_provider_refuses_what_the_provider_does_not_take_before_anything_is_sent(app, provider, fake, name,
+                                                                                            message):
+    client = fake()
+    with pytest.raises(ValueError) as raised:
+        app.upload_to_provider(provider, client, name, b"X")
+    assert str(raised.value) == message and uploads_of(client) == []
+
+
+@pytest.mark.parametrize("name", ["archiv.zip", "LIESMICH"])
+def test_for_gemini_the_check_before_the_upload_changes_nothing_not_even_the_message(app, name):
+    """Gemini nimmt jede Art an, die die App kennt: Die Prüfung vor dem Upload kann nur den Typ ablehnen, den die App
+    nicht kennt, und das hat upload_file() vorher selbst getan, mit derselben Meldung."""
+    with pytest.raises(ValueError) as own:
+        app.upload_file(FakeGemini(), name, b"X")
+    with pytest.raises(ValueError) as checked:
+        app.upload_to_provider(PROVIDER_GEMINI, FakeGemini(), name, b"X")
+    assert str(checked.value) == str(own.value)
 
 
 # ---------- Dateien aus Google Drive ----------
@@ -209,6 +242,15 @@ def test_a_drive_file_equal_to_an_upload_is_sent_once(app, rt, drive):
 def test_without_drive_files_there_is_no_drive_step(app, rt, drive):
     assert "Lade PDFs aus Google Drive …" not in go(app, rt, "gemini-batch")[1]
     assert drive.downloaded == [] and drive.exported == []
+
+
+@pytest.mark.parametrize("provider", [PROVIDER_GEMINI, PROVIDER_OPENAI, PROVIDER_CLAUDE])
+@pytest.mark.parametrize("ref", ["id-1", "id-2"])
+def test_a_drive_file_always_passes_the_check_of_every_provider(app, drive, provider, ref):
+    """Darum prüft upload_to_provider() für alle Anbieter, ohne dass sich für eine Drive-Datei etwas ändert (Issue #86):
+    Was aus Drive kommt, ist immer ein PDF, und das nimmt jeder Anbieter an."""
+    name, _ = app.drive_fetch(ref)
+    assert name.lower().endswith(".pdf") and app.check_files(provider, [name]) == []
 
 
 def test_a_drive_file_that_is_no_pdf_stops_the_start_at_the_drive_step(app, rt, home, drive):

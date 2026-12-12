@@ -7,7 +7,7 @@ from datetime import datetime
 
 import streamlit as st
 
-from .config import BATCH_MAX_OUT, DONE, MAX_POLL_ERRORS, POLL_SECONDS, PROVIDER_GEMINI, TALK_NEW
+from .config import MAX_POLL_ERRORS, POLL_SECONDS, TALK_NEW
 from .costs import costs_note, no_price_text, row_cost_text, run_cost_text, run_costs
 from .efforts import STANDARD, effort_choices, effort_note
 from .forms import continue_conversation
@@ -17,7 +17,7 @@ from .naming import file_stem
 from .plaintext import plain_text
 from .pricing import (costs_caption, costs_help, costs_markdown, current_prices, default_model, model_choices,
                       model_costs)
-from .providers import batch_info, cancel_batch, entry_mode, entry_provider, refresh
+from .providers import batch_info, cancel_batch, entry_mode, entry_provider, entry_spec, is_done, refresh
 from .talk import conversation_text, entry_group, history_turns, parse_conversation, short_prompt
 
 log = logging.getLogger(__name__)
@@ -219,7 +219,8 @@ def show_rows(j, rows):
         return
     tin, tc = sum(r["in"] for r in rows), sum(r["cached"] for r in rows)
     st.caption(f"Eingabe-Token gesamt: {tin:,}, davon aus dem Cache: {tc:,}" + (f" ({tc / tin:.0%})" if tin else ""))
-    provider, mode = entry_provider(j), entry_mode(j)
+    spec, mode = entry_spec(j), entry_mode(j)
+    provider = spec.name
     costs = run_costs(provider, mode, j.get("model"), j.get("created"), rows, j.get("api_model"))  # Issue #39
     if costs:
         st.caption(run_cost_text(costs, len(rows), len(j["prompts"])), help=costs_note(provider, mode, costs["custom"]))
@@ -243,10 +244,10 @@ def show_rows(j, rows):
             fin = r.get("finish")
             if fin == "MAX_TOKENS":
                 st.warning("Abgeschnitten: Denk- und Ausgabe-Token haben das Limit erreicht.")
-                if entry_mode(j) == "batch" and entry_provider(j) == PROVIDER_GEMINI:
-                    st.caption(f"Ein Gemini-Batch ist auf {BATCH_MAX_OUT:,} Ausgabe-Token begrenzt. Mehr geht im Modus "
-                               "„Hintergrund“ (Long Decode). „Eingaben übernehmen“ holt Prompts und Einstellungen "
-                               "ins Formular.")
+                if mode == "batch" and spec.has_background:  # nur wo es den Hintergrund-Modus als Ausweg gibt
+                    st.caption(f"Ein {provider}-Batch ist auf {spec.max_batch.cap:,} Ausgabe-Token begrenzt. Mehr geht "
+                               "im Modus „Hintergrund“ (Long Decode). „Eingaben übernehmen“ holt Prompts und "
+                               "Einstellungen ins Formular.")
             elif fin not in (None, "STOP", "unbekannt"):
                 st.warning(f"Die Antwort endete mit dem Grund „{fin}“ und ist möglicherweise unvollständig.")
             cost = row_cost_text(costs, r["key"])
@@ -316,7 +317,7 @@ def job_panel(client, j, polling):
             st.session_state[err_key] = error_text(e)
     info = batch_info(j)
     stopped = st.session_state.get(errn_key, 0) >= MAX_POLL_ERRORS
-    if polling and ((info and info["state"] in DONE) or stopped):
+    if polling and ((info and is_done(j, info["state"])) or stopped):
         st.rerun()  # fertig oder aufgegeben: ein kompletter Rerun beendet die automatische Prüfung
     if polling:
         st.caption(f"Automatische Prüfung alle {POLL_SECONDS} Sekunden, zuletzt um {datetime.now():%H:%M:%S}.")

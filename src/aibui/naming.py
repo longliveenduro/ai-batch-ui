@@ -5,8 +5,9 @@ import re
 from datetime import datetime
 
 from .config import (NAME_INSTRUCTION, NAME_MAX_CHARS, NAME_MAX_OUT, NAME_SOURCE_CHARS, NAME_SOURCE_PROMPTS,
-                     NAME_TIMEOUT_MS, PROVIDER_CLAUDE, PROVIDER_OPENAI)
+                     NAME_TIMEOUT_MS)
 from .logs import error_text
+from .providers import PROVIDERS
 from .talk import parse_conversation
 
 log = logging.getLogger(__name__)
@@ -14,10 +15,11 @@ log = logging.getLogger(__name__)
 
 def label_kind(provider, background=False):
     """Art eines neuen Eintrags: gibt den Standardnamen (gemini-…, background-gemini-…, openai-…, claude-…) und den
-    Schlüssel des Namensfelds vor. Ein Batch heißt nach dem Anbieter, denn „batch“ gibt es bei allen. Ein Lauf im
-    Hintergrund nennt Modus und Anbieter: Den Modus gibt es nur bei Gemini, der Name unterscheidet ihn von Batches."""
-    return {PROVIDER_OPENAI: "openai", PROVIDER_CLAUDE: "claude"}.get(
-        provider, "background-gemini" if background else "gemini")
+    Schlüssel des Namensfelds vor. Ein Batch heißt nach dem Anbieter (Feld label_kind seiner Beschreibung in PROVIDERS),
+    denn „batch“ gibt es bei allen. Ein Lauf im Hintergrund nennt Modus und Anbieter: Den Modus gibt es nur bei
+    Anbietern mit Hintergrund-Modus (heute Gemini), der Name unterscheidet ihn von Batches."""
+    spec = PROVIDERS[provider]
+    return f"background-{spec.label_kind}" if background and spec.has_background else spec.label_kind
 
 
 def default_label(kind, now=None):

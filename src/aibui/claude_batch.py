@@ -7,9 +7,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import PurePath
 
-from .config import (CLAUDE_CACHE_TTL, CLAUDE_FILE_MIN_LEFT, CLAUDE_FILE_TTL, CLAUDE_FILES_DB, DATA_DIR,
-                     PROVIDER_CLAUDE)
-from .files import PDF_MIME, check_files, file_info
+from .config import CLAUDE_CACHE_TTL, CLAUDE_FILE_MIN_LEFT, CLAUDE_FILE_TTL, CLAUDE_FILES_DB, DATA_DIR
+from .files import PDF_MIME, file_info
 from .logs import error_text, size_text
 from .records import Row, keyed_prompts, new_row
 from .rows import as_dict, pick, sort_rows
@@ -18,6 +17,9 @@ log = logging.getLogger(__name__)
 
 # Zeichen, die die Files API in Dateinamen ablehnt (Windows-typische Zeichen und Steuerzeichen)
 FORBIDDEN_NAME_CHARS = re.compile(r'[<>:"|?*\\/\x00-\x1f]+')
+# Endzustand eines Batches (processing_status der Message Batches API): Die Ergebnisse stehen erst, wenn er endet. Er
+# steht im Feld done von Claude in providers.PROVIDERS (Issue #86). canceling ist keiner: danach kommt ended.
+CLAUDE_DONE = frozenset({"ended"})
 FINISH_REASONS = {"end_turn": "STOP", "max_tokens": "MAX_TOKENS"}  # wie bei Gemini, damit die Warnung in show_rows() greift
 NOT_PROCESSED = {  # Ergebnisarten ohne Antwort und ohne Kosten
     "canceled": "Abgebrochen, bevor die Anfrage bearbeitet wurde (wird nicht berechnet).",
@@ -47,11 +49,9 @@ def claude_filename(name):
 
 def claude_mime(name):
     """MIME-Typ, mit dem die Datei zur Files API geht: PDF und Bilder wie in file_info(), alle Textformate (auch CSV)
-    als text/plain, denn nur PDF und text/plain liest Claude als Dokument. ValueError bei allem, was Claude nicht
-    annimmt (unbekannter Typ, Audio, Video, Word, PowerPoint, Excel), siehe check_files()."""
-    problems = check_files(PROVIDER_CLAUDE, [name])
-    if problems:
-        raise ValueError(problems[0])
+    als text/plain, denn nur PDF und text/plain liest Claude als Dokument. Die Funktion bildet nur ab: Ob Claude die
+    Datei annimmt (Audio, Video, Word, PowerPoint und Excel nicht), prüft check_files() vor dem Hochladen
+    (providers.upload_to_provider(), Issue #86). ValueError nur bei einem Typ, den die App gar nicht kennt."""
     _, mime = file_info(name)
     return mime if mime == PDF_MIME or mime.startswith("image/") else "text/plain"
 
@@ -69,8 +69,9 @@ def file_alive(f, now=None):
 
 
 def upload_file_claude(client, name, data):
-    """Datei in die Files API von Anthropic laden (PDF, Text und Bilder, sonst ValueError, siehe claude_mime()). Gleicher
-    Inhalt: gleiche Datei, solange sie noch lange genug lebt (file_alive)."""
+    """Datei in die Files API von Anthropic laden (PDF, Text und Bilder: Was Claude nicht annimmt, hat check_files()
+    schon vor dem Aufruf abgelehnt, siehe claude_mime()). Gleicher Inhalt: gleiche Datei, solange sie noch lange genug
+    lebt (file_alive)."""
     mime = claude_mime(name)
     key = hashlib.sha256(data).hexdigest()
     db = json.loads(CLAUDE_FILES_DB.read_text("utf-8")) if CLAUDE_FILES_DB.exists() else {}
@@ -205,3 +206,8 @@ def fetch_claude_batch(client, j):
                           for x in client.messages.batches.results(j["name"])]) or None
     model = next((r["model"] for r in rows or [] if r["model"] != "unbekannt"), None)
     return b.processing_status, rows, None, model
+
+
+def cancel_claude_batch(client, j):
+    """Einen Claude-Batch abbrechen (Status canceling, danach ended)."""
+    client.messages.batches.cancel(j["name"])
