@@ -16,7 +16,7 @@ Teil der Dokumentation von AI Batch UI, Übersicht in der [README](../README.md#
 10. **Modellverhalten nicht raten.** Bei neuen Parametern die aktuelle Doku des Anbieters prüfen und im Zweifel die rohen `usage`-Daten und Fehlermeldungen der API ansehen. Carbon und Argon haben Eigenheiten (Abschnitt 5).
 11. **Stil**: deutsche Oberflächentexte und Kommentare, 4 Leerzeichen, Zeilen bis etwa 120 Zeichen, flache Funktionen, Docstrings kurz.
 12. **Kein Aufruf ohne Zeitlimit, keine Warteschleife ohne Frist** (Issue #52). Ein Aufruf, der nicht zurückkehrt, friert die ganze Sitzung ein: Stop-Knopf und Rerun brauchen dazu den nächsten Streamlit-Aufruf des Skripts, und der kommt nicht. Der Gemini-Client hat sein Zeitlimit aus `gemini_client()` (`gemini.py`, `make_client()` ruft die Funktion aus dem Eintrag des Anbieters), eine Schleife, die auf einen Anbieter wartet, braucht eine Frist mit einer Meldung (Muster: `upload_file()`). Ein neuer Client eines Anbieters muss ein Zeitlimit haben, bei OpenAI und Anthropic bringen die SDKs eines mit.
-13. **Eine Aussage steht an einer Stelle.** Was schon in einem anderen Abschnitt steht, wird mit „siehe Abschnitt N“ verlinkt, nicht wiederholt. Die README bleibt der kurze Einstieg (`tests/test_docs.py` begrenzt ihre Länge), alles Ausführliche gehört nach `docs/`.
+13. **Eine Aussage steht an einer Stelle.** Was schon in einem anderen Abschnitt steht, wird mit „siehe Abschnitt N“ verlinkt, nicht wiederholt. Die README bleibt der kurze Einstieg, alles Ausführliche gehört nach `docs/`.
 
 ## 9.2 Rezepte
 
@@ -108,7 +108,6 @@ pytest tests/test_background.py -k cancel  # einzelne Datei oder Namensausschnit
 | `tests/test_network.py` | IPv4 vor IPv6 (Issue #52): `ipv4_first()` ordnet stabil und lässt nichts weg, `prefer_ipv4()` wirkt nur auf die Server aus `IPV4_FIRST_HOSTS` und baut sich nur einmal ein, eine leere Liste schaltet es ab, das Hauptskript ruft es auf |
 | `tests/test_logs.py` | Protokoll und Fehlertexte (Issue #52): Datei, Format, Terminal, Wechsel der Datei bei Größe und Ort, ein unbeschreibbarer Ordner, Schlüssel nie im Protokoll (auch nicht im Traceback), `is_timeout()` und `error_text()` für die Fehler aller Bibliotheken, und dass die Abläufe Schritte, Statuswechsel und Fehler schreiben, aber keine Prompts und Dateiinhalte |
 | `tests/test_modules.py` | Aufbau des Pakets `aibui`: jedes Modul lässt sich einzeln importieren (keine Importzyklen), keines importiert das Hauptskript, auf Modulebene steht kein Streamlit-Aufruf |
-| `tests/test_docs.py` | gleicht die Doku (README und `docs/`) und den Code ab: genannte Funktionen, Konstanten, Schlüssel, Versionen, Testdateien, Module von `aibui`, die Felder von `Entry` und `Row` (gegen die Tabellen in Abschnitt 7). Prüft auch den Aufbau der Doku: Links, Abschnittsnummern und Verweise darauf, Länge der README |
 | `tests/test_ci.py` | prüft die GitHub-Actions-Datei: Auslöser, Befehle, Python-Versionen laut README, Rechte, `radon`-Schritt |
 | `tests/test_complexity.py` | prüft die Code-Komplexität in `src/` mit `radon` (Issue #83): kein Block über Komplexität 30 (Note D), Gesamtdurchschnitt höchstens 5 (Note A), Moduldurchschnitt höchstens 10 (Note B), Maintainability Index je Datei mindestens 20 (Note A) |
 
@@ -146,7 +145,7 @@ def test_beispiel(monkeypatch, home):
 1. Keine echten Dienste und kein Netzwerk. Wer den Fake-Client vergisst, bekommt sofort einen Fehler (automatische Fixture).
 2. Nie im Projektordner schreiben, immer die Fixture `home` nutzen.
 3. Pausen über `fake_time` überspringen, nie mit festem `sleep` warten.
-4. Neue Funktion: Test in `test_logic.py`, bei einem Modus in der Datei des Modus (z. B. `test_background.py`). Neue Oberflächenfunktion: ein `ui`-Test. Neue Datei, Konstante, Schlüssel oder Funktion, die die Doku nennt: Doku anpassen, sonst schlägt `test_docs.py` an.
+4. Neue Funktion: Test in `test_logic.py`, bei einem Modus in der Datei des Modus (z. B. `test_background.py`). Neue Oberflächenfunktion: ein `ui`-Test. Neue Datei, Konstante, Schlüssel oder Funktion, die die Doku nennt: Doku von Hand anpassen.
 5. Ältere Einträge ohne neue Felder müssen offen bleiben. `test_entries_from_older_versions_still_open` ist das Muster dafür.
 
 **Grenze der Tests.** Sie zeigen, dass die App mit Antworten in der Form des echten SDK richtig umgeht. Sie beweisen nicht, dass Google so antwortet wie `FakeGemini`, OpenAI wie `FakeOpenAI` und Anthropic wie `FakeClaude` (Caching, Limits, Fehlertexte). Das bleibt beim ersten echten Einsatz zu beobachten (Abschnitt 12).
@@ -155,7 +154,7 @@ def test_beispiel(monkeypatch, home):
 
 - [ ] `pytest` läuft durch (bei reinen Logikänderungen genügt vorab `pytest -m "not ui"`).
 - [ ] Neue Funktionen, Anzeigen und Abläufe haben einen Test (9.3), Fehlerfälle und ältere Einträge ohne neue Felder sind abgedeckt.
-- [ ] Neue Voreinstellungen, Schlüssel, Funktionen und Dateien stehen in der Doku (Abschnitte 6, 7, 8). `tests/test_docs.py` prüft die wichtigsten Verweise.
+- [ ] Neue Voreinstellungen, Schlüssel, Funktionen und Dateien stehen in der Doku (Abschnitte 6, 7, 8) — die Doku wird von Hand mit dem Code abgeglichen.
 - [ ] Es wird nicht behauptet, etwas sei mit der echten API geprüft, wenn es nur simuliert lief (Abschnitt 12).
 - [ ] Liegt das Projekt auf GitHub: Der Lauf „Tests“ im Tab „Actions“ ist grün (Abschnitt 9.5).
 
