@@ -8,20 +8,19 @@ Preise: Stand EFFORTS_AS_OF, Quellen in der README (Abschnitt 12), Rezept in Abs
 Für ein Modell, das die Tabelle nicht kennt (auch eines, das nur in conf/prices.toml steht), bietet das Feld alle Stufen
 des Anbieters an, und jede Stufe lässt sich eintippen: Ändern sich die Namen bei einem neuen Modell, bleibt die App
 benutzbar, bis die Tabelle nachgezogen ist."""
-from .config import (CLAUDE_EFFORTS, OPENAI_EFFORTS, PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, THINK_LEVELS)
 from .models import EFFORTS_AS_OF, built_in
 from .pricing import find_model
+from .providers import PROVIDERS
 
 STANDARD = "Standard"  # die erste Option jedes Felds: Es wird nichts gesendet, es gilt die Voreinstellung des Modells
 
-# Alle Stufen je Anbieter (mit „Standard“ vorn): Sie gelten für ein Modell, das die Tabelle nicht kennt.
-_ALL = {PROVIDER_GEMINI: THINK_LEVELS, PROVIDER_OPENAI: OPENAI_EFFORTS, PROVIDER_CLAUDE: CLAUDE_EFFORTS}
-
 
 def all_levels(provider):
-    """Alle Stufen des Anbieters ohne „Standard“ (config.THINK_LEVELS, OPENAI_EFFORTS, CLAUDE_EFFORTS): Sie gelten für
-    ein Modell, das die Tabelle nicht kennt. Ein unbekannter Anbieter gilt wie Gemini, so wählt auch die Oberfläche."""
-    return [level for level in _ALL.get(provider, THINK_LEVELS) if level != STANDARD]
+    """Alle Stufen des Anbieters ohne „Standard“ (Feld efforts seines Eintrags in PROVIDERS): Sie gelten für ein
+    Modell, das die Tabelle nicht kennt. Ein unbekannter Anbieter gilt wie der erste (Gemini), so wählt auch die
+    Oberfläche."""
+    spec = PROVIDERS.get(provider) or next(iter(PROVIDERS.values()))
+    return [level for level in spec.efforts if level != STANDARD]
 
 
 def effort_levels(provider, model):

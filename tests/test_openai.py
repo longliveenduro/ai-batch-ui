@@ -111,7 +111,7 @@ def test_openai_request_with_standard_effort_and_no_system_sends_neither(app):
 
 
 def test_every_effort_except_standard_is_sent_as_reasoning_effort(app):
-    for effort in app.OPENAI_EFFORTS[1:]:
+    for effort in app.PROVIDERS[PROVIDER_OPENAI].efforts:  # Issue #87: Feld efforts im Eintrag (früher OPENAI_EFFORTS)
         assert app.openai_request("m", [], "P", "", effort, 1024)["reasoning"] == {"effort": effort}
 
 

@@ -1,5 +1,5 @@
-"""Anbieter (Gemini, OpenAI, Claude): die Beschreibung jedes Anbieters (PROVIDERS, Issue #62 und #86) und was sich aus
-ihr ergibt: Client bauen, Dateien prüfen und hochladen, Anbieter und Betriebsart eines Eintrags, Status holen und
+"""Anbieter (Gemini, OpenAI, Claude): die Beschreibung jedes Anbieters (PROVIDERS, Issue #62, #86 und #87) und was sich
+aus ihr ergibt: Client bauen, Dateien prüfen und hochladen, Anbieter und Betriebsart eines Eintrags, Status holen und
 sichern, Batch abbrechen. Hier kommt ein weiterer Anbieter dazu (siehe README, Abschnitt 9.2)."""
 import logging
 from collections.abc import Callable
@@ -10,8 +10,8 @@ from typing import Any
 import streamlit as st
 
 from .background import BACKGROUND_DONE, cancel_background, fetch_background
-from .claude_batch import (CLAUDE_DONE, cancel_claude_batch, claude_client, fetch_claude_batch, parse_claude_line,
-                           start_claude_batch, upload_file_claude)
+from .claude_batch import (CLAUDE_CACHE_WRITE, CLAUDE_DONE, cancel_claude_batch, claude_cache_writes, claude_client,
+                           fetch_claude_batch, parse_claude_line, start_claude_batch, upload_file_claude)
 from .config import (BATCH_MAX_OUT, BG_DEFAULT_OUT, BG_MAX_OUT, CLAUDE_MAX_OUT, OPENAI_MAX_OUT, PROVIDER_CLAUDE,
                      PROVIDER_GEMINI, PROVIDER_OPENAI)
 from .files import FILE_TYPES, KIND_LABELS, OFFICE_EXTENSIONS, file_info
@@ -157,7 +157,7 @@ def upload_to_provider(provider, client, name, data):
     return PROVIDERS[provider].upload_file(client, name, data)
 
 
-# ---------- Beschreibung der Anbieter (Issue #62 und #86) ----------
+# ---------- Beschreibung der Anbieter (Issue #62, #86 und #87) ----------
 # Sie steht am Ende der Datei, weil sie die Funktionen der Anbieter nennt (gemini, openai_batch und claude_batch, siehe
 # README, Abschnitt 9.1, Regel 1): Eine Registry in config.py könnte sie nicht importieren.
 @dataclass(frozen=True, kw_only=True)
@@ -191,13 +191,13 @@ class ExcludedFiles:
 @dataclass(frozen=True, kw_only=True)
 class Provider:
     """Was die App über einen Anbieter weiß, ein Eintrag je Anbieter in PROVIDERS (Issue #62): die Formularfelder
-    (Schritt 1) und alles, was sich sonst nach dem Namen des Anbieters richtete: die Arten von Dateien, die er annimmt,
-    Client, Upload, Start, Abruf und Abbruch, die Endzustände und die Art des Eintrags im Standardnamen (Schritt 2,
-    Issue #86). Das Hauptskript, die Prüfung der Dateien, der Start und der Abruf fragen diese Beschreibung, statt den
-    Namen zu vergleichen, und FORM_KEYS (forms.py) leitet die Schlüssel der Felder daraus ab. Die Einträge sind
-    unveränderlich (ein Tippfehler im Namen eines Felds ist schon beim Import ein TypeError). Wer ein Feld ergänzt,
-    setzt es für jeden Anbieter: Ein Test prüft, dass kein Eintrag eines offen lässt. Preise, Kosten und Denktiefen
-    folgen in Schritt 3 (Issue #87)."""
+    (Schritt 1), die Arten von Dateien, die er annimmt, Client, Upload, Start, Abruf und Abbruch, die Endzustände und
+    die Art des Eintrags im Standardnamen (Schritt 2, Issue #86) sowie die Liste der Denktiefen, das Schreiben in den
+    Cache und die Hinweise zu Preisen und geschätzten Kosten (Schritt 3, Issue #87; die Preise der Modelle stehen in
+    models.MODELS). Das Hauptskript, die Prüfung der Dateien, der Start, der Abruf, die Denktiefen und die Kosten fragen
+    diese Beschreibung, statt den Namen zu vergleichen, und FORM_KEYS (forms.py) leitet die Schlüssel der Felder daraus
+    ab. Die Einträge sind unveränderlich (ein Tippfehler im Namen eines Felds ist schon beim Import ein TypeError). Wer
+    ein Feld ergänzt, setzt es für jeden Anbieter: Ein Test prüft, dass kein Eintrag eines offen lässt."""
     name: str  # PROVIDER_…: im Radio der Seitenleiste, im Feld provider der Einträge und in den Texten
     key_env: str  # Umgebungsvariable des API-Keys (Vorbelegung des Felds in der Seitenleiste)
     model_key: str  # Schlüssel der Combobox „Modell“ (Session State, in FORM_KEYS)
@@ -205,6 +205,7 @@ class Provider:
     effort_key: str  # Schlüssel der Combobox „Denktiefe“
     effort_default: str  # Wert beim ersten Lauf: „Standard“ sendet nichts, bei Gemini steht dort high
     effort_tooltip: str  # Text des Anbieters für das Fragezeichen am Feld „Denktiefe“ (views.effort_field())
+    efforts: tuple[str, ...]  # alle Stufen der Denktiefe ohne „Standard“, niedrigste zuerst (für unbekannte Modelle)
     max_batch: MaxOut  # „Max. Ausgabe-Token“ im Batch, bei einem Anbieter ohne Hintergrund-Modus das einzige Feld
     batch_caption: str  # Zeile unter dem Formular im Batch, {n} ist die Zahl der erkannten Prompts
     files_hint: str  # Satzende nach „Möglich sind “, wenn keine Datei angehängt ist
@@ -220,8 +221,12 @@ class Provider:
     parse_line: Callable[..., Any]  # der Zeilenleser (-> Row) von fetch: Ein Test verlangt Fälle dafür (READER_CASES)
     max_background: MaxOut | None = None  # dasselbe Feld im Hintergrund-Modus, None: den Modus gibt es nicht
     background_caption: str | None = None  # Zeile unter dem Formular im Hintergrund-Modus ({n} wie oben)
+    comparison_note: str | None = None  # Zusatz in costs_note() zum Vergleich Batch gegen Hintergrund (nur mit diesem)
     batch_window: str | None = None  # Dauer des Batches in „Mit … läuft nur der Batch-Modus“ (nur ohne Hintergrund)
     cache: CacheField | None = None  # Kästchen für den Prompt-Cache, None: der Anbieter hat keines
+    cache_writes: Callable[..., Any] | None = None  # (usage) -> (Token, Token mal Preisfaktor) fürs Cache-Schreiben
+    costs_help: str | None = None  # Zusatz des Anbieters im Tooltip unter der Kosten-Infobox (pricing.costs_help())
+    costs_note: str | None = None  # Zusatz des Anbieters im Tooltip der geschätzten Kosten (costs.costs_note())
     excluded: ExcludedFiles | None = None  # Endungen, die er trotz passender Art ablehnt, None: keine
     creates_names: bool = False  # erzeugt dieser Anbieter die Namen der Einträge? Genau einer (siehe naming_provider())
 
@@ -262,11 +267,15 @@ def _start_claude(client, request, files, title):
 
 # Hinweis für Gemini und OpenAI gleich: Was die App an Dateien nennt, wenn keine angehängt ist
 _FILES_HINT_ALL = "Dokumente (PDF, Word, PowerPoint, Excel, Text), Bilder und bei Gemini auch Audio und Video."
+_CLAUDE_HOUR, _CLAUDE_FIVE = (str(CLAUDE_CACHE_WRITE[ttl]).replace(".", ",") for ttl in ("1h", "5m"))
 
 # Welche Arten von Dateien ein Anbieter annimmt (Feld kinds): OpenAI nennt in der Doku zu Dateieingaben (Responses API)
 # Dokumente, Text und Tabellen als input_file, Bilder gehen als input_image. Audio und Video kennt es dort nicht. Claude
 # liest Dokumente als document-Block und Bilder als image-Block, Audio und Video kennt es nicht. Gemini nimmt alle vier.
-# Die Endzustände (Feld done) und die Funktionen (make_client bis parse_line) kommen aus dem Modul des Anbieters.
+# Die Denktiefen (Feld efforts, Issue #10 und #87) gelten für ein Modell, das die Modelltabelle nicht kennt: bei Gemini
+# alle Stufen der Gemini-4-Familie („minimal“ lehnt sie ab), bei OpenAI und Claude alle Stufen, die das SDK kennt.
+# Die Endzustände (Feld done) und die Funktionen (make_client bis parse_line, bei Claude auch cache_writes) kommen aus
+# dem Modul des Anbieters.
 _SPECS = (
     Provider(
         name=PROVIDER_GEMINI, key_env="GEMINI_API_KEY", batch_label="Batch", label_kind="gemini", creates_names=True,
@@ -281,6 +290,7 @@ _SPECS = (
         effort_tooltip=("thinking_level der Gemini API. „Standard“ sendet nichts, dann gilt die Voreinstellung des "
                         "Modells (medium bei Carbon und Argon, high bei Neon und Hydrogen). Eine Stufe, die das "
                         "Modell nicht kennt, lehnt die API ab, der Fehler steht dann im Ergebnis."),
+        efforts=("low", "medium", "high", "xhigh"),
         files_hint=_FILES_HINT_ALL,
         max_batch=MaxOut(key="max_batch", cap=BATCH_MAX_OUT, default=BATCH_MAX_OUT,
                          help=("Im Batch-Betrieb begrenzt die API die Ausgabe auf 32768 Token. Mehr geht im Modus "
@@ -301,6 +311,10 @@ _SPECS = (
                             "Batch-Rabatts, und weil alle Prompts gleichzeitig starten, ist ein Cache-Treffer für "
                             "die Dateien nicht garantiert. Gespräche mit mehreren Prompts gibt es hier nicht (je "
                             "Prompt eine Interaktion), eine Fortsetzung steckt im Prompt."),
+        comparison_note=("Der Vergleich nimmt dieselben Token an. Ein Batch kennt kein Long Decode, im "
+                         "Hintergrund-Modus wird die Eingabe bei jedem Schritt erneut berechnet, meist als Cache."),
+        costs_help=("Der Hintergrund-Modus (Long Decode) kostet den Standardpreis und berechnet die Eingabe bei jedem "
+                    "Schritt von 64K Token erneut, meist als Cache."),
     ),
     Provider(
         name=PROVIDER_OPENAI, key_env="OPENAI_API_KEY", batch_label="Batch (OpenAI)", label_kind="openai",
@@ -314,6 +328,7 @@ _SPECS = (
         effort_tooltip=("reasoning.effort der Responses API. „Standard“ sendet nichts, dann gilt die "
                         "Voreinstellung des Modells. Eine Stufe, die das Modell nicht kennt (z. B. „none“ bei "
                         "gpt-6-astra), lehnt die API ab, der Fehler steht dann im Ergebnis."),
+        efforts=("none", "minimal", "low", "medium", "high", "xhigh", "max"),
         files_hint=_FILES_HINT_ALL,
         max_batch=MaxOut(key="max_openai", cap=OPENAI_MAX_OUT, default=32768,
                          help=("max_output_tokens. Denk-Token zählen zum Limit. Das Maximum hängt vom Modell ab "
@@ -323,6 +338,7 @@ _SPECS = (
                        "die Ergebnisse innerhalb von 24 Stunden. Die Dateien stehen in jeder Anfrage an erster "
                        "Stelle, damit der Prefix für das automatische Caching (ab 1.024 Token) identisch ist. "
                        "Treffer siehst du unter „Jobs und Ergebnisse“."),
+        costs_note="Das Schreiben in den Cache, das OpenAI ab GPT-5.6 gesondert berechnet, ist nicht eingerechnet.",
     ),
     Provider(
         name=PROVIDER_CLAUDE, key_env="ANTHROPIC_API_KEY", batch_label="Batch (Claude)", label_kind="claude",
@@ -339,6 +355,7 @@ _SPECS = (
         effort_tooltip=("output_config.effort der Messages API. „Standard“ sendet nichts, dann gilt die "
                         "Voreinstellung des Modells (medium bei Opus 5.5 und Haiku 5.5, sonst high). Eine Stufe, "
                         "die das Modell nicht kennt, lehnt die API ab, der Fehler steht dann im Ergebnis."),
+        efforts=("low", "medium", "high", "xhigh", "max"),
         files_hint="PDF, Text (auch CSV) und Bilder.",
         max_batch=MaxOut(key="max_claude", cap=CLAUDE_MAX_OUT, default=32768,
                          help=("max_tokens. Denk-Token zählen zum Limit. Das Maximum hängt vom Modell ab (bei den "
@@ -352,12 +369,17 @@ _SPECS = (
                                "(Anthropic nennt 30 bis 98 %). Bei einem einzelnen Prompt kostet es nur mehr. Ohne "
                                "Dateien gibt es nichts zu cachen, und kürzere Präfixe als je nach Modell 512 bis "
                                "4.096 Token cacht Claude nicht.")),
+        cache_writes=claude_cache_writes,
         batch_window="Ergebnis meist innerhalb einer Stunde, spätestens nach 24 Stunden",
         batch_caption=("{n} Prompt(s) erkannt. Die Message Batches API von Anthropic kostet 50 % des "
                        "Standardpreises. Die meisten Batches enden innerhalb einer Stunde, Anfragen, die nach 24 "
                        "Stunden noch offen sind, verfallen. Die Dateien stehen in jeder Anfrage an erster Stelle. "
                        "Claude cacht sie nur, wenn du das Kästchen „Dateien im Prompt-Cache halten“ anschaltest. "
                        "Treffer siehst du unter „Jobs und Ergebnisse“."),
+        costs_help=("Einen Cache-Treffer gibt es nur mit dem Kästchen „Dateien im Prompt-Cache halten“. Das Schreiben "
+                    "in den Cache kostet extra und steht hier nicht."),
+        costs_note=(f"Das Schreiben in den Cache ist eingerechnet: das {_CLAUDE_HOUR}-fache des Eingabepreises bei "
+                    f"einer Stunde Lebensdauer, das {_CLAUDE_FIVE}-fache bei fünf Minuten."),
     ),
 )
 

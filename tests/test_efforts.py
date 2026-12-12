@@ -70,7 +70,10 @@ def test_the_facts_list_exactly_the_models_of_the_table(models):
 
 
 def test_standard_is_the_same_first_option_of_every_provider_list(efforts, app):
-    assert efforts.STANDARD == app.THINK_LEVELS[0] == app.OPENAI_EFFORTS[0] == app.CLAUDE_EFFORTS[0] == "Standard"
+    assert efforts.STANDARD == "Standard"
+    for name, spec in app.PROVIDERS.items():  # Issue #87: Die Stufen stehen ohne „Standard“ im Eintrag
+        assert efforts.STANDARD not in spec.efforts
+        assert efforts.effort_choices(name, "")[0] == efforts.STANDARD
 
 
 @pytest.mark.parametrize("provider", [PROVIDER_GEMINI, PROVIDER_OPENAI, PROVIDER_CLAUDE])

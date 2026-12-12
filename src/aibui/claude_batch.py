@@ -5,12 +5,13 @@ import logging
 import re
 import time
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal as D
 from pathlib import PurePath
 
 from .config import CLAUDE_CACHE_TTL, CLAUDE_FILE_MIN_LEFT, CLAUDE_FILE_TTL, CLAUDE_FILES_DB, DATA_DIR
 from .files import PDF_MIME, file_info
 from .logs import error_text, size_text
-from .records import Row, keyed_prompts, new_row
+from .records import Row, keyed_prompts, new_row, token_count
 from .rows import as_dict, pick, sort_rows
 
 log = logging.getLogger(__name__)
@@ -20,6 +21,9 @@ FORBIDDEN_NAME_CHARS = re.compile(r'[<>:"|?*\\/\x00-\x1f]+')
 # Endzustand eines Batches (processing_status der Message Batches API): Die Ergebnisse stehen erst, wenn er endet. Er
 # steht im Feld done von Claude in providers.PROVIDERS (Issue #86). canceling ist keiner: danach kommt ended.
 CLAUDE_DONE = frozenset({"ended"})
+# Das Schreiben in den Cache kostet bei Claude ein Vielfaches des Eingabepreises, je nach Lebensdauer der Cache-Marke
+# (die App nutzt CLAUDE_CACHE_TTL, ein Test prüft, dass sie hier steht). Der Batch-Rabatt gilt zusätzlich (Issue #39).
+CLAUDE_CACHE_WRITE = {"5m": D("1.25"), "1h": D("2")}
 FINISH_REASONS = {"end_turn": "STOP", "max_tokens": "MAX_TOKENS"}  # wie bei Gemini, damit die Warnung in show_rows() greift
 NOT_PROCESSED = {  # Ergebnisarten ohne Antwort und ohne Kosten
     "canceled": "Abgebrochen, bevor die Anfrage bearbeitet wurde (wird nicht berechnet).",
@@ -211,3 +215,18 @@ def fetch_claude_batch(client, j):
 def cancel_claude_batch(client, j):
     """Einen Claude-Batch abbrechen (Status canceling, danach ended)."""
     client.messages.batches.cancel(j["name"])
+
+
+def claude_cache_writes(usage):
+    """Das Schreiben in den Cache aus den Nutzungsdaten einer Claude-Antwort als (Token, Token mal Preisfaktor).
+    cache_creation trennt die Lebensdauer (fünf Minuten, eine Stunde), was darin nicht steht, zählt mit der Lebensdauer
+    CLAUDE_CACHE_TTL (Issue #39 und #87)."""
+    if not isinstance(usage, dict):
+        return 0, D(0)
+    detail = usage.get("cache_creation")
+    five = token_count(detail, "ephemeral_5m_input_tokens")
+    hour = token_count(detail, "ephemeral_1h_input_tokens")
+    rest = max(token_count(usage, "cache_creation_input_tokens") - five - hour, 0)
+    weight = (five * CLAUDE_CACHE_WRITE["5m"] + hour * CLAUDE_CACHE_WRITE["1h"]
+              + rest * CLAUDE_CACHE_WRITE[CLAUDE_CACHE_TTL])
+    return five + hour + rest, weight
