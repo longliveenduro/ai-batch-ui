@@ -19,6 +19,7 @@ from .gemini import BATCH_DONE, cancel_gemini_batch, fetch_gemini_batch, gemini_
 from .history import mutate_jobs, runtime
 from .openai_batch import (OPENAI_DONE, cancel_openai_batch, fetch_openai_batch, openai_client, parse_openai_line,
                            start_openai_batch, upload_file_openai)
+from .records import Entry
 from .rows import parse_line
 
 log = logging.getLogger(__name__)
@@ -30,7 +31,7 @@ def make_client(provider, api_key):
     return PROVIDERS[provider].make_client(api_key)
 
 
-def entry_provider(j):
+def entry_provider(j: Entry):
     """Anbieter eines Eintrags. Das Feld provider ist Pflicht: Neue Einträge schreiben es immer. Einträge von vor
     Issue #8 haben es nicht (sie stammen alle von Gemini) und werden nicht nachträglich ergänzt. Fehlt es oder steht der
     Wert nicht in PROVIDERS, gilt der Eintrag als Gemini-Eintrag."""
@@ -38,24 +39,24 @@ def entry_provider(j):
     return provider if isinstance(provider, str) and provider in PROVIDERS else PROVIDER_GEMINI
 
 
-def entry_spec(j):
+def entry_spec(j: Entry):
     """Die Beschreibung (Provider) des Anbieters eines Eintrags: PROVIDERS[entry_provider(j)]."""
     return PROVIDERS[entry_provider(j)]
 
 
-def entry_mode(j):
+def entry_mode(j: Entry):
     """Betriebsart eines Eintrags: "background", "batch" oder "sync". Den synchronen Modus gibt es nicht mehr, ältere
     Einträge davon bleiben aber lesbar. Ältere Einträge haben kein Feld mode (Batch)."""
     return j["mode"] if j.get("mode") in ("sync", "background") else "batch"
 
 
-def is_done(j, state):
+def is_done(j: Entry, state):
     """Ist state ein Endzustand des Anbieters dieses Eintrags (Feld done seiner Beschreibung)? Ab dann fragt die App den
     Eintrag nicht mehr ab, und sein Ergebnis bleibt lokal gesichert."""
     return state in entry_spec(j).done
 
 
-def refresh(client, j):
+def refresh(client, j: Entry):
     spec = entry_spec(j)
     before = (st.session_state.get("res:" + j["name"]) or {}).get("state") or j.get("state")
     if entry_mode(j) == "background":  # Hintergrund-Interaktionen: beendete Zeilen der letzten Abfrage bleiben stehen
@@ -68,14 +69,14 @@ def refresh(client, j):
         log.info("%s (%s, %s): Status %s, vorher %s%s", j["name"], spec.name, entry_mode(j), state,
                  before or "unbekannt", f", Fehler: {err}" if err else "")
     if state in spec.done:  # Endergebnis lokal sichern: bleibt nach Ablauf beim Anbieter erhalten und lädt ohne Abruf
-        def save(jobs):
+        def save(jobs: list[Entry]):
             for x in jobs:
                 if x["name"] == j["name"]:
                     x.update(state=state, rows=rows, error=err, api_model=api_model)
         mutate_jobs(runtime().lock, save)
 
 
-def batch_info(j):
+def batch_info(j: Entry):
     """Stand eines Batches: aus der laufenden Sitzung, sonst aus der lokalen Sicherung des Endergebnisses."""
     info = st.session_state.get("res:" + j["name"])
     if info is None and is_done(j, j.get("state")):
@@ -83,7 +84,7 @@ def batch_info(j):
     return info
 
 
-def cancel_batch(client, j):
+def cancel_batch(client, j: Entry):
     spec = entry_spec(j)
     log.info("Abbruch angefordert: %s (%s, %s)", j["name"], spec.name, entry_mode(j))
     if entry_mode(j) == "background":

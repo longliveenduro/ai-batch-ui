@@ -1,10 +1,12 @@
 """Ergebniszeilen und Verlaufseinträge als benannte Strukturen (Issue #60): Row, Entry, new_row() und new_entry() in
 records.py. Die Typen ändern nichts am Format: Zur Laufzeit sind sie gewöhnliche dicts, das JSON im Verlauf bleibt.
-Dazu (Issue #69) eine Prüfung der Lesezugriffe im Quelltext gegen die Felder der Typen."""
+Dazu eine Prüfung der Lesezugriffe (Issue #69) und der Parameter-Annotationen (Issue #71) im Quelltext gegen die Typen."""
 import ast
 import json
 import re
+from collections.abc import Callable
 from datetime import datetime
+from typing import get_type_hints
 
 import pytest
 
@@ -290,6 +292,49 @@ def test_every_read_of_an_entry_or_a_row_names_a_field_of_Entry_or_Row(app):
                              f"(gelesen über {variable})")
     assert seen == set(fields), f"Zugriffe nur auf {sorted(seen)} gefunden: Stimmen die Namen in RECORD_VARIABLES noch?"
     assert not wrong, "\n".join(wrong)
+
+
+# ---------- Annotationen: Funktionen mit Parametern aus RECORD_VARIABLES tragen Entry bzw. Row (Issue #71) ----------
+def record_parameters(source):
+    """Alle Funktionsparameter mit einem Namen aus RECORD_VARIABLES als (erwarteter Typ, Funktion, Parameter,
+    Annotation oder None, Zeile), nach Zeile geordnet."""
+    params = []
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        args = [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]
+        if node.args.vararg:
+            args.append(node.args.vararg)
+        if node.args.kwarg:
+            args.append(node.args.kwarg)
+        for arg in args:
+            if arg.arg in RECORD_VARIABLES:
+                ann = ast.unparse(arg.annotation) if arg.annotation is not None else None
+                params.append((RECORD_VARIABLES[arg.arg], node.name, arg.arg, ann, arg.lineno))
+    return sorted(params, key=lambda item: (item[4], item[2]))
+
+
+def test_every_parameter_for_an_entry_or_a_row_is_annotated():
+    """Jeder Parameter aus RECORD_VARIABLES trägt die passende Annotation Entry oder Row (Abschnitt 9.1, Regel 3/4)."""
+    expected_types = set(RECORD_VARIABLES.values())
+    seen, wrong = set(), []
+    for path in SOURCE_FILES:  # das Hauptskript und alle Module von aibui
+        rel = path.relative_to(ROOT).as_posix()
+        for expected, func, param, ann, line in record_parameters(path.read_text("utf-8")):
+            seen.add(expected)
+            if ann is None:
+                wrong.append(f"{rel}:{line}: {func}({param}) hat keine Annotation (erwartet {expected})")
+            elif ann != expected:
+                wrong.append(f"{rel}:{line}: {func}({param}) trägt „{ann}“ statt {expected}")
+    assert seen == expected_types, (f"Parameter nur für {sorted(seen)} gefunden: "
+                                    "Stimmen die Namen in RECORD_VARIABLES noch?")
+    assert not wrong, "\n".join(wrong)
+
+
+def test_history_functions_annotate_Entry(app):
+    """load_jobs() liefert list[Entry], mutate_jobs() typisiert seine Änderungsfunktion mit list[Entry] (Issue #71)."""
+    assert get_type_hints(app.load_jobs)["return"] == list[app.Entry]
+    assert get_type_hints(app.mutate_jobs)["change"] == Callable[[list[app.Entry]], None]
 
 
 # ---------- Aufbau des Moduls ----------

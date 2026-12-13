@@ -2,9 +2,10 @@
 import re
 
 from .config import TALK_BEGIN, TALK_END, TALK_INTRO, TALK_MARK, TALK_MINE, TALK_NEW, TALK_YOURS
+from .records import Entry, Row
 
 
-def entry_group(j):
+def entry_group(j: Entry):
     """Prompts pro Gespräch eines Eintrags. Nur ältere synchrone Einträge haben mehr als 1 (den Modus gibt es nicht
     mehr). Die ältesten kennen nur „chat“ (alles ein Gespräch)."""
     if j.get("mode") != "sync":
@@ -55,7 +56,7 @@ def parse_conversation(text):
     return [], text
 
 
-def history_turns(j, rows, key):
+def history_turns(j: Entry, rows: list[Row], key):
     """Gesprächsverlauf bis einschließlich der Antwort zu key als [(Prompt, Antwort), …], oder None, wenn er sich nicht
     bilden lässt (eine Antwort fehlt). Bei älteren synchronen Gesprächen gehören die früheren Runden desselben
     Gesprächs dazu.

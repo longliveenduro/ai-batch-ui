@@ -11,7 +11,7 @@ from pathlib import PurePath
 from .config import CLAUDE_CACHE_TTL, CLAUDE_FILE_MIN_LEFT, CLAUDE_FILE_TTL, CLAUDE_FILES_DB, DATA_DIR
 from .files import PDF_MIME, file_info
 from .logs import error_text, size_text
-from .records import Row, keyed_prompts, new_row, token_count
+from .records import Entry, Row, keyed_prompts, new_row, token_count
 from .rows import as_dict, pick, sort_rows
 
 log = logging.getLogger(__name__)
@@ -198,7 +198,7 @@ def parse_claude_line(o, prompts) -> Row:
     )
 
 
-def fetch_claude_batch(client, j):
+def fetch_claude_batch(client, j: Entry):
     """Stand eines Claude-Batches als (Status, Zeilen, Fehlertext, Modell). Erst wenn er endet (processing_status ended),
     werden die Ergebnisse geladen: Sie enthalten je Anfrage die Antwort, den Fehler oder den Hinweis auf Abbruch oder
     Ablauf. Die Message Batches API kennt keinen Fehler für den ganzen Batch, darum bleibt der Fehlertext leer. Das
@@ -212,7 +212,7 @@ def fetch_claude_batch(client, j):
     return b.processing_status, rows, None, model
 
 
-def cancel_claude_batch(client, j):
+def cancel_claude_batch(client, j: Entry):
     """Einen Claude-Batch abbrechen (Status canceling, danach ended)."""
     client.messages.batches.cancel(j["name"])
 

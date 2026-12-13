@@ -10,6 +10,7 @@ from .history import mutate_jobs, runtime
 from .logs import error_text
 from .naming import generate_name, matches
 from .providers import PROVIDERS, entry_mode, entry_provider
+from .records import Entry
 from .talk import conversation_text
 
 log = logging.getLogger(__name__)
@@ -22,11 +23,11 @@ COMMON_FORM_KEYS = ("mode", "system", "raw", "auto_name", "name_model", "name_th
 FORM_KEYS = [*COMMON_FORM_KEYS, *(key for spec in PROVIDERS.values() for key in spec.form_keys())]
 
 
-def entry_label(x):
+def entry_label(x: Entry):
     return f"{x['label']} ({x['created'][:16].replace('T', ' ')}) {x['name'][-6:]}"
 
 
-def fill_form(j, raw, text):
+def fill_form(j: Entry, raw, text):
     """Callback-Hilfe: Formular „Neue Anfrage“ mit dem Prompt-Text raw und den Einstellungen eines Eintrags füllen
     und zu dem Tab wechseln. text beginnt den einmaligen Hinweis. Nur aus Callbacks aufrufen (Widget-Werte lassen
     sich nur setzen, bevor das Widget im Lauf erzeugt wurde). Einträge des entfernten synchronen Modus landen im
@@ -59,12 +60,12 @@ def fill_form(j, raw, text):
     ss["view"] = TABS[0]  # wechselt zum Tab „Neue Anfrage“
 
 
-def reuse_inputs(j):
+def reuse_inputs(j: Entry):
     """Callback: Prompts und Einstellungen eines Eintrags ins Formular „Neue Anfrage“ übernehmen."""
     fill_form(j, "\n---\n".join(j["prompts"].values()), f"Eingaben aus „{j['label']}“ übernommen.")
 
 
-def continue_conversation(j, turns):
+def continue_conversation(j: Entry, turns):
     """Callback: Gesprächsverlauf (turns, siehe history_turns) als Text ins Formular übernehmen. Darunter schreibt man
     den neuen Prompt. Der Verlauf steckt im Prompt selbst."""
     fill_form(j, conversation_text(turns),
@@ -74,7 +75,7 @@ def continue_conversation(j, turns):
 
 def delete_entry(name):
     """Callback: Eintrag samt lokal gesicherter Ergebnisse aus dem Verlauf entfernen (beim Anbieter bleibt alles)."""
-    def change(jobs):
+    def change(jobs: list[Entry]):
         jobs[:] = [x for x in jobs if x["name"] != name]
     mutate_jobs(runtime().lock, change)
     for prefix in ("res:", "err:", "errn:"):
@@ -82,7 +83,7 @@ def delete_entry(name):
     st.session_state.pop("sel", None)
 
 
-def keep_visible(entry):
+def keep_visible(entry: Entry):
     """Callback-Hilfe: den Eintrag (mit seinem neuen Namen) im Jobs-Tab auswählen. Passt er nicht mehr zur Suche, wird
     die Suche geleert, damit er sichtbar bleibt und nicht ein anderer Eintrag an seine Stelle rückt."""
     ss = st.session_state
@@ -93,14 +94,14 @@ def keep_visible(entry):
 
 def update_entry(name, **fields):
     """Felder eines Eintrags im Verlauf ändern (unter Sperre, auf dem frischen Stand der Datei)."""
-    def change(jobs):
+    def change(jobs: list[Entry]):
         for x in jobs:
             if x["name"] == name:
                 x.update(fields)
     mutate_jobs(runtime().lock, change)
 
 
-def save_details(j):
+def save_details(j: Entry):
     """Callback: Name und Beschreibung aus den Feldern im Popover „Name und Beschreibung“ im Eintrag speichern. Ein
     leerer Name behält den bisherigen, die Beschreibung darf leer sein."""
     ss = st.session_state
@@ -111,7 +112,7 @@ def save_details(j):
     keep_visible({**j, "label": title, "description": description})
 
 
-def generate_title(j, get_client, model, think):
+def generate_title(j: Entry, get_client, model, think):
     """Callback: Name des Eintrags aus seinen Prompts erzeugen (wie beim Start) und speichern. get_client() liefert den
     Gemini-Client. Scheitert es, steht der Grund als einmaliger Hinweis (name_note) im Jobs-Tab, der Name bleibt."""
     ss = st.session_state

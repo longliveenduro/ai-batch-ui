@@ -6,8 +6,8 @@ Ein Modul importiert nur Module, die in dieser Liste über ihm stehen. So bleibt
     logs           Protokoll in data/logs/ (Issue #52): einrichten, Schlüssel maskieren, Fehlertexte
     network        IPv4 vor IPv6 bei den Servern der Anbieter (Issue #52)
     files          Dateien als Eingabe: erlaubte Typen mit MIME-Typ und Art
-    history        Verlauf in data/batch_jobs.json (Sperre, Lesen, atomares Schreiben)
     records        Zeilen und Einträge als benannte Strukturen (Row, Entry) mit Konstruktoren (Issue #60)
+    history        Verlauf in data/batch_jobs.json (Sperre, Lesen, atomares Schreiben)
     rows           Ergebniszeilen: Parser für Gemini, Sortierung
     drive          Google Drive
     gemini         Gemini: Client, Dateien hochladen, Batch starten, Ergebnisse lesen, abbrechen
