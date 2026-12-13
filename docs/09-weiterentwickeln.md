@@ -17,6 +17,7 @@ Teil der Dokumentation von AI Batch UI, Übersicht in der [README](../README.md#
 11. **Stil**: deutsche Oberflächentexte und Kommentare, 4 Leerzeichen, Zeilen bis etwa 120 Zeichen, flache Funktionen, Docstrings kurz.
 12. **Kein Aufruf ohne Zeitlimit, keine Warteschleife ohne Frist** (Issue #52). Ein Aufruf, der nicht zurückkehrt, friert die ganze Sitzung ein: Stop-Knopf und Rerun brauchen dazu den nächsten Streamlit-Aufruf des Skripts, und der kommt nicht. Der Gemini-Client hat sein Zeitlimit aus `gemini_client()` (`gemini.py`, `make_client()` ruft die Funktion aus dem Eintrag des Anbieters), eine Schleife, die auf einen Anbieter wartet, braucht eine Frist mit einer Meldung (Muster: `upload_file()`). Ein neuer Client eines Anbieters muss ein Zeitlimit haben, bei OpenAI und Anthropic bringen die SDKs eines mit.
 13. **Eine Aussage steht an einer Stelle.** Was schon in einem anderen Abschnitt steht, wird mit „siehe Abschnitt N“ verlinkt, nicht wiederholt. Die README bleibt der kurze Einstieg, alles Ausführliche gehört nach `docs/`.
+14. **Typen prüfen** (Issue #72). `pyright` prüft in `src/` die Typen von Einträgen und Zeilen und jeden Aufruf einer annotierten Funktion, lokal mit `python -m pyright` und in der CI (Abschnitt 9.5). Die Einstellungen stehen in `pyproject.toml`, `[tool.pyright]`. Die Prüfung muss grün sein. Ein Feld mit `NotRequired` liest man mit `.get()` oder nach einer Prüfung, nie mit `j["…"]` (Regel 3). Eine Ausnahme ist nur ein `# pyright: ignore[regel]` mit Begründung in derselben oder der Zeile davor, und `reportUnnecessaryTypeIgnoreComment` macht ein überflüssiges zum Fehler. Ganze Dateien nimmt nur `ignore` in `pyproject.toml` aus, mit Begründung. Das sind derzeit `copy_button.py`, `logs.py` und `network.py`, die nichts mit Einträgen und Zeilen zu tun haben. Der Typprüfer findet falsch geschriebene Schlüssel bei `j["…"]`, aber nicht bei `.get("…")`: Die findet der Test aus Regel 3.
 
 ## 9.2 Rezepte
 
@@ -73,7 +74,7 @@ Die Testsuite liegt in `tests/` und braucht weder Internet noch API-Key. Alle Go
 **Ausführen**
 
 ```bash
-pip install -r requirements-dev.txt        # installiert zusätzlich pytest, pyyaml und radon
+pip install -r requirements-dev.txt        # installiert zusätzlich pytest, pyyaml, radon und pyright
 pytest                                     # alle Tests (rund 1.000, je nach Rechner ein bis drei Minuten)
 pytest -m "not ui"                         # nur die schnellen Tests ohne Oberfläche (einige Sekunden)
 pytest tests/test_background.py -k cancel  # einzelne Datei oder Namensausschnitt
@@ -109,8 +110,8 @@ pytest tests/test_background.py -k cancel  # einzelne Datei oder Namensausschnit
 | `tests/test_network.py` | IPv4 vor IPv6 (Issue #52): `ipv4_first()` ordnet stabil und lässt nichts weg, `prefer_ipv4()` wirkt nur auf die Server aus `IPV4_FIRST_HOSTS` und baut sich nur einmal ein, eine leere Liste schaltet es ab, das Hauptskript ruft es auf |
 | `tests/test_logs.py` | Protokoll und Fehlertexte (Issue #52): Datei, Format, Terminal, Wechsel der Datei bei Größe und Ort, ein unbeschreibbarer Ordner, Schlüssel nie im Protokoll (auch nicht im Traceback), `is_timeout()` und `error_text()` für die Fehler aller Bibliotheken, und dass die Abläufe Schritte, Statuswechsel und Fehler schreiben, aber keine Prompts und Dateiinhalte |
 | `tests/test_modules.py` | Aufbau des Pakets `aibui`: jedes Modul lässt sich einzeln importieren (keine Importzyklen), keines importiert das Hauptskript, auf Modulebene steht kein Streamlit-Aufruf |
-| `tests/test_ci.py` | prüft die GitHub-Actions-Datei: Auslöser, Befehle, Python-Versionen laut README, Rechte, `radon`-Schritt |
-| `tests/test_complexity.py` | prüft die Code-Komplexität in `src/` mit `radon` (Issue #83, #92): kein Block über Komplexität 18 (Note C, die Grenze folgt dem höchsten Wert im Code und wird nur gesenkt), Gesamtdurchschnitt höchstens 5 (Note A), Moduldurchschnitt höchstens 10 (Note B), Maintainability Index je Datei mindestens 20 (Note A). `python scripts/complexity_report.py` zeigt die Werte und den Abstand zu den Grenzen (optional mit dem Pfad eines anderen Standes, etwa eines `git archive` von `main`, zum Vergleich) |
+| `tests/test_ci.py` | prüft die GitHub-Actions-Datei: Auslöser, Befehle, Python-Versionen laut README, Rechte, `radon`- und `pyright`-Schritt, `pyproject.toml` |
+| `tests/test_complexity.py` | prüft die Code-Komplexität in `src/` mit `radon` (Issue #83, #92): kein Block über Komplexität 16 (Note C, die Grenze folgt dem höchsten Wert im Code und wird nur gesenkt), Gesamtdurchschnitt höchstens 5 (Note A), Moduldurchschnitt höchstens 10 (Note B), Maintainability Index je Datei mindestens 20 (Note A). `python scripts/complexity_report.py` zeigt die Werte und den Abstand zu den Grenzen (optional mit dem Pfad eines anderen Standes, etwa eines `git archive` von `main`, zum Vergleich) |
 
 **Wie getestet wird**
 
@@ -154,6 +155,7 @@ def test_beispiel(monkeypatch, home):
 ## 9.4 Checkliste vor der Übergabe
 
 - [ ] `pytest` läuft durch (bei reinen Logikänderungen genügt vorab `pytest -m "not ui"`).
+- [ ] `python -m pyright` meldet keine Fehler (Regel 14).
 - [ ] Neue Funktionen, Anzeigen und Abläufe haben einen Test (9.3), Fehlerfälle und ältere Einträge ohne neue Felder sind abgedeckt.
 - [ ] Neue Voreinstellungen, Schlüssel, Funktionen und Dateien stehen in der Doku (Abschnitte 6, 7, 8) — die Doku wird von Hand mit dem Code abgeglichen.
 - [ ] Es wird nicht behauptet, etwas sei mit der echten API geprüft, wenn es nur simuliert lief (Abschnitt 12).
@@ -165,7 +167,7 @@ Die Datei `.github/workflows/tests.yml` führt die Testsuite auf GitHub aus, ohn
 
 **Wann.** Bei jedem Push, bei jedem Pull Request, auf Knopfdruck (Tab „Actions“ → „Tests“ → „Run workflow“) und einmal pro Woche (montags, 05:17 UTC). Der Wochenlauf ist gewollt: Die Abhängigkeiten stehen als `>=` in `requirements.txt`. Der Wochenlauf meldet, wenn eine neue Version von Streamlit oder eines der SDKs (google-genai, openai, anthropic) etwas bricht.
 
-**Was.** Für jede Python-Version der Matrix (derzeit nur 3.12, die Mindestversion und zugleich die genutzte Version) installiert der Lauf `requirements-dev.txt` und führt `python -m pytest` aus, also dasselbe wie lokal. Es braucht weder API-Key noch Secrets, denn alle Dienste der Anbieter sind in den Tests ersetzt. Danach misst ein Schritt mit `radon` die Komplexität ab Note C und den Maintainability Index und schreibt die Tabelle in die Job-Summary; Grenzwerte bricht schon `tests/test_complexity.py` innerhalb von `pytest`.
+**Was.** Für jede Python-Version der Matrix (derzeit nur 3.12, die Mindestversion und zugleich die genutzte Version) installiert der Lauf `requirements-dev.txt` und führt `python -m pytest` aus, also dasselbe wie lokal. Es braucht weder API-Key noch Secrets, denn alle Dienste der Anbieter sind in den Tests ersetzt. Danach prüft `python -m pyright` die Typen (Regel 14, Einstellungen in `pyproject.toml`), und ein Schritt mit `radon` misst die Komplexität ab Note C und den Maintainability Index und schreibt die Tabelle in die Job-Summary; Grenzwerte bricht schon `tests/test_complexity.py` innerhalb von `pytest`.
 
 **Einrichten.** Der Projektordner muss das Hauptverzeichnis des Repositorys sein, denn dort liegt `.github/`. Repository anlegen, pushen, danach erscheint im Tab „Actions“ der Lauf „Tests“. Ein Badge für die README:
 

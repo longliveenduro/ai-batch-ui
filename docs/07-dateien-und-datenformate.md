@@ -9,13 +9,14 @@ ai-batch-ui/                        # Projektordner
 ├── README.md
 ├── docs/                           # Doku: die Abschnitte 2 und 4 bis 14, eine Datei je Abschnitt
 ├── requirements.txt
-├── requirements-dev.txt            # zusätzlich pytest, pyyaml und radon, nur für die Tests
+├── requirements-dev.txt            # zusätzlich pytest, pyyaml, radon und pyright, nur für die Tests
 ├── pytest.ini                      # pytest-Einstellungen
+├── pyproject.toml                  # Einstellungen der Werkzeuge, bisher pyright ([tool.pyright])
 ├── src/
 │   ├── ai_batch_ui.py              # Hauptskript: nur die Oberfläche
 │   └── aibui/                      # Paket mit der Logik, ein Modul je Thema (Abschnitt 8)
 ├── tests/                          # automatisierte Tests (Abschnitt 9.3)
-├── .github/workflows/tests.yml     # GitHub Actions: führt pytest automatisch aus (Abschnitt 9.5)
+├── .github/workflows/tests.yml     # GitHub Actions: führt pytest und pyright automatisch aus (Abschnitt 9.5)
 ├── .streamlit/config.toml          # optional, Streamlit-Einstellungen (aus dem Arbeitsordner gelesen)
 ├── conf/                           # Konfiguration und Zugangsdaten, GEHEIM
 │   ├── credentials.json            # optional: Drive-OAuth-Client (von Hand hineinlegen)
@@ -95,7 +96,7 @@ Ein Batch-Eintrag von Gemini mit Endzustand (die Felder `state`, `rows`, `error`
 | `description` | eine freie Beschreibung. Sie fehlt, bis im Tab „Jobs und Ergebnisse“ einmal „Speichern“ geklickt wurde (leer ist erlaubt). |
 | `state` | der Endzustand des Laufs. Gemini-Batch: der Zustand der Batch API, wie im Beispiel oben. OpenAI: der Status der Batch API in Kleinbuchstaben (`completed`, `failed`, `expired`, `cancelled`). Claude: der `processing_status` der Message Batches API, gesichert wird nur der Endzustand `ended`. Hintergrund: `completed`, `cancelled` oder `failed` (klein geschrieben, wie bei OpenAI). Er steht, wie `rows`, `error` und `api_model`, erst in der Datei, wenn der Lauf einen Endzustand hat, im Hintergrund also, wenn alle Interaktionen beendet sind. Ältere synchrone Einträge: siehe unten. |
 | `rows` | die Ergebniszeilen, eine je Prompt (siehe „Felder einer Ergebniszeile“). |
-| `error` | der Fehlertext des ganzen Laufs, sonst `null`. Bei Claude steht hier immer `null`: Die Message Batches API kennt keinen Fehler für den ganzen Batch, jeder Fehler gehört zu einer Zeile in `rows`. |
+| `error` | der Fehlertext des ganzen Laufs, sonst `null`. Im Hintergrund-Modus von Gemini, wenn alle Läufe fehlschlagen, der Fehler der ersten Zeile, also auch das Fehlerobjekt der API. Bei Claude steht hier immer `null`: Die Message Batches API kennt keinen Fehler für den ganzen Batch, jeder Fehler gehört zu einer Zeile in `rows`. |
 | `api_model` | das Modell, das die API gemeldet hat: bei Gemini und OpenAI aus den Batch-Daten (`models/gemini-4-carbon`, `gpt-6-astra-<datum>`), bei Claude aus den Antworten, denn die Batch-Daten selbst nennen keines, im Hintergrund aus den Interaktionen. |
 | `group`, `chat` | nur ältere synchrone Einträge: die Zahl der Prompts pro Gespräch (`group`). Die ältesten kennen nur `chat` (alles ein Gespräch). |
 

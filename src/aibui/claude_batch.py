@@ -142,7 +142,8 @@ def claude_error_text(err):
     """Fehlerobjekt der API ({"type": "error", "error": {"type": …, "message": …}, "request_id": …}) als Text."""
     if not isinstance(err, dict):
         return str(err)
-    inner = err.get("error") if isinstance(err.get("error"), dict) else err
+    nested = err.get("error")
+    inner = nested if isinstance(nested, dict) else err
     text = ": ".join(str(inner[k]) for k in ("type", "message") if inner.get(k))
     if not text:
         return json.dumps(err, ensure_ascii=False)
@@ -156,6 +157,12 @@ def claude_refusal_text(message):
     return f"Das Modell hat abgelehnt{category}" + (f": {details['explanation']}" if details.get("explanation") else ".")
 
 
+def claude_finish(kind: str | None, stop: str | None) -> str:
+    """Abschlussgrund einer Zeile, in den Wörtern von Gemini (FINISH_REASONS): nur ein erfolgreiches Ergebnis hat einen,
+    sonst „unbekannt“."""
+    return FINISH_REASONS.get(stop, stop.upper()) if kind == "succeeded" and stop else "unbekannt"
+
+
 def parse_claude_line(o, prompts) -> Row:
     """Ein Ergebnis des Claude-Batches ({"custom_id": …, "result": {"type": …}}) in eine Tabellenzeile (Row)
     überführen. Eingabe zählt alle Eingabe-Token (auch die aus dem Cache gelesenen und die für den Cache
@@ -167,7 +174,7 @@ def parse_claude_line(o, prompts) -> Row:
     message = result.get("message") or {}
     text = "".join(b.get("text", "") for b in message.get("content") or [] if b.get("type") == "text")
     stop = message.get("stop_reason")
-    finish = FINISH_REASONS.get(stop, stop.upper()) if kind == "succeeded" and stop else "unbekannt"
+    finish = claude_finish(kind, stop)
     if kind == "errored":
         err = claude_error_text(result.get("error"))
     elif kind in NOT_PROCESSED:

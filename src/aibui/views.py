@@ -1,3 +1,6 @@
+
+
+
 """Anzeige der Einträge und Ergebnisse. job_panel() läuft als Fragment (siehe Tab „Jobs und Ergebnisse“).
 model_field() zeichnet das Feld „Modell“ der Seitenleiste, show_costs() darunter die Infobox mit den Kosten des
 gewählten Modells, effort_field() das Feld „Denktiefe“ des Formulars. Das Symbol, das eine Antwort kopiert, steht in
@@ -169,11 +172,12 @@ def _finish_notes(fin, spec, mode):
 def _row_caption(r: Row, fin, costs):
     """Zeile unter einer Antwort: Modell, Ende, Token, Kosten und Dauer."""
     cost = row_cost_text(costs, r["key"])
+    secs = r.get("secs")  # nur in Zeilen älterer synchroner Einträge
     return (f"Modell {r.get('model', '?')}, Ende: {fin or '?'}, "
             f"Eingabe {r['in']:,} (Cache {r['cached']:,}), "
             f"Denken {r['think']:,}, Ausgabe {r['out']:,} Token"
             + (f", {cost}" if cost else "")
-            + (f", Dauer {r['secs']} s" if r.get("secs") is not None else ""))
+            + (f", Dauer {secs} s" if secs is not None else ""))
 
 
 def _show_row(j: Entry, rows: list[Row], r: Row, costs, spec, mode):
@@ -214,7 +218,9 @@ def show_rows(j: Entry, rows: list[Row] | None):
 def legacy_sync_panel(j: Entry):
     """Älterer synchroner Eintrag: Den Modus gibt es nicht mehr, die gesicherten Zeilen bleiben lesbar. Ein Lauf, der in
     der Datei noch auf RUNNING steht, wurde mit der App beendet (kein Thread lebt mehr): Er gilt als unterbrochen."""
-    state = "INTERRUPTED" if j.get("state", "RUNNING") == "RUNNING" else j["state"]
+    state = j.get("state", "RUNNING")
+    if state == "RUNNING":
+        state = "INTERRUPTED"
     rows, total = j.get("rows", []), len(j["prompts"])
     texts = {
         "DONE": "fertig",
@@ -223,8 +229,8 @@ def legacy_sync_panel(j: Entry):
         "INTERRUPTED": "unterbrochen (die App wurde beendet oder neu gestartet)",
     }
     st.write(f"Status: **{texts.get(state, state)}**, {len(rows)} von {total} Prompts fertig")
-    if j.get("error"):
-        st.error(j["error"])
+    if error := j.get("error"):
+        st.error(error)
     show_rows(j, rows)
 
 

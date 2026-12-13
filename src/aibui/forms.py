@@ -2,6 +2,7 @@
 fortsetzen, Name und Beschreibung ändern, Eintrag löschen). Callbacks setzen Widget-Werte, bevor das Widget im Lauf
 erzeugt wird."""
 import logging
+from typing import Any, cast
 
 import streamlit as st
 
@@ -97,7 +98,7 @@ def update_entry(name, **fields):
     def change(jobs: list[Entry]):
         for x in jobs:
             if x["name"] == name:
-                x.update(fields)
+                cast(dict[str, Any], x).update(fields)  # **fields: Der Typprüfer kann die Namen nicht gegen Entry prüfen
     mutate_jobs(runtime().lock, change)
 
 

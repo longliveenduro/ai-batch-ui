@@ -49,7 +49,7 @@ class Entry(TypedDict):
     description: NotRequired[str]
     state: NotRequired[str]
     rows: NotRequired[list[Row]]
-    error: NotRequired[str | None]
+    error: NotRequired[str | dict[str, Any] | None]  # wie Row.error: bei Gemini auch das Fehlerobjekt der API
     api_model: NotRequired[str | None]
     # nur ältere synchrone Einträge
     group: NotRequired[int]
