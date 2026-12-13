@@ -1128,7 +1128,7 @@ def test_a_running_claude_batch_is_polled_and_shows_its_claude_status(use_claude
 @ui
 def test_a_batch_that_is_being_canceled_keeps_polling_until_it_ends(use_claude, home):
     write_history(home, [claude_entry()])
-    fake = use_claude(batch_status="canceling")
+    use_claude(batch_status="canceling")
     at = new_claude_app(TAB_JOBS)
     at.run()
     assert not at.exception and any("canceling" in m for m in markdown(at))

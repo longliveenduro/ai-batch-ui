@@ -195,7 +195,8 @@ def test_an_error_raised_while_handling_a_timeout_counts_as_one_unless_the_cause
         try:
             raise ReadTimeout()
         except ReadTimeout:
-            raise ValueError("beim Aufräumen")
+            # Ohne „from“: Der Test prüft gerade, dass is_timeout() auch die implizite Ursache findet.
+            raise ValueError("beim Aufräumen")  # noqa: B904
     except ValueError as implicit:
         assert app.is_timeout(implicit)  # Ursache: der Fehler, bei dessen Behandlung dieser entstand
     try:
