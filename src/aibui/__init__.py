@@ -25,6 +25,9 @@ Ein Modul importiert nur Module, die in dieser Liste über ihm stehen. So bleibt
     naming         Namen der Einträge: aus dem Prompt erzeugen, Standardname, Suche im Verlauf
     starts         Start einer Anfrage: Dateien laden und hochladen, Name wählen, starten, Eintrag speichern (Issue #61)
     plaintext      Antwort als Klartext zum Kopieren: Markdown ohne Markdown-Zeichen
+    copy_button    Kopierknopf unter jeder Antwort (Issue #35, #63): Komponente aus HTML, CSS und JavaScript
+    export         Markdown-Export der Ergebnisse eines Eintrags (Issue #63)
+    polling        Entscheidung nach einem Abruf (Issue #63): weiter, melden oder aufgeben
     forms          Formular „Neue Anfrage“ (Schlüssel der Felder, FORM_KEYS) und Verlaufseinträge (Callbacks)
     views          Anzeige der Einträge und Ergebnisse (läuft als Fragment)
 

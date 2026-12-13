@@ -1,7 +1,8 @@
 """Prüft die Code-Komplexität des Quelltexts (Issue #83, #92) mit radon und bricht den Build bei zu hohen Werten.
 
 Grenzwerte:
-- Einzelner Block (Funktion, Methode, Klasse): höchstens 20 (Radon-Note C; Note D ab 21 bricht den Build).
+- Einzelner Block (Funktion, Methode, Klasse): höchstens 18 (Radon-Note C; bei 19 bricht der Build). Die Grenze folgt dem höchsten Wert im Code
+  (heute 18, parse_claude_line) und wird nur gesenkt, nie angehoben; Note D beginnt erst bei 21.
 - Gesamtdurchschnitt über alle Blöcke in src/: höchstens 5 (Radon-Note A).
 - Moduldurchschnitt je Datei mit Blöcken: höchstens 10 (Radon-Note B).
 - Maintainability Index (MI) je Datei in src/: mindestens 20 (Radon-Note A).
@@ -11,7 +12,7 @@ from radon.metrics import mi_rank, mi_visit
 
 from helpers import ROOT, SOURCE_FILES
 
-MAX_BLOCK_CC = 20
+MAX_BLOCK_CC = 18
 MAX_AVERAGE_CC = 5
 MAX_MODULE_AVERAGE_CC = 10
 MIN_MI = 20
@@ -23,7 +24,7 @@ def _source_blocks():
 
 
 def test_no_block_exceeds_maximum_complexity():
-    """Keine Funktion, Methode oder Klasse darf Note D, E oder F (Komplexität > 20) erreichen."""
+    """Keine Funktion, Methode oder Klasse darf eine Komplexität über 18 haben (Note C bis 20, die Grenze liegt darunter)."""
     all_blocks = _source_blocks()
     assert any(blocks for _, blocks in all_blocks)
     offenders = [

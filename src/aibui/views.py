@@ -1,20 +1,22 @@
 """Anzeige der Einträge und Ergebnisse. job_panel() läuft als Fragment (siehe Tab „Jobs und Ergebnisse“).
 model_field() zeichnet das Feld „Modell“ der Seitenleiste, show_costs() darunter die Infobox mit den Kosten des
-gewählten Modells, effort_field() das Feld „Denktiefe“ des Formulars, copy_button() das Symbol, das eine Antwort
-als Klartext in die Zwischenablage kopiert."""
+gewählten Modells, effort_field() das Feld „Denktiefe“ des Formulars. Das Symbol, das eine Antwort kopiert, steht in
+copy_button.py, die Entscheidung nach einem Abruf in polling.py, der Markdown-Export in export.py."""
 import logging
 from datetime import datetime
 
 import streamlit as st
 
 from .config import MAX_POLL_ERRORS, POLL_SECONDS, TALK_NEW
+from .copy_button import copy_button
 from .costs import costs_note, no_price_text, row_cost_text, run_cost_text, run_costs
 from .efforts import STANDARD, effort_choices, effort_note
+from .export import results_markdown
 from .forms import continue_conversation
 from .logs import error_text
 from .models import EFFORTS_AS_OF
 from .naming import file_stem
-from .plaintext import plain_text
+from .polling import is_fatal, poll_outcome
 from .pricing import (costs_caption, costs_help, costs_markdown, current_prices, default_model, model_choices,
                       model_costs)
 from .providers import batch_info, cancel_batch, entry_mode, entry_provider, entry_spec, is_done, refresh
@@ -84,83 +86,6 @@ def effort_field(container, provider, model, key, default, tooltip):
     return value
 
 
-COPY_TITLE, COPY_DONE, COPY_FAILED = "Antwort als Text kopieren", "Kopiert", "Kopieren nicht möglich"
-COPY_HTML = f"""
-<button type="button" class="copy" title="{COPY_TITLE}" aria-label="{COPY_TITLE}"
-        data-title="{COPY_TITLE}" data-done="{COPY_DONE}" data-failed="{COPY_FAILED}">
-  <svg class="icon-copy" viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1z
-             m3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2z
-             m0 16H8V7h11v14z"/>
-  </svg>
-  <svg class="icon-done" viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
-  </svg>
-</button>
-"""  # Symbole: Material Icons „content_copy“ und „check“ (Apache-Lizenz), wie sie Streamlit selbst zeigt
-COPY_CSS = """
-button.copy { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
-  width: 2rem; height: 2rem; border-radius: var(--st-button-radius, 0.5rem); cursor: pointer;
-  color: var(--st-text-color); opacity: .65; font-family: var(--st-font, sans-serif); }
-button.copy:hover { background: var(--st-secondary-background-color); opacity: 1; }
-button.copy:focus-visible { outline: 2px solid var(--st-primary-color); outline-offset: 1px; }
-svg { width: 1.1rem; height: 1.1rem; fill: currentColor; }
-.icon-done { display: none; color: var(--st-green-color, currentColor); }
-button.copy.done { opacity: 1; }
-button.copy.done .icon-copy { display: none; }
-button.copy.done .icon-done { display: inline; }
-"""
-COPY_JS = """
-export default function (component) {
-  const { data, parentElement } = component;
-  const button = parentElement.querySelector("button.copy");
-  let timer = null;
-
-  async function write(text) {
-    try {
-      await navigator.clipboard.writeText(text);  // nur Klartext, keine Formatierung
-      return true;
-    } catch (error) {  // etwa über http im Netzwerk: dort gibt es die Zwischenablage-API nicht
-      const area = document.createElement("textarea");
-      area.value = text;
-      area.style.cssText = "position:fixed;top:0;left:0;opacity:0";
-      document.body.appendChild(area);
-      area.select();
-      try { return document.execCommand("copy"); } catch (e) { return false; } finally { area.remove(); }
-    }
-  }
-
-  function say(text) {
-    button.title = text;
-    button.setAttribute("aria-label", text);
-  }
-
-  button.onclick = async () => {
-    const ok = await write(data.text);
-    button.classList.toggle("done", ok);
-    say(ok ? button.dataset.done : button.dataset.failed);
-    clearTimeout(timer);
-    timer = setTimeout(() => { button.classList.remove("done"); say(button.dataset.title); }, 2000);
-  };
-  return () => clearTimeout(timer);
-}
-"""
-
-
-@st.cache_resource
-def copy_component():
-    """Der Kopierknopf als Komponente (st.components.v2). Sie wird einmal angemeldet und nicht bei jedem Aufruf neu."""
-    return st.components.v2.component("aibui_copy_text", html=COPY_HTML, css=COPY_CSS, js=COPY_JS)
-
-
-def copy_button(text, key):
-    """Ein Symbol, das die Antwort als Klartext in die Zwischenablage kopiert (Issue #35): den Text, den man liest,
-    ohne Markdown-Zeichen (plain_text() in plaintext.py), nicht den Quelltext und ohne Formatierung. Der Text geht als
-    Daten an die Komponente, nie in deren HTML oder JavaScript: Die Antwort eines Modells ist keine vertrauenswürdige
-    Eingabe. key muss je Antwort verschieden sein."""
-    copy_component()(key=key, data={"text": plain_text(text)}, width="content")
-
-
 def show_text(text):
     """Text im Wortlaut zeigen (festbreit, mit Kopierknopf). Lange Texte scrollen in einem eigenen Rahmen."""
     box = st.container(height=400) if len(text) > 3000 else st.container()
@@ -214,51 +139,75 @@ def talk_tools(j, rows, r):
         show_text(text)
 
 
-def show_rows(j, rows):
-    if not rows:
-        return
+def _show_totals(j, rows, spec, mode):
+    """Über den Zeilen: Eingabe-Token gesamt und die geschätzten Kosten des Laufs (Issue #39). Gibt die Kosten zurück,
+    None bei einem Modell ohne Preis."""
     tin, tc = sum(r["in"] for r in rows), sum(r["cached"] for r in rows)
     st.caption(f"Eingabe-Token gesamt: {tin:,}, davon aus dem Cache: {tc:,}" + (f" ({tc / tin:.0%})" if tin else ""))
-    spec, mode = entry_spec(j), entry_mode(j)
-    provider = spec.name
-    costs = run_costs(provider, mode, j.get("model"), j.get("created"), rows, j.get("api_model"))  # Issue #39
+    costs = run_costs(spec.name, mode, j.get("model"), j.get("created"), rows, j.get("api_model"))
     if costs:
-        st.caption(run_cost_text(costs, len(rows), len(j["prompts"])), help=costs_note(provider, mode, costs["custom"]))
+        st.caption(run_cost_text(costs, len(rows), len(j["prompts"])), help=costs_note(spec.name, mode, costs["custom"]))
     else:
         st.caption(no_price_text(j.get("model")))
-    md = "\n\n".join(f"## {r['key']}\n\n**Prompt:** {r['prompt']}\n\n{r['text'] or r['error']}" for r in rows)
-    st.download_button("Ergebnisse als Markdown", md, file_name=f"{file_stem(j['label'])}.md", key="dl:" + j["name"])
+    return costs
+
+
+def _finish_notes(fin, spec, mode):
+    """Hinweis unter einer Antwort, die nicht regulär endete: abgeschnitten (MAX_TOKENS, mit dem Ausweg Hintergrund-Modus,
+    wo es ihn gibt) oder ein anderer Grund als STOP."""
+    if fin == "MAX_TOKENS":
+        st.warning("Abgeschnitten: Denk- und Ausgabe-Token haben das Limit erreicht.")
+        if mode == "batch" and spec.has_background:  # nur wo es den Hintergrund-Modus als Ausweg gibt
+            st.caption(f"Ein {spec.name}-Batch ist auf {spec.max_batch.cap:,} Ausgabe-Token begrenzt. Mehr geht "
+                       "im Modus „Hintergrund“ (Long Decode). „Eingaben übernehmen“ holt Prompts und "
+                       "Einstellungen ins Formular.")
+    elif fin not in (None, "STOP", "unbekannt"):
+        st.warning(f"Die Antwort endete mit dem Grund „{fin}“ und ist möglicherweise unvollständig.")
+
+
+def _row_caption(r, fin, costs):
+    """Zeile unter einer Antwort: Modell, Ende, Token, Kosten und Dauer."""
+    cost = row_cost_text(costs, r["key"])
+    return (f"Modell {r.get('model', '?')}, Ende: {fin or '?'}, "
+            f"Eingabe {r['in']:,} (Cache {r['cached']:,}), "
+            f"Denken {r['think']:,}, Ausgabe {r['out']:,} Token"
+            + (f", {cost}" if cost else "")
+            + (f", Dauer {r['secs']} s" if r.get("secs") is not None else ""))
+
+
+def _show_row(j, rows, r, costs, spec, mode):
+    """Der Inhalt einer Zeile im Aufklappfeld: Prompt auf Wunsch, Kopierknopf, Antwort oder Fehler, Hinweis zum Ende,
+    Token und Kosten, Rohdaten der Nutzung, Werkzeuge zum Gespräch."""
+    with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
+        show_full = st.toggle("Prompt im Wortlaut", key=f"prompt:{j['name']}:{r['key']}",
+                              help="Zeigt den vollständigen Prompt, so wie er gesendet wurde.")
+        if r["text"]:
+            copy_button(r["text"], key=f"copy:{j['name']}:{r['key']}")  # Symbol rechts oben (Issue #35)
+    if show_full:
+        show_prompt(r["prompt"])
+    if r["text"]:
+        st.markdown(r["text"])
+    else:
+        st.error(str(r["error"]))
+    fin = r.get("finish")
+    _finish_notes(fin, spec, mode)
+    st.caption(_row_caption(r, fin, costs))
+    if r.get("usage"):
+        st.json(r["usage"], expanded=False)
+    talk_tools(j, rows, r)
+
+
+def show_rows(j, rows):
+    """Die Ergebnisse eines Eintrags: Summen, Markdown-Export (export.results_markdown) und je Zeile ein Aufklappfeld."""
+    if not rows:
+        return
+    spec, mode = entry_spec(j), entry_mode(j)
+    costs = _show_totals(j, rows, spec, mode)
+    st.download_button("Ergebnisse als Markdown", results_markdown(rows), file_name=f"{file_stem(j['label'])}.md",
+                       key="dl:" + j["name"])
     for r in rows:
         with st.expander(f"{r['key']}: {short_prompt(r['prompt'])}", expanded=len(rows) <= 3):
-            with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
-                show_full = st.toggle("Prompt im Wortlaut", key=f"prompt:{j['name']}:{r['key']}",
-                                      help="Zeigt den vollständigen Prompt, so wie er gesendet wurde.")
-                if r["text"]:
-                    copy_button(r["text"], key=f"copy:{j['name']}:{r['key']}")  # Symbol rechts oben (Issue #35)
-            if show_full:
-                show_prompt(r["prompt"])
-            if r["text"]:
-                st.markdown(r["text"])
-            else:
-                st.error(str(r["error"]))
-            fin = r.get("finish")
-            if fin == "MAX_TOKENS":
-                st.warning("Abgeschnitten: Denk- und Ausgabe-Token haben das Limit erreicht.")
-                if mode == "batch" and spec.has_background:  # nur wo es den Hintergrund-Modus als Ausweg gibt
-                    st.caption(f"Ein {provider}-Batch ist auf {spec.max_batch.cap:,} Ausgabe-Token begrenzt. Mehr geht "
-                               "im Modus „Hintergrund“ (Long Decode). „Eingaben übernehmen“ holt Prompts und "
-                               "Einstellungen ins Formular.")
-            elif fin not in (None, "STOP", "unbekannt"):
-                st.warning(f"Die Antwort endete mit dem Grund „{fin}“ und ist möglicherweise unvollständig.")
-            cost = row_cost_text(costs, r["key"])
-            st.caption(f"Modell {r.get('model', '?')}, Ende: {fin or '?'}, "
-                       f"Eingabe {r['in']:,} (Cache {r['cached']:,}), "
-                       f"Denken {r['think']:,}, Ausgabe {r['out']:,} Token"
-                       + (f", {cost}" if cost else "")
-                       + (f", Dauer {r['secs']} s" if r.get("secs") is not None else ""))
-            if r.get("usage"):
-                st.json(r["usage"], expanded=False)
-            talk_tools(j, rows, r)
+            _show_row(j, rows, r, costs, spec, mode)
 
 
 def legacy_sync_panel(j):
@@ -291,24 +240,24 @@ def _cancel_button(column, client, j, label):
 
 
 def _poll_entry(client, j, active):
-    """Status und Ergebnisse beim Anbieter abrufen (refresh) und aufeinanderfolgende Fehler im Session State zählen."""
+    """Status und Ergebnisse beim Anbieter abrufen (refresh). Was auf den Abruf folgt, entscheidet poll_outcome()
+    (polling.py), hier stehen der Zähler im Session State (errn:<name>), der Fehlertext (err:<name>) und das Protokoll."""
     if not active or client is None:
         return
     name = j["name"]
     errn_key = f"errn:{name}"
     try:
         refresh(client, j)
-        st.session_state[errn_key] = 0
+        error = None
     except Exception as e:
-        # Batch existiert nicht mehr oder ist nicht zugänglich. Den HTTP-Code meldet Gemini als code,
-        # OpenAI und Claude als status_code.
-        fatal = getattr(e, "code", None) in (403, 404) or getattr(e, "status_code", None) in (403, 404)
-        count = MAX_POLL_ERRORS if fatal else st.session_state.get(errn_key, 0) + 1
-        st.session_state[errn_key] = count
-        log.warning("Abruf von %s fehlgeschlagen (%d. Fehler in Folge%s): %s", name, count,
-                    ", nicht behebbar, die automatische Prüfung stoppt" if fatal else "", error_text(e),
-                    exc_info=True)
-        st.session_state[f"err:{name}"] = error_text(e)
+        error = e
+    outcome = poll_outcome(st.session_state.get(errn_key, 0), error)
+    st.session_state[errn_key] = outcome.errors
+    if error is not None:
+        log.warning("Abruf von %s fehlgeschlagen (%d. Fehler in Folge%s): %s", name, outcome.errors,
+                    ", nicht behebbar, die automatische Prüfung stoppt" if is_fatal(error) else "", error_text(error),
+                    exc_info=error)
+        st.session_state[f"err:{name}"] = error_text(error)
 
 
 def _show_job_status(j, info, polling, stopped):
