@@ -278,58 +278,79 @@ def legacy_sync_panel(j):
     show_rows(j, rows)
 
 
-def job_panel(client, j, polling):
-    """Status und Ergebnisse. Mit polling=True prüft das Fragment alle POLL_SECONDS Sekunden neu."""
-    if st.toggle("Gesendete Anfrage im Detail", key="detail:" + j["name"],
-                 help="Dateien, Systemanweisung und jeden Prompt im Wortlaut, auch solange noch keine Ergebnisse da sind."):
-        request_details(j)
-    if entry_mode(j) == "sync":
-        return legacy_sync_panel(j)
+def _cancel_button(column, client, j, label):
+    """Knopf „Batch abbrechen“ bzw. „Läufe abbrechen“: fordert den Abbruch beim Anbieter an und zeigt das Ergebnis."""
+    if not column.button(label, key="cx:" + j["name"], disabled=client is None):
+        return
+    try:
+        cancel_batch(client, j)
+        st.warning("Abbruch angefordert. Der Status wird gleich aktualisiert.")
+    except Exception as e:
+        log.exception("Abbruch von %s fehlgeschlagen", j["name"])
+        st.error(f"Abbruch fehlgeschlagen: {error_text(e)}")
+
+
+def _poll_entry(client, j, active):
+    """Status und Ergebnisse beim Anbieter abrufen (refresh) und aufeinanderfolgende Fehler im Session State zählen."""
+    if not active or client is None:
+        return
     name = j["name"]
-    errn_key, err_key = f"errn:{name}", f"err:{name}"
-    background = entry_mode(j) == "background"  # läuft bei Google, wird wie ein Batch abgefragt
-    cancel_label = "Läufe abbrechen" if background else "Batch abbrechen"
-    no_client = client is None  # der API-Key des Anbieters dieses Eintrags fehlt
-    if no_client:
-        st.warning(f"Der {entry_provider(j)} API-Key fehlt (Seitenleiste): Die Knöpfe „Status prüfen“ und "
-                   f"„{cancel_label}“ sind gesperrt. Gesicherte Ergebnisse bleiben sichtbar.")
-    b1, b2, _ = st.columns([1, 1, 3])
-    manual = b1.button("Status prüfen / Ergebnisse laden", key="chk:" + name, disabled=no_client)
-    if b2.button(cancel_label, key="cx:" + name, disabled=no_client):
-        try:
-            cancel_batch(client, j)
-            st.warning("Abbruch angefordert. Der Status wird gleich aktualisiert.")
-        except Exception as e:
-            log.exception("Abbruch von %s fehlgeschlagen", name)
-            st.error(f"Abbruch fehlgeschlagen: {error_text(e)}")
-    if (manual or polling) and not no_client:
-        try:
-            refresh(client, j)
-            st.session_state[errn_key] = 0
-        except Exception as e:
-            # Batch existiert nicht mehr oder ist nicht zugänglich. Den HTTP-Code meldet Gemini als code,
-            # OpenAI als status_code.
-            fatal = getattr(e, "code", None) in (403, 404) or getattr(e, "status_code", None) in (403, 404)
-            st.session_state[errn_key] = MAX_POLL_ERRORS if fatal else st.session_state.get(errn_key, 0) + 1
-            log.warning("Abruf von %s fehlgeschlagen (%d. Fehler in Folge%s): %s", name, st.session_state[errn_key],
-                        ", nicht behebbar, die automatische Prüfung stoppt" if fatal else "", error_text(e),
-                        exc_info=True)
-            st.session_state[err_key] = error_text(e)
-    info = batch_info(j)
-    stopped = st.session_state.get(errn_key, 0) >= MAX_POLL_ERRORS
-    if polling and ((info and is_done(j, info["state"])) or stopped):
-        st.rerun()  # fertig oder aufgegeben: ein kompletter Rerun beendet die automatische Prüfung
+    errn_key = f"errn:{name}"
+    try:
+        refresh(client, j)
+        st.session_state[errn_key] = 0
+    except Exception as e:
+        # Batch existiert nicht mehr oder ist nicht zugänglich. Den HTTP-Code meldet Gemini als code,
+        # OpenAI und Claude als status_code.
+        fatal = getattr(e, "code", None) in (403, 404) or getattr(e, "status_code", None) in (403, 404)
+        count = MAX_POLL_ERRORS if fatal else st.session_state.get(errn_key, 0) + 1
+        st.session_state[errn_key] = count
+        log.warning("Abruf von %s fehlgeschlagen (%d. Fehler in Folge%s): %s", name, count,
+                    ", nicht behebbar, die automatische Prüfung stoppt" if fatal else "", error_text(e),
+                    exc_info=True)
+        st.session_state[f"err:{name}"] = error_text(e)
+
+
+def _show_job_status(j, info, polling, stopped):
+    """Statuszeilen vor den Ergebnissen: Prüfintervall, letzter Abruffehler und Stand des Eintrags."""
+    name = j["name"]
     if polling:
         st.caption(f"Automatische Prüfung alle {POLL_SECONDS} Sekunden, zuletzt um {datetime.now():%H:%M:%S}.")
-    if st.session_state.get(errn_key, 0) > 0:
+    if st.session_state.get(f"errn:{name}", 0) > 0:
         hint = " Die automatische Prüfung ist gestoppt, „Status prüfen“ versucht es erneut." if stopped else ""
-        st.error(f"Abruf fehlgeschlagen: {st.session_state.get(err_key)}{hint}")
+        st.error(f"Abruf fehlgeschlagen: {st.session_state.get(f'err:{name}')}{hint}")
     if not info:
         return
     if "res:" + name not in st.session_state:
         st.caption("Gesichertes Endergebnis aus data/batch_jobs.json, kein Abruf beim Anbieter nötig.")
-    progress = f", {len(info['rows'] or [])} von {len(j['prompts'])} Prompts fertig" if background else ""
+    progress = (f", {len(info['rows'] or [])} von {len(j['prompts'])} Prompts fertig"
+                if entry_mode(j) == "background" else "")
     st.write(f"Status: **{info['state']}**{progress}, Modell laut API: **{info.get('model') or 'unbekannt'}**")
     if info["error"]:
         st.error(info["error"])
-    show_rows(j, info["rows"] or [])
+
+
+def job_panel(client, j, polling):
+    """Status und Ergebnisse. Mit polling=True prüft das Fragment alle POLL_SECONDS Sekunden neu."""
+    if st.toggle("Gesendete Anfrage im Detail", key="detail:" + j["name"],
+                 help=("Dateien, Systemanweisung und jeden Prompt im Wortlaut, "
+                       "auch solange noch keine Ergebnisse da sind.")):
+        request_details(j)
+    if entry_mode(j) == "sync":
+        return legacy_sync_panel(j)
+    name = j["name"]
+    cancel_label = "Läufe abbrechen" if entry_mode(j) == "background" else "Batch abbrechen"
+    if client is None:  # der API-Key des Anbieters dieses Eintrags fehlt
+        st.warning(f"Der {entry_provider(j)} API-Key fehlt (Seitenleiste): Die Knöpfe „Status prüfen“ und "
+                   f"„{cancel_label}“ sind gesperrt. Gesicherte Ergebnisse bleiben sichtbar.")
+    b1, b2, _ = st.columns([1, 1, 3])
+    manual = b1.button("Status prüfen / Ergebnisse laden", key="chk:" + name, disabled=client is None)
+    _cancel_button(b2, client, j, cancel_label)
+    _poll_entry(client, j, manual or polling)
+    info = batch_info(j)
+    stopped = st.session_state.get(f"errn:{name}", 0) >= MAX_POLL_ERRORS
+    if polling and ((info and is_done(j, info["state"])) or stopped):
+        st.rerun()  # fertig oder aufgegeben: ein kompletter Rerun beendet die automatische Prüfung
+    _show_job_status(j, info, polling, stopped)
+    if info:
+        show_rows(j, info["rows"])

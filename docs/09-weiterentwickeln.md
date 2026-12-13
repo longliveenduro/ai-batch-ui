@@ -109,7 +109,7 @@ pytest tests/test_background.py -k cancel  # einzelne Datei oder Namensausschnit
 | `tests/test_logs.py` | Protokoll und Fehlertexte (Issue #52): Datei, Format, Terminal, Wechsel der Datei bei Größe und Ort, ein unbeschreibbarer Ordner, Schlüssel nie im Protokoll (auch nicht im Traceback), `is_timeout()` und `error_text()` für die Fehler aller Bibliotheken, und dass die Abläufe Schritte, Statuswechsel und Fehler schreiben, aber keine Prompts und Dateiinhalte |
 | `tests/test_modules.py` | Aufbau des Pakets `aibui`: jedes Modul lässt sich einzeln importieren (keine Importzyklen), keines importiert das Hauptskript, auf Modulebene steht kein Streamlit-Aufruf |
 | `tests/test_ci.py` | prüft die GitHub-Actions-Datei: Auslöser, Befehle, Python-Versionen laut README, Rechte, `radon`-Schritt |
-| `tests/test_complexity.py` | prüft die Code-Komplexität in `src/` mit `radon` (Issue #83): kein Block über Komplexität 30 (Note D), Gesamtdurchschnitt höchstens 5 (Note A), Moduldurchschnitt höchstens 10 (Note B), Maintainability Index je Datei mindestens 20 (Note A) |
+| `tests/test_complexity.py` | prüft die Code-Komplexität in `src/` mit `radon` (Issue #83, #92): kein Block über Komplexität 20 (Note C), Gesamtdurchschnitt höchstens 5 (Note A), Moduldurchschnitt höchstens 10 (Note B), Maintainability Index je Datei mindestens 20 (Note A) |
 
 **Wie getestet wird**
 
