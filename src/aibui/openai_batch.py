@@ -100,32 +100,53 @@ def openai_error_text(err):
     return str(err)
 
 
+def _openai_output(body):
+    """Antworttext und Ablehnung aus den message-Einträgen in output als (Text, Ablehnung)."""
+    texts, refusals = [], []
+    for item in body.get("output") or ():
+        if item.get("type") != "message":
+            continue
+        for part in item.get("content") or ():
+            if part.get("type") == "output_text":
+                texts.append(part.get("text", ""))
+            elif part.get("type") == "refusal":
+                refusals.append(part.get("refusal", ""))
+    return "".join(texts), " ".join(refusals).strip()
+
+
+def _openai_finish(body):
+    """Abschlussgrund aus status und incomplete_details: STOP und MAX_TOKENS wie bei Gemini (für show_rows())."""
+    status = body.get("status")
+    if not status:  # Fehlerzeile oder Fehlerrumpf statt einer Antwort
+        return "unbekannt"
+    if status == "incomplete":
+        why = (body.get("incomplete_details") or {}).get("reason")
+        return "MAX_TOKENS" if why == "max_output_tokens" else why or status
+    return "STOP" if status == "completed" else status
+
+
+def _openai_error(o, resp, body, text, refusal, finish):
+    """Fehlertext einer Ergebniszeile, oder None bei einer regulären Antwort mit Text."""
+    err = o.get("error") or body.get("error")
+    if err:
+        return openai_error_text(err)
+    if resp.get("status_code") not in (None, 200):
+        return f"HTTP {resp['status_code']}"
+    if refusal and not text:
+        return f"Das Modell hat abgelehnt: {refusal}"
+    if not text:
+        return f"Keine Antwort (Abschlussgrund: {finish})"
+    return None
+
+
 def parse_openai_line(o, prompts) -> Row:
     """Eine Ergebniszeile des OpenAI-Batches (Ausgabe- oder Fehlerdatei) in eine Tabellenzeile (Row) überführen. OpenAI
     rechnet Denk-Token in output_tokens ein, die Zeile trennt sie: „Ausgabe“ ohne Denken."""
     key = o.get("custom_id", "?")
     resp = o.get("response") or {}
     body = resp.get("body") or {}
-    parts = [c for item in body.get("output") or [] if item.get("type") == "message" for c in item.get("content") or []]
-    text = "".join(c.get("text", "") for c in parts if c.get("type") == "output_text")
-    refusal = " ".join(c.get("refusal", "") for c in parts if c.get("type") == "refusal").strip()
-    status, why = body.get("status"), (body.get("incomplete_details") or {}).get("reason")
-    if not status:  # Fehlerzeile oder Fehlerrumpf statt einer Antwort
-        finish = "unbekannt"
-    elif status == "incomplete":
-        # wie bei Gemini „MAX_TOKENS“, damit die Warnung in show_rows() greift
-        finish = "MAX_TOKENS" if why == "max_output_tokens" else why or status
-    else:
-        finish = "STOP" if status == "completed" else status
-    err = o.get("error") or body.get("error")
-    if err:
-        err = openai_error_text(err)
-    elif resp.get("status_code") not in (None, 200):
-        err = f"HTTP {resp['status_code']}"
-    elif refusal and not text:
-        err = f"Das Modell hat abgelehnt: {refusal}"
-    elif not text:
-        err = f"Keine Antwort (Abschlussgrund: {finish})"
+    text, refusal = _openai_output(body)
+    finish = _openai_finish(body)
     usage = body.get("usage") or {}
     think = pick(usage.get("output_tokens_details") or {}, "reasoning_tokens")
     return new_row(
@@ -135,7 +156,7 @@ def parse_openai_line(o, prompts) -> Row:
         model=body.get("model") or "unbekannt",
         finish=finish,
         usage=usage,
-        error=err,
+        error=_openai_error(o, resp, body, text, refusal, finish),
         in_=pick(usage, "input_tokens"),
         cached=pick(usage.get("input_tokens_details") or {}, "cached_tokens"),
         think=think,
