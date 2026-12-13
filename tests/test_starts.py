@@ -8,10 +8,26 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from fakes import (ApiError, ClaudeError, FakeClaude, FakeDrive, FakeGemini, FakeOpenAI, InteractionsError,
-                   OpenAIError, install_drive)
-from helpers import (APP_PATH, PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, batch_entry, read_history,
-                     write_history)
+from fakes import (
+    ApiError,
+    ClaudeError,
+    FakeClaude,
+    FakeDrive,
+    FakeGemini,
+    FakeOpenAI,
+    InteractionsError,
+    OpenAIError,
+    install_drive,
+)
+from helpers import (
+    APP_PATH,
+    PROVIDER_CLAUDE,
+    PROVIDER_GEMINI,
+    PROVIDER_OPENAI,
+    batch_entry,
+    read_history,
+    write_history,
+)
 
 pytestmark = pytest.mark.usefixtures("fake_time")  # Wartezeiten kosten keine Zeit
 

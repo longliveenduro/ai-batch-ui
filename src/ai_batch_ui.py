@@ -32,17 +32,40 @@ from typing import Any
 
 import streamlit as st
 
-from aibui.config import (DEFAULT_NAME_MODEL, DEFAULT_NAME_THINK, HINT, MAX_POLL_ERRORS, MIN_OUT, MODE_BATCH, MODE_BG,
-                          NAME_SOURCE_CHARS, NAME_THINK_LEVELS, POLL_SECONDS, SEPARATOR, TABS, TALK_NEW,
-                          prepare_folders)
+from aibui.config import (
+    DEFAULT_NAME_MODEL,
+    DEFAULT_NAME_THINK,
+    HINT,
+    MAX_POLL_ERRORS,
+    MIN_OUT,
+    MODE_BATCH,
+    MODE_BG,
+    NAME_SOURCE_CHARS,
+    NAME_THINK_LEVELS,
+    POLL_SECONDS,
+    SEPARATOR,
+    TABS,
+    TALK_NEW,
+    prepare_folders,
+)
 from aibui.drive import drive_id, recent_pdfs
 from aibui.forms import FORM_KEYS, delete_entry, entry_label, generate_title, reuse_inputs, save_details
 from aibui.history import load_jobs, runtime
 from aibui.logs import error_text, log_hint, setup_logging
 from aibui.naming import default_label, label_kind, search_jobs
 from aibui.network import prefer_ipv4
-from aibui.providers import (PROVIDERS, background_providers, batch_info, check_files, entry_mode, entry_spec, is_done,
-                             make_client, naming_provider, types_overview)
+from aibui.providers import (
+    PROVIDERS,
+    background_providers,
+    batch_info,
+    check_files,
+    entry_mode,
+    entry_spec,
+    is_done,
+    make_client,
+    naming_provider,
+    types_overview,
+)
 from aibui.starts import NamingSettings, StartRequest, run_start
 from aibui.talk import entry_group, parse_conversation
 from aibui.views import effort_field, job_panel, model_field, show_costs

@@ -12,8 +12,20 @@ from decimal import Decimal as D
 
 import pytest
 
-from helpers import (PACKAGE_DIR, PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, TAB_JOBS, docs_text,
-                     finished_batch, model_field, new_app, row, type_model, write_history)
+from helpers import (
+    PACKAGE_DIR,
+    PROVIDER_CLAUDE,
+    PROVIDER_GEMINI,
+    PROVIDER_OPENAI,
+    TAB_JOBS,
+    docs_text,
+    finished_batch,
+    model_field,
+    new_app,
+    row,
+    type_model,
+    write_history,
+)
 
 ui = pytest.mark.ui
 BEFORE = date(2026, 11, 20)  # Tag vor dem Preiswechsel bei Gemini 4

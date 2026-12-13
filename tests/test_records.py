@@ -11,10 +11,26 @@ from typing import get_type_hints
 import pytest
 
 from fakes import claude_errored, make_claude_message, make_interaction, make_openai_body
-from helpers import (PACKAGE_DIR, PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, ROOT, SOURCE_FILES,
-                     background_entry, batch_entry, claude_entry, finished_background, finished_batch,
-                     finished_claude_batch, finished_openai_batch, openai_entry, read_history, row, sync_entry,
-                     write_history)
+from helpers import (
+    PACKAGE_DIR,
+    PROVIDER_CLAUDE,
+    PROVIDER_GEMINI,
+    PROVIDER_OPENAI,
+    ROOT,
+    SOURCE_FILES,
+    background_entry,
+    batch_entry,
+    claude_entry,
+    finished_background,
+    finished_batch,
+    finished_claude_batch,
+    finished_openai_batch,
+    openai_entry,
+    read_history,
+    row,
+    sync_entry,
+    write_history,
+)
 
 PROMPTS = {"prompt-1": "Frage"}
 

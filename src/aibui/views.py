@@ -20,8 +20,15 @@ from .logs import error_text
 from .models import EFFORTS_AS_OF
 from .naming import file_stem
 from .polling import is_fatal, poll_outcome
-from .pricing import (costs_caption, costs_help, costs_markdown, current_prices, default_model, model_choices,
-                      model_costs)
+from .pricing import (
+    costs_caption,
+    costs_help,
+    costs_markdown,
+    current_prices,
+    default_model,
+    model_choices,
+    model_costs,
+)
 from .providers import batch_info, cancel_batch, entry_mode, entry_provider, entry_spec, is_done, refresh
 from .records import Entry, Row
 from .talk import conversation_text, entry_group, history_turns, parse_conversation, short_prompt

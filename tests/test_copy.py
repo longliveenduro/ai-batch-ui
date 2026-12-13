@@ -13,8 +13,19 @@ import random
 
 import pytest
 
-from helpers import (TAB_JOBS, copy_buttons, copy_texts, finished_background, finished_batch, finished_claude_batch,
-                     finished_openai_batch, new_app, row, sync_entry, write_history)
+from helpers import (
+    TAB_JOBS,
+    copy_buttons,
+    copy_texts,
+    finished_background,
+    finished_batch,
+    finished_claude_batch,
+    finished_openai_batch,
+    new_app,
+    row,
+    sync_entry,
+    write_history,
+)
 
 ui = pytest.mark.ui
 

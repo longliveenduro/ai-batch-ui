@@ -19,9 +19,26 @@ from types import SimpleNamespace
 
 import pytest
 
-from helpers import (MODE_BG, PACKAGE_DIR, PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, SOURCE_FILES, TAB_JOBS,
-                     captions, click, docs_text, model_field, new_app, new_claude_app, new_openai_app, read_history,
-                     row, set_prompts, type_model)
+from helpers import (
+    MODE_BG,
+    PACKAGE_DIR,
+    PROVIDER_CLAUDE,
+    PROVIDER_GEMINI,
+    PROVIDER_OPENAI,
+    SOURCE_FILES,
+    TAB_JOBS,
+    captions,
+    click,
+    docs_text,
+    model_field,
+    new_app,
+    new_claude_app,
+    new_openai_app,
+    read_history,
+    row,
+    set_prompts,
+    type_model,
+)
 
 ui = pytest.mark.ui
 ORDER = [PROVIDER_GEMINI, PROVIDER_OPENAI, PROVIDER_CLAUDE]  # Reihenfolge der Auswahl in der Seitenleiste

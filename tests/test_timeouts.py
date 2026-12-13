@@ -16,7 +16,9 @@ import time
 import pytest
 from google import genai
 from google.genai import types
-from google.genai.client import Client as RealClient  # die echte Klasse: conftest ersetzt genai.Client durch einen Wächter
+from google.genai.client import (
+    Client as RealClient,  # die echte Klasse: conftest ersetzt genai.Client durch einen Wächter
+)
 
 from fakes import ConnectTimeout, FakeGemini, install
 from helpers import PROVIDER_GEMINI, click, new_app, read_history, set_prompts

@@ -11,10 +11,19 @@ from types import SimpleNamespace
 
 import pytest
 
-from fakes import (ApiError, ConnectTimeout, FakeClaude, FakeDrive, FakeGemini, FakeOpenAI, InteractionsError, ReadTimeout,
-                   install, install_drive)
-from helpers import (PROVIDER_GEMINI, TAB_JOBS, background_entry, batch_entry, click, new_app, set_prompts,
-                     write_history)
+from fakes import (
+    ApiError,
+    ConnectTimeout,
+    FakeClaude,
+    FakeDrive,
+    FakeGemini,
+    FakeOpenAI,
+    InteractionsError,
+    ReadTimeout,
+    install,
+    install_drive,
+)
+from helpers import PROVIDER_GEMINI, TAB_JOBS, background_entry, batch_entry, click, new_app, set_prompts, write_history
 
 PDF = "application/pdf"
 

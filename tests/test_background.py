@@ -6,9 +6,27 @@ from types import SimpleNamespace
 import pytest
 
 from fakes import ApiError, FakeGemini, InteractionsError, install, make_interaction
-from helpers import (MODE_BATCH, MODE_BG, PROVIDER_GEMINI, TAB_JOBS, TAB_NEW, background_entry, batch_entry, button,
-                     captions, click, finished_background, finished_claude_batch, finished_openai_batch, markdown,
-                     new_app, read_history, row, set_prompts, write_history)
+from helpers import (
+    MODE_BATCH,
+    MODE_BG,
+    PROVIDER_GEMINI,
+    TAB_JOBS,
+    TAB_NEW,
+    background_entry,
+    batch_entry,
+    button,
+    captions,
+    click,
+    finished_background,
+    finished_claude_batch,
+    finished_openai_batch,
+    markdown,
+    new_app,
+    read_history,
+    row,
+    set_prompts,
+    write_history,
+)
 
 pytestmark = pytest.mark.usefixtures("fake_time")  # Wiederholungspausen kosten keine Zeit
 ui = pytest.mark.ui

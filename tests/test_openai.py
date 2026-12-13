@@ -13,10 +13,31 @@ import pytest
 
 import helpers
 from fakes import FakeGemini, FakeOpenAI, OpenAIError, install, install_openai, make_openai_body
-from helpers import (APP_PATH, MODE_BATCH, PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, TAB_JOBS, TAB_NEW,
-                     batch_entry, button, captions, click, finished_batch, finished_openai_batch, markdown, model_field,
-                     new_app, new_openai_app, openai_entry, read_history, sent_to_browser, set_prompts, type_model,
-                     write_history)
+from helpers import (
+    APP_PATH,
+    MODE_BATCH,
+    PROVIDER_CLAUDE,
+    PROVIDER_GEMINI,
+    PROVIDER_OPENAI,
+    TAB_JOBS,
+    TAB_NEW,
+    batch_entry,
+    button,
+    captions,
+    click,
+    finished_batch,
+    finished_openai_batch,
+    markdown,
+    model_field,
+    new_app,
+    new_openai_app,
+    openai_entry,
+    read_history,
+    sent_to_browser,
+    set_prompts,
+    type_model,
+    write_history,
+)
 
 ui = pytest.mark.ui
 PDF = "application/pdf"

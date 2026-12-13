@@ -4,8 +4,14 @@ import logging
 import re
 from datetime import datetime
 
-from .config import (NAME_INSTRUCTION, NAME_MAX_CHARS, NAME_MAX_OUT, NAME_SOURCE_CHARS, NAME_SOURCE_PROMPTS,
-                     NAME_TIMEOUT_MS)
+from .config import (
+    NAME_INSTRUCTION,
+    NAME_MAX_CHARS,
+    NAME_MAX_OUT,
+    NAME_SOURCE_CHARS,
+    NAME_SOURCE_PROMPTS,
+    NAME_TIMEOUT_MS,
+)
 from .logs import error_text
 from .providers import PROVIDERS
 from .records import Entry

@@ -13,9 +13,23 @@ from decimal import Decimal as D
 import pytest
 
 from fakes import make_claude_message
-from helpers import (PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, TAB_JOBS, background_entry, batch_entry,
-                     captions, finished_background, finished_batch, finished_claude_batch, finished_openai_batch,
-                     new_app, row, sync_entry, write_history)
+from helpers import (
+    PROVIDER_CLAUDE,
+    PROVIDER_GEMINI,
+    PROVIDER_OPENAI,
+    TAB_JOBS,
+    background_entry,
+    batch_entry,
+    captions,
+    finished_background,
+    finished_batch,
+    finished_claude_batch,
+    finished_openai_batch,
+    new_app,
+    row,
+    sync_entry,
+    write_history,
+)
 
 ui = pytest.mark.ui
 BEFORE, CHANGE = date(2026, 11, 20), date(2026, 12, 1)  # Tag vor dem Preiswechsel bei Gemini 4 und sein erster Tag

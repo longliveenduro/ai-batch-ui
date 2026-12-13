@@ -12,9 +12,27 @@ import typing
 import pytest
 
 from fakes import FakeClaude, FakeGemini, FakeOpenAI, install, install_claude, install_openai
-from helpers import (PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, TAB_JOBS, batch_entry, button,
-                     claude_entry, click, docs_text, model_field, new_app, new_claude_app, new_openai_app,
-                     openai_entry, sent_to_browser, set_prompts, type_effort, type_model, write_history)
+from helpers import (
+    PROVIDER_CLAUDE,
+    PROVIDER_GEMINI,
+    PROVIDER_OPENAI,
+    TAB_JOBS,
+    batch_entry,
+    button,
+    claude_entry,
+    click,
+    docs_text,
+    model_field,
+    new_app,
+    new_claude_app,
+    new_openai_app,
+    openai_entry,
+    sent_to_browser,
+    set_prompts,
+    type_effort,
+    type_model,
+    write_history,
+)
 
 ui = pytest.mark.ui
 EFFORT_KEYS = {PROVIDER_GEMINI: "think", PROVIDER_OPENAI: "effort", PROVIDER_CLAUDE: "effort_claude"}

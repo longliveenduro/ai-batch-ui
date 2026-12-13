@@ -10,7 +10,7 @@ import hashlib
 import json
 import re
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -20,12 +20,46 @@ from anthropic.types.messages import MessageBatchIndividualResponse
 from pydantic import TypeAdapter, ValidationError
 
 import helpers
-from fakes import (ClaudeError, FakeClaude, FakeGemini, FakeOpenAI, batch_json, claude_errored, file_json, install,
-                   install_claude, install_openai, json_response, jsonl_response, make_claude_message, real_claude_client)
-from helpers import (MODE_BATCH, PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, TAB_JOBS, TAB_NEW, batch_entry,
-                     button, captions, claude_entry, click, finished_batch, finished_claude_batch, markdown,
-                     model_field, new_app, new_claude_app, openai_entry, read_history, sent_to_browser, set_prompts,
-                     write_history)
+from fakes import (
+    ClaudeError,
+    FakeClaude,
+    FakeGemini,
+    FakeOpenAI,
+    batch_json,
+    claude_errored,
+    file_json,
+    install,
+    install_claude,
+    install_openai,
+    json_response,
+    jsonl_response,
+    make_claude_message,
+    real_claude_client,
+)
+from helpers import (
+    MODE_BATCH,
+    PROVIDER_CLAUDE,
+    PROVIDER_GEMINI,
+    PROVIDER_OPENAI,
+    TAB_JOBS,
+    TAB_NEW,
+    batch_entry,
+    button,
+    captions,
+    claude_entry,
+    click,
+    finished_batch,
+    finished_claude_batch,
+    markdown,
+    model_field,
+    new_app,
+    new_claude_app,
+    openai_entry,
+    read_history,
+    sent_to_browser,
+    set_prompts,
+    write_history,
+)
 
 ui = pytest.mark.ui
 PDF = "application/pdf"
@@ -255,7 +289,7 @@ def test_upload_file_claude_sends_the_pdf_with_a_safe_name_the_pdf_type_and_a_li
     f = app.upload_file_claude(fake, "Buch: Teil 1.pdf", b"PDF")
     assert fake.upload_names == ["Buch- Teil 1.pdf"] and fake.upload_mimes == [PDF]
     assert fake.file_calls == [{"expires_in_seconds": 3 * 24 * 3600}]
-    assert f.expires_at is not None and f.expires_at - datetime.now(timezone.utc) > timedelta(days=2)
+    assert f.expires_at is not None and f.expires_at - datetime.now(UTC) > timedelta(days=2)
 
 
 @pytest.mark.parametrize("name", ["notiz.txt", "daten.csv", "README.md", "skript.py", "log.JSON"])
@@ -310,7 +344,7 @@ def test_upload_file_claude_uploads_again_when_the_file_would_expire_during_a_ba
     """Ein Batch läuft bis zu 24 Stunden: Eine Datei, die früher verfällt, würde ihn mit Fehlern enden lassen."""
     fake = FakeClaude()
     first = app.upload_file_claude(fake, "a.pdf", b"PDF")
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     fake.expiry[first.id] = now + timedelta(hours=40)  # lebt lange genug: wiederverwenden
     assert app.upload_file_claude(fake, "a.pdf", b"PDF").id == first.id and len(fake.uploads) == 1
     fake.expiry[first.id] = now + timedelta(hours=20)  # zu kurz: neu hochladen
@@ -320,12 +354,12 @@ def test_upload_file_claude_uploads_again_when_the_file_would_expire_during_a_ba
 def test_upload_file_claude_uploads_again_when_the_metadata_of_an_expired_file_is_still_readable(app):
     fake = FakeClaude()
     first = app.upload_file_claude(fake, "a.pdf", b"PDF")
-    fake.expiry[first.id] = datetime.now(timezone.utc) - timedelta(days=1)  # die API liefert die Metadaten noch eine Weile
+    fake.expiry[first.id] = datetime.now(UTC) - timedelta(days=1)  # die API liefert die Metadaten noch eine Weile
     assert app.upload_file_claude(fake, "a.pdf", b"PDF").id != first.id and len(fake.uploads) == 2
 
 
 def test_file_alive_needs_the_minimum_lifetime_and_accepts_files_without_expiry(app):
-    now = datetime(2026, 11, 19, 0, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 11, 19, 0, 0, tzinfo=UTC)
     assert app.file_alive(SimpleNamespace(expires_at=None), now)
     assert app.file_alive(SimpleNamespace(), now)  # ohne das Feld ebenfalls
     assert app.file_alive(SimpleNamespace(expires_at=now + timedelta(seconds=app.CLAUDE_FILE_MIN_LEFT)), now)

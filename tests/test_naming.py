@@ -10,8 +10,22 @@ from datetime import datetime
 import pytest
 
 from fakes import FakeGemini, FakeOpenAI, install, install_openai
-from helpers import (MODE_BG, PROVIDER_OPENAI, TAB_JOBS, button, captions, click, finished_batch, finished_openai_batch,
-                     new_app, new_openai_app, read_history, sent_to_browser, set_prompts, write_history)
+from helpers import (
+    MODE_BG,
+    PROVIDER_OPENAI,
+    TAB_JOBS,
+    button,
+    captions,
+    click,
+    finished_batch,
+    finished_openai_batch,
+    new_app,
+    new_openai_app,
+    read_history,
+    sent_to_browser,
+    set_prompts,
+    write_history,
+)
 
 ui = pytest.mark.ui
 PDF = "application/pdf"

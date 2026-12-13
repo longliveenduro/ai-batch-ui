@@ -5,7 +5,7 @@ Code im Test dieselben Datenformen sieht wie in der Praxis. Aufrufe werden aufge
 die App gesendet hat.
 """
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -522,7 +522,7 @@ class _ClaudeFiles:
         p.upload_names.append(filename)
         p.upload_mimes.append(mime)
         p.file_calls.append({"expires_in_seconds": expires_in_seconds})
-        created = datetime.now(timezone.utc)
+        created = datetime.now(UTC)
         obj = FileMetadata.model_validate({
             "id": f"file_fake{len(p.uploads):06d}", "type": "file", "filename": filename, "mime_type": mime,
             "size_bytes": len(data), "created_at": created.isoformat(), "downloadable": False,

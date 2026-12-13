@@ -13,8 +13,19 @@ from decimal import Decimal as D
 import pytest
 
 from fakes import FakeGemini, install
-from helpers import (PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, TAB_JOBS, click, model_field, new_app,
-                     openai_entry, set_prompts, type_model, write_history)
+from helpers import (
+    PROVIDER_CLAUDE,
+    PROVIDER_GEMINI,
+    PROVIDER_OPENAI,
+    TAB_JOBS,
+    click,
+    model_field,
+    new_app,
+    openai_entry,
+    set_prompts,
+    type_model,
+    write_history,
+)
 
 ui = pytest.mark.ui
 BEFORE, CHANGE = date(2026, 11, 20), date(2026, 12, 1)  # Tag vor dem Preiswechsel bei Gemini 4 und sein erster Tag

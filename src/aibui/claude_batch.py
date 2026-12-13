@@ -4,7 +4,7 @@ import json
 import logging
 import re
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
 from pathlib import PurePath
 
@@ -68,8 +68,8 @@ def file_alive(f, now=None):
     if expires is None:
         return True
     if expires.tzinfo is None:
-        expires = expires.replace(tzinfo=timezone.utc)
-    return expires - (now or datetime.now(timezone.utc)) >= timedelta(seconds=CLAUDE_FILE_MIN_LEFT)
+        expires = expires.replace(tzinfo=UTC)
+    return expires - (now or datetime.now(UTC)) >= timedelta(seconds=CLAUDE_FILE_MIN_LEFT)
 
 
 def upload_file_claude(client, name, data):

@@ -6,9 +6,31 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from fakes import ApiError, FakeDrive, FakeGemini, install, install_drive
-from helpers import (APP_PATH, MODE_BATCH, MODE_BG, PACKAGE, PACKAGE_DIR, PROVIDER_GEMINI, TAB_JOBS, TAB_NEW,
-                     batch_entry, button, captions, click, finished_background, finished_batch, history_path, markdown,
-                     new_app, read_history, row, set_prompts, sync_entry, type_model, write_history)
+from helpers import (
+    APP_PATH,
+    MODE_BATCH,
+    MODE_BG,
+    PACKAGE,
+    PACKAGE_DIR,
+    PROVIDER_GEMINI,
+    TAB_JOBS,
+    TAB_NEW,
+    batch_entry,
+    button,
+    captions,
+    click,
+    finished_background,
+    finished_batch,
+    history_path,
+    markdown,
+    new_app,
+    read_history,
+    row,
+    set_prompts,
+    sync_entry,
+    type_model,
+    write_history,
+)
 
 pytestmark = pytest.mark.ui
 
