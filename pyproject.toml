@@ -1,5 +1,25 @@
-# Konfiguration der Werkzeuge im Projekt (Abschnitt 9.4 und 9.5 der Doku). Bisher nur der Typprüfer pyright (Issue #72);
-# weitere Werkzeuge ergänzen hier ihren eigenen Abschnitt [tool.<name>].
+# Konfiguration der Werkzeuge im Projekt (Abschnitt 9.4 und 9.5 der Doku). Bisher der Linter ruff (Issue #59) und der
+# Typprüfer pyright (Issue #72); weitere Werkzeuge ergänzen hier ihren eigenen Abschnitt [tool.<name>].
+
+[tool.ruff]
+# Stilvorgaben aus Abschnitt 9.1, Regel 11: Zeilen bis 120 Zeichen. Ohne Pfad prüft ruff alles, was git kennt
+# (src/, tests/, scripts/); conf/ und data/ stehen in .gitignore. Ein Formatierer (ruff format, black) ist bewusst
+# nicht eingeführt: Er würde fast jede Datei umbrechen.
+line-length = 120
+# Mindestversion des Projekts (README, Abschnitt 3). Ohne die Angabe gilt die Voreinstellung der ruff-Version.
+target-version = "py312"
+# Importe aus src/ (aibui) und tests/ (helpers, fakes) sind eigener Code und stehen hinter den Fremdpaketen.
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle, Fehler: u. a. Zeilenlänge (E501) und zugewiesene Lambdas (E731)
+    "F",   # pyflakes: unbenutzte Importe und Variablen, nicht definierte Namen
+    "W",   # pycodestyle, Warnungen: Leerraum am Zeilenende, Tabulatoren
+    "I",   # isort: Reihenfolge und Gruppen der Importe
+    "B",   # flake8-bugbear: wahrscheinliche Fehler (raise ohne from, zip ohne strict)
+    "UP",  # pyupgrade: veraltete Schreibweisen (datetime.UTC statt timezone.utc)
+]
 
 [tool.pyright]
 include = ["src"]
