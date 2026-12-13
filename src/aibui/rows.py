@@ -3,11 +3,12 @@ die Sortierung. Die gemeinsame Zeilenform aller Modi und Anbieter ist Row in rec
 (parse_openai_line) und Claude (parse_claude_line) bauen ihre Zeile mit new_row()."""
 import json
 from collections.abc import Callable
+from typing import Any
 
 from .records import Row, new_row
 
 
-def pick(d, *names, default=0):
+def pick(d: Any, *names: str, default: Any = 0) -> Any:
     for n in names:
         if d.get(n) is not None:
             return d[n]

@@ -44,10 +44,11 @@ def entry_spec(j: Entry):
     return PROVIDERS[entry_provider(j)]
 
 
-def entry_mode(j: Entry):
+def entry_mode(j: Entry) -> str:
     """Betriebsart eines Eintrags: "background", "batch" oder "sync". Den synchronen Modus gibt es nicht mehr, ältere
     Einträge davon bleiben aber lesbar. Ältere Einträge haben kein Feld mode (Batch)."""
-    return j["mode"] if j.get("mode") in ("sync", "background") else "batch"
+    mode = j.get("mode")
+    return mode if mode in ("sync", "background") else "batch"
 
 
 def is_done(j: Entry, state):
@@ -79,8 +80,9 @@ def refresh(client, j: Entry):
 def batch_info(j: Entry):
     """Stand eines Batches: aus der laufenden Sitzung, sonst aus der lokalen Sicherung des Endergebnisses."""
     info = st.session_state.get("res:" + j["name"])
-    if info is None and is_done(j, j.get("state")):
-        info = {"state": j["state"], "rows": j.get("rows"), "error": j.get("error"), "model": j.get("api_model")}
+    state = j.get("state")
+    if info is None and is_done(j, state):
+        info = {"state": state, "rows": j.get("rows"), "error": j.get("error"), "model": j.get("api_model")}
     return info
 
 

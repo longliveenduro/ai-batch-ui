@@ -28,6 +28,7 @@ Aufbau:   Diese Datei enthält nur die Oberfläche (Seitenleiste, Tabs, Formular
 """
 import logging
 import os
+from typing import Any
 
 import streamlit as st
 
@@ -189,7 +190,8 @@ with tab_new:
     if spec.cache:
         st.session_state.setdefault(spec.cache.key, False)
         cache = st.checkbox(spec.cache.label, key=spec.cache.key, help=spec.cache.help)
-    st.caption((spec.background_caption if bg else spec.batch_caption).format(n=len(prompts)))
+    caption = (spec.background_caption if bg else None) or spec.batch_caption
+    st.caption(caption.format(n=len(prompts)))
 
     # Gesperrt wird nur, was sofort feststeht: die Dateien. Der Text im Feld „Prompts“ kommt erst beim Verlassen des Felds
     # oder mit Strg+Enter beim Server an. Ein Zustand, der daran hängt, liefe dem Tippen hinterher: Der Button wäre grau,
@@ -206,7 +208,7 @@ with tab_new:
                  "Ausgabe-Token", provider, "Hintergrund" if bg else "Batch", model, len(prompts), len(uploads),
                  len(drive_refs), think, int(max_out))
         step = {"text": "Bereite Anfragen vor …"}  # der Schritt, an dem ein Fehler auftritt (Issue #52)
-        status = None
+        status: Any = None  # der Statusbereich, gesetzt im with-Block unten
 
         def progress(text):
             """Zeigt den Schritt im Statusfeld und merkt ihn für die Fehlermeldung."""
@@ -266,8 +268,8 @@ with tab_jobs:
         if st.session_state.get("sel") not in opts:
             st.session_state.pop("sel", None)
         j = opts[st.selectbox("Eintrag", list(opts), key="sel")]
-        if j.get("description"):
-            st.caption(j["description"])
+        if description := j.get("description"):
+            st.caption(description)
         mode_j, grp, job_spec = entry_mode(j), entry_group(j), entry_spec(j)
         kind_txt = ((f"synchron, {grp} Prompts pro Gespräch" if grp > 1 else "synchron") if mode_j == "sync"
                     else "Hintergrund (Long Decode)" if mode_j == "background"

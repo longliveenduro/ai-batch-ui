@@ -50,6 +50,12 @@ jobs:
       - name: Tests ausführen
         run: python -m pytest
 
+      # Prüft die Typen von Einträgen (Entry) und Zeilen (Row) und aller Aufrufe, die an ihnen hängen (Issue #72).
+      # Die Einstellungen stehen in pyproject.toml, [tool.pyright].
+      - name: Typen prüfen (pyright)
+        if: always()
+        run: python -m pyright
+
       # Zeigt Funktionen ab Note C und den Maintainability Index im Log sowie in der Job-Summary;
       # bei Überschreitung der Grenzwerte bricht tests/test_complexity.py den Lauf ab.
       - name: Komplexität messen (radon)

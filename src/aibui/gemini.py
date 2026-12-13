@@ -4,6 +4,7 @@ import io
 import json
 import logging
 import time
+from typing import Any
 
 from google import genai
 from google.genai import types
@@ -86,7 +87,7 @@ def batch_part(f):
 
 
 def start_batch(client, model, files, prompts, system, think, max_out, label):
-    gen = {"max_output_tokens": int(max_out)}
+    gen: dict[str, Any] = {"max_output_tokens": int(max_out)}
     if think != "Standard":
         gen["thinking_config"] = {"thinking_level": think}
     lines, keyed = [], keyed_prompts(prompts)

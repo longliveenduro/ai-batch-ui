@@ -1,0 +1,17 @@
+# Konfiguration der Werkzeuge im Projekt (Abschnitt 9.4 und 9.5 der Doku). Bisher nur der Typprüfer pyright (Issue #72);
+# weitere Werkzeuge ergänzen hier ihren eigenen Abschnitt [tool.<name>].
+
+[tool.pyright]
+include = ["src"]
+extraPaths = ["src"]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+# Ein # pyright: ignore, das nichts mehr unterdrückt, ist ein Fehler: So bleibt jede Ausnahme begründet und aktuell.
+reportUnnecessaryTypeIgnoreComment = "error"
+# Diese Dateien haben nichts mit Eintrag und Zeile zu tun und setzen Attribute auf fremde Objekte oder greifen auf
+# Streamlit-Interna zu, was kein Typprüfer prüfen kann (Issue #72, Umfang: Einträge, Zeilen und das, was an ihnen hängt).
+ignore = [
+    "src/aibui/copy_button.py",  # st.components.v2 kennt der Typprüfer nicht
+    "src/aibui/logs.py",         # eigene Attribute an Logging-Handlern
+    "src/aibui/network.py",      # eigenes Attribut an socket.getaddrinfo
+]
