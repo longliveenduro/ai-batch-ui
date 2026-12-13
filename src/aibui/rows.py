@@ -2,6 +2,7 @@
 die Sortierung. Die gemeinsame Zeilenform aller Modi und Anbieter ist Row in records.py: Auch die Parser für OpenAI
 (parse_openai_line) und Claude (parse_claude_line) bauen ihre Zeile mit new_row()."""
 import json
+from collections.abc import Callable
 
 from .records import Row, new_row
 
@@ -37,13 +38,14 @@ def parse_line(o, prompts) -> Row:
     )
 
 
-def sort_rows(rows):
+def sort_rows(rows: list[Row]) -> list[Row]:
     """Zeilen nach der Nummer im Schlüssel ordnen (prompt-1, prompt-2, …). Ein Schlüssel ohne Nummer steht vorn."""
-    num = lambda r: int(r["key"].rsplit("-", 1)[-1]) if r["key"].rsplit("-", 1)[-1].isdigit() else 0
+    num: Callable[[Row], int] = (
+        lambda r: int(r["key"].rsplit("-", 1)[-1]) if r["key"].rsplit("-", 1)[-1].isdigit() else 0)
     return sorted(rows, key=num)
 
 
-def parse_results(raw, prompts, parse=parse_line):
+def parse_results(raw, prompts, parse=parse_line) -> list[Row]:
     return sort_rows([parse(json.loads(line), prompts) for line in raw.decode("utf-8").splitlines() if line.strip()])
 
 

@@ -11,7 +11,7 @@ from decimal import Decimal as D
 
 from .pricing import BATCH_FACTOR, current_prices, find_model, price_text, price_tier, run_day
 from .providers import PROVIDERS
-from .records import token_count
+from .records import Row, token_count
 
 MILLION = 1_000_000  # die Preise gelten je 1 Mio. Token
 
@@ -27,7 +27,7 @@ KINDS = {
 COMPARISON = {"batch": ("background", "Im Hintergrund-Modus"), "background": ("batch", "Als Batch")}
 
 
-def _cache_writes(provider, row):
+def _cache_writes(provider, row: Row):
     """Das Schreiben in den Cache einer Zeile als (Token, Token mal Preisfaktor), berechnet mit der Funktion
     cache_writes aus dem Eintrag des Anbieters in PROVIDERS (Issue #87). Hat er keine, zählt es nicht (0, 0)."""
     spec = PROVIDERS.get(provider)
@@ -37,7 +37,7 @@ def _cache_writes(provider, row):
     return spec.cache_writes(usage)
 
 
-def standard_cost(provider, row, prices):
+def standard_cost(provider, row: Row, prices):
     """Kosten einer Ergebniszeile zum Standardpreis in USD (Decimal). prices ist (Eingabe, Ausgabe, Cache) je 1 Mio.
     Token der Stufe, die zur Länge des Prompts passt (pricing.price_tier()). „Eingabe“ der Zeile schließt die Token aus
     dem Cache ein (und wo der Anbieter das Schreiben in den Cache ausweist, auch die dafür geschriebenen): Neu berechnet
@@ -50,7 +50,7 @@ def standard_cost(provider, row, prices):
     return (fresh * price_in + weight * price_in + cached * price_cache + output * price_out) / MILLION
 
 
-def _model_key(provider, table, model, api_model, rows):
+def _model_key(provider, table, model, api_model, rows: list[Row]):
     """Name des Modells eines Laufs in der Preistabelle oder None: zuerst das Modell des Eintrags, sonst das, das die
     API gemeldet hat (api_model und die Zeilen)."""
     names = dict.fromkeys(n for n in (model, api_model, *(r.get("model") for r in rows)) if isinstance(n, str))
@@ -66,7 +66,7 @@ def _comparison(spec, mode, total):
     return start, total * KINDS[other_mode][1]
 
 
-def run_costs(provider, mode, model, created, rows, api_model=None):
+def run_costs(provider, mode, model, created, rows: list[Row], api_model=None):
     """Geschätzte Kosten eines Laufs in USD oder None, wenn die Preistabelle das Modell nicht kennt. mode ist die
     Betriebsart des Eintrags (providers.entry_mode()), created sein Startzeitpunkt (der Preisstand dieses Tages gilt,
     pricing.run_day()). Das Modell ist das des Eintrags, sonst das, das die API gemeldet hat (api_model und die Zeilen):

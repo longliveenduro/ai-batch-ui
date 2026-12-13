@@ -20,6 +20,7 @@ from .polling import is_fatal, poll_outcome
 from .pricing import (costs_caption, costs_help, costs_markdown, current_prices, default_model, model_choices,
                       model_costs)
 from .providers import batch_info, cancel_batch, entry_mode, entry_provider, entry_spec, is_done, refresh
+from .records import Entry, Row
 from .talk import conversation_text, entry_group, history_turns, parse_conversation, short_prompt
 
 log = logging.getLogger(__name__)
@@ -101,7 +102,7 @@ def show_prompt(prompt):
     show_text(prompt)
 
 
-def request_details(j):
+def request_details(j: Entry):
     """Die gesendete Anfrage eines Eintrags im Wortlaut: Dateien, Systemanweisung und jeder Prompt. Funktioniert auch,
     solange noch keine Ergebnisse da sind."""
     pdfs = j.get("pdfs") or ([j["pdf"]] if j.get("pdf") else [])
@@ -119,7 +120,7 @@ def request_details(j):
         show_prompt(prompt)
 
 
-def talk_tools(j, rows, r):
+def talk_tools(j: Entry, rows: list[Row], r: Row):
     """Unter einer Antwort: „Gespräch fortsetzen“ übernimmt den Verlauf als Text ins Formular, „Verlaufstext zeigen“
     zeigt ihn zum Kopieren. Ohne Antwort (Fehler) gibt es nichts fortzusetzen."""
     turns = history_turns(j, rows, r["key"])
@@ -139,7 +140,7 @@ def talk_tools(j, rows, r):
         show_text(text)
 
 
-def _show_totals(j, rows, spec, mode):
+def _show_totals(j: Entry, rows: list[Row], spec, mode):
     """Über den Zeilen: Eingabe-Token gesamt und die geschätzten Kosten des Laufs (Issue #39). Gibt die Kosten zurück,
     None bei einem Modell ohne Preis."""
     tin, tc = sum(r["in"] for r in rows), sum(r["cached"] for r in rows)
@@ -165,7 +166,7 @@ def _finish_notes(fin, spec, mode):
         st.warning(f"Die Antwort endete mit dem Grund „{fin}“ und ist möglicherweise unvollständig.")
 
 
-def _row_caption(r, fin, costs):
+def _row_caption(r: Row, fin, costs):
     """Zeile unter einer Antwort: Modell, Ende, Token, Kosten und Dauer."""
     cost = row_cost_text(costs, r["key"])
     return (f"Modell {r.get('model', '?')}, Ende: {fin or '?'}, "
@@ -175,7 +176,7 @@ def _row_caption(r, fin, costs):
             + (f", Dauer {r['secs']} s" if r.get("secs") is not None else ""))
 
 
-def _show_row(j, rows, r, costs, spec, mode):
+def _show_row(j: Entry, rows: list[Row], r: Row, costs, spec, mode):
     """Der Inhalt einer Zeile im Aufklappfeld: Prompt auf Wunsch, Kopierknopf, Antwort oder Fehler, Hinweis zum Ende,
     Token und Kosten, Rohdaten der Nutzung, Werkzeuge zum Gespräch."""
     with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
@@ -197,7 +198,7 @@ def _show_row(j, rows, r, costs, spec, mode):
     talk_tools(j, rows, r)
 
 
-def show_rows(j, rows):
+def show_rows(j: Entry, rows: list[Row] | None):
     """Die Ergebnisse eines Eintrags: Summen, Markdown-Export (export.results_markdown) und je Zeile ein Aufklappfeld."""
     if not rows:
         return
@@ -210,7 +211,7 @@ def show_rows(j, rows):
             _show_row(j, rows, r, costs, spec, mode)
 
 
-def legacy_sync_panel(j):
+def legacy_sync_panel(j: Entry):
     """Älterer synchroner Eintrag: Den Modus gibt es nicht mehr, die gesicherten Zeilen bleiben lesbar. Ein Lauf, der in
     der Datei noch auf RUNNING steht, wurde mit der App beendet (kein Thread lebt mehr): Er gilt als unterbrochen."""
     state = "INTERRUPTED" if j.get("state", "RUNNING") == "RUNNING" else j["state"]
@@ -227,7 +228,7 @@ def legacy_sync_panel(j):
     show_rows(j, rows)
 
 
-def _cancel_button(column, client, j, label):
+def _cancel_button(column, client, j: Entry, label):
     """Knopf „Batch abbrechen“ bzw. „Läufe abbrechen“: fordert den Abbruch beim Anbieter an und zeigt das Ergebnis."""
     if not column.button(label, key="cx:" + j["name"], disabled=client is None):
         return
@@ -239,7 +240,7 @@ def _cancel_button(column, client, j, label):
         st.error(f"Abbruch fehlgeschlagen: {error_text(e)}")
 
 
-def _poll_entry(client, j, active):
+def _poll_entry(client, j: Entry, active):
     """Status und Ergebnisse beim Anbieter abrufen (refresh). Was auf den Abruf folgt, entscheidet poll_outcome()
     (polling.py), hier stehen der Zähler im Session State (errn:<name>), der Fehlertext (err:<name>) und das Protokoll."""
     if not active or client is None:
@@ -260,7 +261,7 @@ def _poll_entry(client, j, active):
         st.session_state[f"err:{name}"] = error_text(error)
 
 
-def _show_job_status(j, info, polling, stopped):
+def _show_job_status(j: Entry, info, polling, stopped):
     """Statuszeilen vor den Ergebnissen: Prüfintervall, letzter Abruffehler und Stand des Eintrags."""
     name = j["name"]
     if polling:
@@ -279,7 +280,7 @@ def _show_job_status(j, info, polling, stopped):
         st.error(info["error"])
 
 
-def job_panel(client, j, polling):
+def job_panel(client, j: Entry, polling):
     """Status und Ergebnisse. Mit polling=True prüft das Fragment alle POLL_SECONDS Sekunden neu."""
     if st.toggle("Gesendete Anfrage im Detail", key="detail:" + j["name"],
                  help=("Dateien, Systemanweisung und jeden Prompt im Wortlaut, "

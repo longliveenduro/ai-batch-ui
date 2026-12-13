@@ -4,11 +4,13 @@ import json
 import os
 import threading
 import time
+from collections.abc import Callable
 from types import SimpleNamespace
 
 import streamlit as st
 
 from .config import DATA_DIR, HISTORY
+from .records import Entry
 
 
 @st.cache_resource(show_spinner=False)
@@ -17,7 +19,7 @@ def runtime():
     return SimpleNamespace(lock=threading.Lock())
 
 
-def load_jobs():
+def load_jobs() -> list[Entry]:
     if not HISTORY.exists():
         return []
     try:
@@ -27,7 +29,7 @@ def load_jobs():
         return []
 
 
-def mutate_jobs(lock, change):
+def mutate_jobs(lock, change: Callable[[list[Entry]], None]) -> None:
     """Verlauf unter Sperre lesen, mit change(jobs) ändern und atomar zurückschreiben (auch aus Threads nutzbar)."""
     with lock:
         DATA_DIR.mkdir(parents=True, exist_ok=True)

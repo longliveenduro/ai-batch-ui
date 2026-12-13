@@ -11,7 +11,7 @@ from datetime import datetime
 from .config import BG_RUNNING
 from .files import file_mime, mime_kind
 from .logs import error_text
-from .records import keyed_prompts
+from .records import Entry, Row, keyed_prompts
 from .rows import as_dict, parse_interaction
 
 log = logging.getLogger(__name__)
@@ -102,7 +102,7 @@ def start_background(client, model, files, prompts, system, think,
     return f"bg-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:4]}", keyed, started
 
 
-def fetch_background(client, j, known=None):
+def fetch_background(client, j: Entry, known: list[Row] | None = None):
     """Stand eines Hintergrund-Eintrags als (state, rows, error, api_model), wie bei den Batches. Je Prompt wird die
     Interaktion abgefragt. Zeilen aus known (frühere Abfrage) sind beendet und werden nicht erneut geladen. Zeilen
     erscheinen, sobald ihre Interaktion beendet ist. state ist in_progress, solange eine läuft, danach completed
@@ -135,7 +135,7 @@ def fetch_background(client, j, known=None):
     return "completed", ordered, None, api_model
 
 
-def cancel_background(client, j):
+def cancel_background(client, j: Entry):
     """Alle Läufe eines Eintrags abbrechen. Beendete lassen sich nicht abbrechen: Ihre Fehler zählen nur, wenn gar
     kein Abbruch gelang."""
     ids = list(j["interactions"].values())

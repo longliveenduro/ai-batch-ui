@@ -11,7 +11,7 @@ from google.genai import types
 from .config import DATA_DIR, FILE_POLL_SECONDS, FILE_PROCESSING_SECONDS, FILES_DB, GEMINI_TIMEOUT_MS
 from .files import file_info, file_mime
 from .logs import error_text, size_text
-from .records import keyed_prompts
+from .records import Entry, keyed_prompts
 from .rows import parse_results
 
 log = logging.getLogger(__name__)
@@ -107,7 +107,7 @@ def start_batch(client, model, files, prompts, system, think, max_out, label):
     return job, keyed
 
 
-def fetch_gemini_batch(client, j):
+def fetch_gemini_batch(client, j: Entry):
     """Stand eines Gemini-Batches als (Status, Zeilen, Fehlertext, Modell), wie bei OpenAI und Claude. Erst wenn er
     erfolgreich endet, werden die Ergebnisse aus der Ausgabedatei geladen."""
     job = client.batches.get(name=j["name"])
@@ -117,6 +117,6 @@ def fetch_gemini_batch(client, j):
     return state, rows, (str(job.error) if job.error else None), job.model
 
 
-def cancel_gemini_batch(client, j):
+def cancel_gemini_batch(client, j: Entry):
     """Einen Gemini-Batch abbrechen."""
     client.batches.cancel(name=j["name"])

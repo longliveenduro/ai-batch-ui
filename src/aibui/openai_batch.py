@@ -8,7 +8,7 @@ import time
 from .config import DATA_DIR, OPENAI_ENDPOINT, OPENAI_FILE_TTL, OPENAI_FILES_DB
 from .files import file_info
 from .logs import error_text, size_text
-from .records import Row, keyed_prompts, new_row
+from .records import Entry, Row, keyed_prompts, new_row
 from .rows import parse_results, pick
 
 log = logging.getLogger(__name__)
@@ -164,7 +164,7 @@ def parse_openai_line(o, prompts) -> Row:
     )
 
 
-def fetch_openai_batch(client, j):
+def fetch_openai_batch(client, j: Entry):
     """Stand eines OpenAI-Batches als (Status, Zeilen, Fehlertext, Modell). Hat er einen Endzustand, werden Ausgabe- und
     Fehlerdatei geladen. Bei Ablauf oder Abbruch enthalten sie die bis dahin fertigen Antworten und die Fehler."""
     b = client.batches.retrieve(j["name"])
@@ -179,6 +179,6 @@ def fetch_openai_batch(client, j):
     return b.status, rows, "; ".join(errors) or None, b.model
 
 
-def cancel_openai_batch(client, j):
+def cancel_openai_batch(client, j: Entry):
     """Einen OpenAI-Batch abbrechen (Status cancelling, danach cancelled)."""
     client.batches.cancel(j["name"])

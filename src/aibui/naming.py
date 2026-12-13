@@ -8,6 +8,7 @@ from .config import (NAME_INSTRUCTION, NAME_MAX_CHARS, NAME_MAX_OUT, NAME_SOURCE
                      NAME_TIMEOUT_MS)
 from .logs import error_text
 from .providers import PROVIDERS
+from .records import Entry
 from .talk import parse_conversation
 
 log = logging.getLogger(__name__)
@@ -90,21 +91,21 @@ def choose_label(typed, kind, prompts, get_client, model, think, auto=True):
     return name, True, None
 
 
-def entry_text(x):
+def entry_text(x: Entry):
     """Alles, was die Suche durchsucht, klein geschrieben: Name, Beschreibung, ID, Dateinamen und Prompts eines
     Eintrags. Ältere Einträge ohne Beschreibung oder Dateien sind erlaubt."""
     parts = [x.get("label"), x.get("description"), x.get("name"), x.get("pdf"), *(x.get("prompts") or {}).values()]
     return "\n".join(str(p) for p in parts if p).casefold()
 
 
-def matches(x, query):
+def matches(x: Entry, query):
     """Passt der Eintrag zur Suche? Jedes Wort der Suche muss vorkommen (Groß- und Kleinschreibung und Reihenfolge sind
     egal). Eine leere Suche passt auf jeden Eintrag."""
     text = entry_text(x)
     return all(word in text for word in query.casefold().split())
 
 
-def search_jobs(jobs, query):
+def search_jobs(jobs: list[Entry], query) -> list[Entry]:
     """Die Einträge, die zur Suche passen, in der Reihenfolge des Verlaufs."""
     return [x for x in jobs if matches(x, query)]
 
