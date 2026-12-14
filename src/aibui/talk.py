@@ -32,7 +32,8 @@ def conversation_text(turns, new_prompt=""):
 
 def parse_conversation(text):
     """Gegenstück zu conversation_text(): ([(Prompt, Antwort), …], neuer Prompt), wenn text einen Gesprächsverlauf
-    enthält, sonst ([], text). Ist der Aufbau durcheinander (z. B. von Hand bearbeitet), gilt text als gewöhnlicher Prompt."""
+    enthält, sonst ([], text). Ist der Aufbau durcheinander (z. B. von Hand bearbeitet), gilt text als gewöhnlicher
+    Prompt."""
     after = {"begin": ("mine",), "mine": ("yours",), "yours": ("mine", "end"), "end": ("new",)}
     turns, prompt, state, pos, end = [], "", None, 0, None
     for m in TALK_MARK.finditer(text):

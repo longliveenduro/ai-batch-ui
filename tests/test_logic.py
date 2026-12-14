@@ -426,7 +426,8 @@ def test_history_turns_includes_the_earlier_rounds_of_the_same_conversation(app)
 
 
 def test_history_turns_of_an_old_chat_entry_is_the_whole_run(app):
-    entry = {"name": "e", "mode": "sync", "chat": True, "prompts": {"prompt-1": "P1", "prompt-2": "P2", "prompt-3": "P3"}}
+    entry = {"name": "e", "mode": "sync", "chat": True,
+             "prompts": {"prompt-1": "P1", "prompt-2": "P2", "prompt-3": "P3"}}
     assert app.history_turns(entry, talk_rows(entry), "prompt-3") == [("P1", "A1"), ("P2", "A2"), ("P3", "A3")]
 
 

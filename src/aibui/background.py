@@ -1,8 +1,8 @@
-"""Hintergrund-Modus (nur Gemini): Jeder Prompt läuft als Interaktion mit background=true auf Googles Servern (Interactions
-API). Nur so geht Long Decode über 65.536 Ausgabe-Token: Die Server setzen die Antwort in Schritten zu je 64K Token fort
-(bis 1.048.576 Token minus Eingabe) und fügen sie zu einer Antwort zusammen. Die App muss dafür nicht laufen. Sie fragt wie
-bei einem Batch nur den Stand ab. Die Batch API kennt kein Long Decode, die Interactions API keinen Batch-Rabatt: Es gilt
-der Standardpreis. Kein Streamlit-Aufruf in diesem Modul."""
+"""Hintergrund-Modus (nur Gemini): Jeder Prompt läuft als Interaktion mit background=true auf Googles Servern
+(Interactions API). Nur so geht Long Decode über 65.536 Ausgabe-Token: Die Server setzen die Antwort in Schritten zu je
+64K Token fort (bis 1.048.576 Token minus Eingabe) und fügen sie zu einer Antwort zusammen. Die App muss dafür nicht
+laufen. Sie fragt wie bei einem Batch nur den Stand ab. Die Batch API kennt kein Long Decode, die Interactions API
+keinen Batch-Rabatt: Es gilt der Standardpreis. Kein Streamlit-Aufruf in diesem Modul."""
 import logging
 import time
 import uuid

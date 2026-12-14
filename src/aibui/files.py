@@ -1,9 +1,9 @@
 """Dateien als Eingabe (Issue #16): Welche Typen die App annimmt und mit welchem MIME-Typ jede Datei zum Anbieter geht.
 Kein Streamlit-Aufruf und kein SDK in diesem Modul.
 
-Der Typ einer Datei folgt aus ihrer Endung (FILE_TYPES), nicht aus dem, was der Browser meldet: Das ist auf jedem Rechner
-gleich und ohne Zufall prüfbar. Die Art der Datei (document, image, audio, video) entscheidet, als welcher Teil sie in der
-Anfrage steht. Textdateien (TEXT_EXTENSIONS) sind Dokumente mit dem MIME-Typ text/plain.
+Der Typ einer Datei folgt aus ihrer Endung (FILE_TYPES), nicht aus dem, was der Browser meldet: Das ist auf jedem
+Rechner gleich und ohne Zufall prüfbar. Die Art der Datei (document, image, audio, video) entscheidet, als welcher Teil
+sie in der Anfrage steht. Textdateien (TEXT_EXTENSIONS) sind Dokumente mit dem MIME-Typ text/plain.
 
 Welche Arten und Endungen ein Anbieter annimmt, steht nicht hier, sondern in dessen Beschreibung (providers.PROVIDERS,
 Felder kinds und excluded, Issue #86), und die Prüfung dazu (check_files(), types_overview()) liegt in providers.py: Sie

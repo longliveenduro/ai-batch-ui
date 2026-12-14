@@ -1,10 +1,11 @@
-"""Tests der Modelltabelle (Issue #64) und der Modell-Combobox (Issue #11): Die Tabelle models.MODELS hat je Modell einen
-Eintrag mit Anbieter, Preisen, Denktiefen und dem Kennzeichen „bestes Modell“. Die Liste der Modelle im Feld „Modell“
-kommt aus ihr, das teuerste steht vorn, und ein anderer Name lässt sich eintippen. Vorausgewählt ist das beste Modell
-des Anbieters (Issue #45), nicht das erste.
+"""Tests der Modelltabelle (Issue #64) und der Modell-Combobox (Issue #11): Die Tabelle models.MODELS hat je Modell
+einen Eintrag mit Anbieter, Preisen, Denktiefen und dem Kennzeichen „bestes Modell“. Die Liste der Modelle im Feld
+„Modell“ kommt aus ihr, das teuerste steht vorn, und ein anderer Name lässt sich eintippen. Vorausgewählt ist das beste
+Modell des Anbieters (Issue #45), nicht das erste.
 
 Die Preise und die Reihenfolge in den Tests sind die der Preisseiten (Stand PRICES_AS_OF, Quellen in der README,
-Abschnitt 12). Ob sie heute noch stimmen, prüft kein Test. Welche Denktiefen die Modelle kennen, hält test_efforts.py fest.
+Abschnitt 12). Ob sie heute noch stimmen, prüft kein Test. Welche Denktiefen die Modelle kennen, hält test_efforts.py
+fest.
 """
 import dataclasses
 from datetime import date
@@ -35,7 +36,8 @@ KEYS = {PROVIDER_GEMINI: "model_gemini", PROVIDER_OPENAI: "model_openai", PROVID
 # Die besten Modelle laut Issue #45 (Stand 26.11.2026). Bewusst nicht aus models.MODELS gelesen: Der Test hält fest,
 # was das Issue verlangt. Eine Änderung des Kennzeichens fällt so auf und gehört hier bewusst nachgezogen.
 BEST = {PROVIDER_GEMINI: "gemini-4-carbon", PROVIDER_OPENAI: "gpt-6.2-astra", PROVIDER_CLAUDE: "claude-fable-5-2"}
-PREFIXES = {PROVIDER_GEMINI: "gemini-", PROVIDER_OPENAI: "gpt-", PROVIDER_CLAUDE: "claude-"}  # womit ihre Namen beginnen
+# womit ihre Namen beginnen
+PREFIXES = {PROVIDER_GEMINI: "gemini-", PROVIDER_OPENAI: "gpt-", PROVIDER_CLAUDE: "claude-"}
 
 
 # ---------- Die Tabelle (Aufbau, Issue #64) ----------
@@ -68,9 +70,11 @@ def test_the_prices_of_every_model_make_sense(models):
         assert all(isinstance(since, date) for since in starts), model.name
         for period in periods:
             bounds = [t.up_to for t in period.tiers]
-            assert bounds[-1] is None and None not in bounds[:-1] and bounds[:-1] == sorted(set(bounds[:-1])), model.name
+            assert (bounds[-1] is None and None not in bounds[:-1]
+                    and bounds[:-1] == sorted(set(bounds[:-1]))), model.name
             for tier in period.tiers:
-                assert all(isinstance(x, D) for x in (tier.input, tier.output, tier.cache)), f"{model.name}: kein Decimal"
+                assert all(isinstance(x, D) for x in (tier.input, tier.output, tier.cache)), (
+                    f"{model.name}: kein Decimal")
                 assert 0 < tier.cache < tier.input < tier.output, f"{model.name}: Die Preise ergeben keinen Sinn"
 
 
@@ -277,7 +281,8 @@ def test_a_typed_model_is_kept_and_stays_in_the_list_until_another_one_is_picked
     listed = pricing.model_choices(provider)
     type_model(at, KEYS[provider], typed)
     assert not at.exception
-    assert model_field(at).value == typed and model_field(at).options == listed + [typed]  # der eigene Name steht hinten
+    # der eigene Name steht hinten
+    assert model_field(at).value == typed and model_field(at).options == listed + [typed]
     at.run()  # ein weiterer Lauf ändert nichts
     assert not at.exception and model_field(at).value == typed and model_field(at).options == listed + [typed]
     model_field(at).set_value(listed[1])

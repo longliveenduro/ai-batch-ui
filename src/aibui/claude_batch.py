@@ -24,7 +24,8 @@ CLAUDE_DONE = frozenset({"ended"})
 # Das Schreiben in den Cache kostet bei Claude ein Vielfaches des Eingabepreises, je nach Lebensdauer der Cache-Marke
 # (die App nutzt CLAUDE_CACHE_TTL, ein Test prüft, dass sie hier steht). Der Batch-Rabatt gilt zusätzlich (Issue #39).
 CLAUDE_CACHE_WRITE = {"5m": D("1.25"), "1h": D("2")}
-FINISH_REASONS = {"end_turn": "STOP", "max_tokens": "MAX_TOKENS"}  # wie bei Gemini, damit die Warnung in show_rows() greift
+# wie bei Gemini, damit die Warnung in show_rows() greift
+FINISH_REASONS = {"end_turn": "STOP", "max_tokens": "MAX_TOKENS"}
 NOT_PROCESSED = {  # Ergebnisarten ohne Antwort und ohne Kosten
     "canceled": "Abgebrochen, bevor die Anfrage bearbeitet wurde (wird nicht berechnet).",
     "expired": "Abgelaufen: Der Batch erreichte das 24-Stunden-Limit, bevor die Anfrage bearbeitet wurde "
@@ -61,9 +62,9 @@ def claude_mime(name):
 
 
 def file_alive(f, now=None):
-    """Lebt die Datei bei Anthropic noch mindestens CLAUDE_FILE_MIN_LEFT Sekunden? Ohne Ablaufzeit gilt sie als lebendig.
-    Die Metadaten einer abgelaufenen Datei liefert die API noch eine Weile, darum genügt es nicht, dass die Abfrage
-    gelingt."""
+    """Lebt die Datei bei Anthropic noch mindestens CLAUDE_FILE_MIN_LEFT Sekunden? Ohne Ablaufzeit gilt sie als
+    lebendig. Die Metadaten einer abgelaufenen Datei liefert die API noch eine Weile, darum genügt es nicht, dass die
+    Abfrage gelingt."""
     expires = getattr(f, "expires_at", None)
     if expires is None:
         return True
@@ -99,8 +100,8 @@ def upload_file_claude(client, name, data):
 
 
 def claude_file_part(f):
-    """Block einer Messages-Anfrage für eine hochgeladene Datei: Bilder als image-Block, alles andere als document-Block.
-    Die Datei steht als file_id darin."""
+    """Block einer Messages-Anfrage für eine hochgeladene Datei: Bilder als image-Block, alles andere als
+    document-Block. Die Datei steht als file_id darin."""
     kind = "image" if (getattr(f, "mime_type", None) or "").startswith("image/") else "document"
     return {"type": kind, "source": {"type": "file", "file_id": f.id}}
 
@@ -123,8 +124,8 @@ def claude_request(model, files, prompt, system, effort, max_out, cache=False):
 
 
 def start_claude_batch(client, model, files, prompts, system, effort, max_out, cache=False):
-    """Anfragen bauen (je Prompt eine), zur Kontrolle als JSONL ablegen und den Batch anlegen. Gibt (Batch-ID, Prompts je
-    Schlüssel) zurück. Die Message Batches API kennt keinen Namen für den Batch, der Name bleibt lokal."""
+    """Anfragen bauen (je Prompt eine), zur Kontrolle als JSONL ablegen und den Batch anlegen. Gibt (Batch-ID, Prompts
+    je Schlüssel) zurück. Die Message Batches API kennt keinen Namen für den Batch, der Name bleibt lokal."""
     requests, keyed = [], keyed_prompts(prompts)
     for key, p in keyed.items():
         requests.append({"custom_id": key, "params": claude_request(model, files, p, system, effort, max_out, cache)})
@@ -154,7 +155,8 @@ def claude_refusal_text(message):
     """Text zu einer Antwort, die das Modell abgelehnt hat (stop_reason refusal): Kategorie und Erklärung, soweit da."""
     details = message.get("stop_details") or {}
     category = f" (Kategorie: {details['category']})" if details.get("category") else ""
-    return f"Das Modell hat abgelehnt{category}" + (f": {details['explanation']}" if details.get("explanation") else ".")
+    return (f"Das Modell hat abgelehnt{category}"
+            + (f": {details['explanation']}" if details.get("explanation") else "."))
 
 
 def claude_finish(kind: str | None, stop: str | None) -> str:
@@ -206,9 +208,9 @@ def parse_claude_line(o, prompts) -> Row:
 
 
 def fetch_claude_batch(client, j: Entry):
-    """Stand eines Claude-Batches als (Status, Zeilen, Fehlertext, Modell). Erst wenn er endet (processing_status ended),
-    werden die Ergebnisse geladen: Sie enthalten je Anfrage die Antwort, den Fehler oder den Hinweis auf Abbruch oder
-    Ablauf. Die Message Batches API kennt keinen Fehler für den ganzen Batch, darum bleibt der Fehlertext leer. Das
+    """Stand eines Claude-Batches als (Status, Zeilen, Fehlertext, Modell). Erst wenn er endet (processing_status
+    ended), werden die Ergebnisse geladen: Sie enthalten je Anfrage die Antwort, den Fehler oder den Hinweis auf Abbruch
+    oder Ablauf. Die Message Batches API kennt keinen Fehler für den ganzen Batch, darum bleibt der Fehlertext leer. Das
     Modell steht erst in den Antworten."""
     b = client.messages.batches.retrieve(j["name"])
     rows = None

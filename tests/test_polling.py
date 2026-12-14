@@ -53,7 +53,8 @@ def test_a_transient_error_is_reported_and_counted(app, error):
 
 
 def test_the_counter_at_the_limit_gives_up(app):
-    """Grenze: Der 2. Fehler in Folge wird noch gemeldet, der 3. (= MAX_POLL_ERRORS) gibt auf, auch ein weiterer danach."""
+    """Grenze: Der 2. Fehler in Folge wird noch gemeldet, der 3. (= MAX_POLL_ERRORS) gibt auf, auch ein weiterer
+    danach."""
     error = HttpError("überlastet", status_code=503)
     assert app.MAX_POLL_ERRORS == 3
     assert app.poll_outcome(app.MAX_POLL_ERRORS - 2, error) == ("melden", 2)

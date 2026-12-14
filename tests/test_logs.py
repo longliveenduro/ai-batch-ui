@@ -1,9 +1,9 @@
 """Protokoll und Fehlertexte (Issue #52, logs.py).
 
-Bis dahin schrieb die App kein Protokoll: Was schiefging, stand kurz in der Oberfläche und war mit dem nächsten Rerun weg,
-und hing ein Start, gab es keinen Anhaltspunkt, wo. Jetzt schreibt sie in data/logs/ai-batch-ui.log und in das Terminal,
-in dem streamlit run läuft: die Schritte, Größen, Zeiten, Statuswechsel und jeden Fehler samt Traceback, aber nie Prompts,
-Dateiinhalte oder Schlüssel.
+Bis dahin schrieb die App kein Protokoll: Was schiefging, stand kurz in der Oberfläche und war mit dem nächsten Rerun
+weg, und hing ein Start, gab es keinen Anhaltspunkt, wo. Jetzt schreibt sie in data/logs/ai-batch-ui.log und in das
+Terminal, in dem streamlit run läuft: die Schritte, Größen, Zeiten, Statuswechsel und jeden Fehler samt Traceback, aber
+nie Prompts, Dateiinhalte oder Schlüssel.
 """
 import logging
 import re
@@ -154,7 +154,8 @@ def test_no_key_reaches_the_file_not_even_in_a_traceback(app, home):
     for secret in (GOOGLE_KEY, OPENAI_KEY, ANTHROPIC_KEY, GOOGLE_TOKEN, BEARER, "abcdEFGH1234ijkl"):
         assert secret not in text
     assert text.count("***") == 5  # zwei in der Meldung, drei im Text des Fehlers
-    assert "Traceback (most recent call last)" in text and "RuntimeError: 401 bei *** mit *** und der Kopfzeile ***" in text
+    assert ("Traceback (most recent call last)" in text
+            and "RuntimeError: 401 bei *** mit *** und der Kopfzeile ***" in text)
 
 
 # ---------- Fehlertexte ----------
@@ -215,7 +216,8 @@ def test_a_cycle_in_the_causes_does_not_loop_forever(app):
 
 
 def test_only_a_timeout_while_connecting_is_a_connect_timeout(app):
-    assert app.is_connect_timeout(ConnectTimeout()) and app.is_connect_timeout(chained(APITimeoutError(), ConnectTimeout()))
+    assert (app.is_connect_timeout(ConnectTimeout())
+            and app.is_connect_timeout(chained(APITimeoutError(), ConnectTimeout())))
     assert not app.is_connect_timeout(ReadTimeout()) and not app.is_connect_timeout(ValueError("x"))
 
 
@@ -227,7 +229,8 @@ def test_a_timeout_gets_a_sentence_instead_of_two_words(app):
 
 def test_a_timeout_while_connecting_points_to_ipv6(app):
     text = app.error_text(ConnectTimeout())
-    assert text.startswith("Zeitüberschreitung (ConnectTimeout)") and "IPv6 und IPv4" in text and "README, Abschnitt 10" in text
+    assert (text.startswith("Zeitüberschreitung (ConnectTimeout)") and "IPv6 und IPv4" in text
+            and "README, Abschnitt 10" in text)
     assert "IPv6" in app.error_text(chained(APITimeoutError("Request timed out."), ConnectTimeout()))
 
 
@@ -324,7 +327,8 @@ def test_a_failing_poll_is_logged_with_its_traceback(use_fake, home):
     at = new_app(TAB_JOBS)
     at.run()
     text = log_text(home)
-    assert "WARNING aibui.views: Abruf von batches/abc123def456 fehlgeschlagen (1. Fehler in Folge): 503 überlastet" in text
+    assert ("WARNING aibui.views: Abruf von batches/abc123def456 fehlgeschlagen (1. Fehler in Folge): "
+            "503 überlastet") in text
     assert "ApiError: 503 überlastet" in text  # mit Traceback (exc_info)
     at.run()
     at.run()
@@ -393,7 +397,8 @@ def test_openai_uploads_and_batches_are_logged(app, home, caplog):
     lines = messages(caplog, "aibui.openai_batch")
     assert lines[0] == "OpenAI: lade „buch.pdf“ hoch (application/pdf, 10 B)"
     assert lines[1].startswith("OpenAI: „buch.pdf“ ist oben (")
-    assert lines[2].startswith("OpenAI: „kopie.pdf“ liegt schon bei OpenAI (") and lines[2].endswith("), wird wiederverwendet")
+    assert (lines[2].startswith("OpenAI: „kopie.pdf“ liegt schon bei OpenAI (")
+            and lines[2].endswith("), wird wiederverwendet"))
     assert re.fullmatch(r"OpenAI: lade 2 Anfrage\(n\) als requests_openai_\d+\.jsonl hoch \(\d+ B\)", lines[3])
     assert lines[4].startswith("OpenAI: Batch angelegt: batch_fake000001 (Modell gpt-6-astra, Anfragen in ")
 
@@ -419,7 +424,8 @@ def test_a_file_that_is_gone_at_the_provider_is_logged_before_it_is_uploaded_aga
     with caplog.at_level(logging.INFO, logger="aibui"):
         app.upload_file(fake, "buch.pdf", b"%PDF")
     lines = messages(caplog, "aibui.gemini")
-    assert lines[0] == "Gemini: Die gemerkte Datei files/pdf1 zu „buch.pdf“ ist nicht abrufbar (404 abgelaufen), sie wird neu hochgeladen"
+    assert lines[0] == ("Gemini: Die gemerkte Datei files/pdf1 zu „buch.pdf“ ist nicht abrufbar (404 abgelaufen), "
+                        "sie wird neu hochgeladen")
     assert lines[1].startswith("Gemini: lade „buch.pdf“ hoch")
 
 
@@ -459,11 +465,13 @@ def test_a_vanished_interaction_is_logged_as_a_warning(app, home, caplog):
     fake = FakeGemini(interaction_results=[InteractionsError(404, "nicht gefunden"), {}])
     with caplog.at_level(logging.WARNING, logger="aibui"):
         app.fetch_background(fake, background_entry())
-    assert messages(caplog, "aibui.background") == ["Gemini: Die Interaktion v1_fake000001 gibt es bei Google nicht mehr (404)"]
+    assert messages(caplog, "aibui.background") == [
+        "Gemini: Die Interaktion v1_fake000001 gibt es bei Google nicht mehr (404)"]
 
 
 def test_a_drive_download_is_logged_without_its_content(app, home, monkeypatch, caplog):
     install_drive(monkeypatch, home, FakeDrive({"id-pdf": ("Buch.pdf", "application/pdf", b"PDF-BYTES")}))
     with caplog.at_level(logging.INFO, logger="aibui"):
         app.drive_fetch("id-pdf")
-    assert messages(caplog, "aibui.drive") == ["Drive: lade „Buch.pdf“ (application/pdf)", "Drive: „Buch.pdf“ geladen (9 Byte)"]
+    assert messages(caplog, "aibui.drive") == ["Drive: lade „Buch.pdf“ (application/pdf)",
+                                               "Drive: „Buch.pdf“ geladen (9 Byte)"]

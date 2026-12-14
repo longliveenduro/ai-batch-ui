@@ -180,7 +180,8 @@ class _Interactions:
     def get(self, id, **kwargs):
         p = self.p
         p.interaction_gets.append(id)
-        n = int(id.rsplit("fake", 1)[1]) - 1  # die Nummer steckt in der ID (auch bei Einträgen, die nur im Verlauf stehen)
+        # die Nummer steckt in der ID (auch bei Einträgen, die nur im Verlauf stehen)
+        n = int(id.rsplit("fake", 1)[1]) - 1
         item = p.interaction_results[n] if n < len(p.interaction_results) else {}
         if isinstance(item, Exception):
             raise item
@@ -329,7 +330,8 @@ def make_openai_body(text="Antwort", *, status="completed", incomplete=None, inp
     return {
         "id": "resp_fake", "object": "response", "created_at": 1790000000, "status": status, "model": model,
         "output": [{"id": "rs_fake", "type": "reasoning", "summary": []},
-                   {"id": "msg_fake", "type": "message", "role": "assistant", "status": "completed", "content": content}],
+                   {"id": "msg_fake", "type": "message", "role": "assistant", "status": "completed",
+                    "content": content}],
         "usage": {"input_tokens": input_tokens,
                   "input_tokens_details": {"cached_tokens": cached, "cache_write_tokens": 0},
                   "output_tokens": output, "output_tokens_details": {"reasoning_tokens": reasoning},
@@ -483,8 +485,8 @@ class ClaudeError(Exception):
 
 def make_claude_message(text="Antwort", *, stop_reason="end_turn", input_tokens=100, cache_read=0, cache_creation=0,
                         thinking=10, output=25, model="claude-sonnet-5-5", refusal=None):
-    """Antwort (Message) einer Anfrage im Claude-Batch, wie sie in den Ergebnissen steckt. output zählt wie bei Claude die
-    Denk-Token mit, thinking sagt, wie viele davon. input_tokens zählt wie dort nur die Token ohne Cache. refusal
+    """Antwort (Message) einer Anfrage im Claude-Batch, wie sie in den Ergebnissen steckt. output zählt wie bei Claude
+    die Denk-Token mit, thinking sagt, wie viele davon. input_tokens zählt wie dort nur die Token ohne Cache. refusal
     ({"category": …, "explanation": …}) macht daraus eine abgelehnte Antwort. Gültig nach dem Schema des SDK
     (anthropic.types.Message), das prüft ein Test."""
     content = [{"type": "thinking", "thinking": "Überlegung", "signature": "sig-fake"}]
@@ -575,7 +577,8 @@ class _ClaudeBatches:
         keys = [r["custom_id"] for r in p.batch_requests]
         kinds = [p.failing[k]["type"] for k in keys if k in p.failing]
         counts = {"processing": 0 if ended else len(keys), "succeeded": len(keys) - len(kinds) if ended else 0,
-                  "errored": kinds.count("errored") if ended else 0, "canceled": kinds.count("canceled") if ended else 0,
+                  "errored": kinds.count("errored") if ended else 0,
+                  "canceled": kinds.count("canceled") if ended else 0,
                   "expired": kinds.count("expired") if ended else 0}
         return MessageBatch.model_validate({
             "id": batch_id, "type": "message_batch", "processing_status": status, "request_counts": counts,

@@ -74,8 +74,8 @@ def generate_name(client, prompts, model, think):
 
 
 def choose_label(typed, kind, prompts, get_client, model, think, auto=True):
-    """Name für einen neuen Eintrag als (Name, erzeugt, Fehlertext). Ein eingetippter Name gilt immer. Ist das Feld leer,
-    erzeugt bei auto das Modell den Namen aus den Prompts, sonst oder wenn das scheitert gilt der Standardname.
+    """Name für einen neuen Eintrag als (Name, erzeugt, Fehlertext). Ein eingetippter Name gilt immer. Ist das Feld
+    leer, erzeugt bei auto das Modell den Namen aus den Prompts, sonst oder wenn das scheitert gilt der Standardname.
     get_client() liefert den Gemini-Client, oder None ohne API-Key (dann gilt der Standardname ohne Fehlertext). Ein
     Fehler hier verhindert nie den Start: erzeugt ist dann False, der Fehlertext sagt warum."""
     typed = typed.strip()

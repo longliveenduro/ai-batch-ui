@@ -149,8 +149,8 @@ with tab_new:
         st.caption(f"Mit {provider} läuft nur der Batch-Modus (50 % Rabatt, {spec.batch_window}). "
                    f"Der Modus „Hintergrund“ ist {background_providers()} vorbehalten.")
     bg = mode == MODE_BG
-    # Kein type=: Welche Typen gehen, hängt vom Anbieter ab (check_files). Die Hilfe bleibt gleich, denn ein anderer Text
-    # würde das Widget beim Anbieterwechsel neu aufbauen und seine Dateien verlieren.
+    # Kein type=: Welche Typen gehen, hängt vom Anbieter ab (check_files). Die Hilfe bleibt gleich, denn ein anderer
+    # Text würde das Widget beim Anbieterwechsel neu aufbauen und seine Dateien verlieren.
     uploads = st.file_uploader("Dateien (mehrere möglich)", accept_multiple_files=True, help=types_overview())
     with st.container(border=True):
         st.markdown("**PDFs aus Google Drive hinzufügen** (optional)")
@@ -162,7 +162,8 @@ with tab_new:
                 st.error(f"Drive-Zugriff fehlgeschlagen: {error_text(e)}. Falls der Login hängt, "
                          "conf/token.json löschen.")
         drive_list = st.session_state.get("drive_pdfs", {})
-        chosen = st.multiselect("Zuletzt geänderte PDFs", list(drive_list), placeholder="PDFs auswählen") if drive_list else []
+        chosen = (st.multiselect("Zuletzt geänderte PDFs", list(drive_list), placeholder="PDFs auswählen")
+                  if drive_list else [])
         links = st.text_area("Oder Drive-Links / Datei-IDs einfügen (eine pro Zeile)", height=80)
     pasted = [drive_id(x) for x in links.splitlines() if x.strip()]
     drive_refs = [drive_list[c] for c in chosen] + pasted
@@ -216,10 +217,10 @@ with tab_new:
     caption = (spec.background_caption if bg else None) or spec.batch_caption
     st.caption(caption.format(n=len(prompts)))
 
-    # Gesperrt wird nur, was sofort feststeht: die Dateien. Der Text im Feld „Prompts“ kommt erst beim Verlassen des Felds
-    # oder mit Strg+Enter beim Server an. Ein Zustand, der daran hängt, liefe dem Tippen hinterher: Der Button wäre grau,
-    # obwohl ein Aufruf möglich ist, und ein Klick darauf ginge je nach Timing durch oder verloren (Issue #36). Der Klick
-    # übernimmt den Text zuerst und prüft ihn dann hier.
+    # Gesperrt wird nur, was sofort feststeht: die Dateien. Der Text im Feld „Prompts“ kommt erst beim Verlassen des
+    # Felds oder mit Strg+Enter beim Server an. Ein Zustand, der daran hängt, liefe dem Tippen hinterher: Der Button
+    # wäre grau, obwohl ein Aufruf möglich ist, und ein Klick darauf ginge je nach Timing durch oder verloren (Issue
+    # #36). Der Klick übernimmt den Text zuerst und prüft ihn dann hier.
     start = st.button("Im Hintergrund starten" if bg else "Batch starten", type="primary", disabled=bool(problems))
     if start and not prompts:
         st.error("Nicht gestartet: Es fehlt noch ein Prompt. Trage ihn im Feld „Prompts“ ein.")

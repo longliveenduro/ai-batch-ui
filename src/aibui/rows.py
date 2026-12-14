@@ -59,9 +59,9 @@ def as_dict(obj):
 
 
 def interaction_text(d):
-    """Antworttext einer Interaktion: der Text aller Schritte vom Typ model_output, in ihrer Reihenfolge. Bei Long Decode
-    kommt mit jedem Teilschritt (Hop) ein weiterer Schritt dazu, output_text enthielte nur den letzten. Ohne Schritte
-    (z. B. ältere SDK-Version) gilt output_text."""
+    """Antworttext einer Interaktion: der Text aller Schritte vom Typ model_output, in ihrer Reihenfolge. Bei Long
+    Decode kommt mit jedem Teilschritt (Hop) ein weiterer Schritt dazu, output_text enthielte nur den letzten. Ohne
+    Schritte (z. B. ältere SDK-Version) gilt output_text."""
     parts = []
     for step in d.get("steps") or []:
         if step.get("type") == "model_output":

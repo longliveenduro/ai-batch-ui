@@ -29,7 +29,8 @@ CREDENTIALS_FILE = CONF_DIR / "credentials.json"
 TOKEN_FILE = CONF_DIR / "token.json"
 PRICES_FILE = CONF_DIR / "prices.toml"  # eigene Preise (optional, Issue #39): ändern oder ergänzen die Preistabelle
 HISTORY = DATA_DIR / "batch_jobs.json"
-FILES_DB = DATA_DIR / "pdf_files.json"  # Datei-Hash -> Name der Datei in der Gemini Files API (Name aus der Zeit der PDFs)
+# Datei-Hash -> Name der Datei in der Gemini Files API (Name aus der Zeit der PDFs)
+FILES_DB = DATA_DIR / "pdf_files.json"
 OPENAI_FILES_DB = DATA_DIR / "openai_files.json"  # Datei-Hash -> ID der Datei in der OpenAI Files API
 CLAUDE_FILES_DB = DATA_DIR / "claude_files.json"  # Datei-Hash -> ID der Datei in der Files API von Anthropic
 LOG_DIR = DATA_DIR / "logs"  # Protokoll der App (Issue #52)
@@ -43,13 +44,15 @@ MIN_OUT = 256              # kleinster Wert im Feld „Max. Ausgabe-Token“ (al
 BATCH_MAX_OUT = 32768      # Batch läuft über generateContent (nicht streamend: 32.768 je Anfrage), kein Long Decode
 BG_MAX_OUT = 1_048_576     # Hintergrund (Interactions API, background=true): Long Decode bis zum gemeinsamen Fenster
 BG_DEFAULT_OUT = 262_144   # Voreinstellung im Hintergrund: Google empfiehlt für schwere Aufgaben 262.144 als Start
-BG_RUNNING = {"in_progress", "queued"}  # Status einer Hintergrund-Interaktion, solange sie läuft (alles andere ist Ende)
+# Status einer Hintergrund-Interaktion, solange sie läuft (alles andere ist Ende)
+BG_RUNNING = {"in_progress", "queued"}
 MAX_POLL_ERRORS = 3        # so viele Abruffehler hintereinander, dann stoppt die automatische Prüfung
-GEMINI_TIMEOUT_MS = 120_000  # Zeitlimit je HTTP-Anfrage an Gemini (Issue #52): Das SDK hat von sich aus keines, bei einem
-                             # stummen Server wartet die App sonst ewig. Gilt für jeden Aufruf des Gemini-Clients, je Phase
-                             # (Verbinden, Senden, Warten auf die Antwort) und beim Verbinden je Adresse des Servers
-IPV4_FIRST_HOSTS = (".googleapis.com", ".openai.com", ".anthropic.com")  # Server, zu denen die App IPv4 vor IPv6 versucht
-                             # (Issue #52, network.py). Eine leere Liste () schaltet das ab
+# Zeitlimit je HTTP-Anfrage an Gemini (Issue #52): Das SDK hat von sich aus keines, bei einem stummen Server wartet die
+# App sonst ewig. Gilt für jeden Aufruf des Gemini-Clients, je Phase (Verbinden, Senden, Warten auf die Antwort) und
+# beim Verbinden je Adresse des Servers
+GEMINI_TIMEOUT_MS = 120_000
+# Server, zu denen die App IPv4 vor IPv6 versucht (Issue #52, network.py). Eine leere Liste () schaltet das ab
+IPV4_FIRST_HOSTS = (".googleapis.com", ".openai.com", ".anthropic.com")
 FILE_PROCESSING_SECONDS = 600  # so lange wartet die App, bis Gemini eine hochgeladene Datei verarbeitet hat
 FILE_POLL_SECONDS = 2      # Abstand der Abfragen währenddessen
 LOG_MAX_BYTES = 1_000_000  # ab dieser Größe beginnt eine neue Protokolldatei
@@ -60,7 +63,8 @@ MODE_BATCH = "Batch (50 % Rabatt, Ergebnis nach Minuten bis Stunden)"
 MODE_BG = "Hintergrund (Long Decode, läuft bei Google, Standardpreis)"
 OPENAI_ENDPOINT = "/v1/responses"  # Endpunkt der OpenAI Batch API (nimmt Denktiefe und Dateien als Datei-ID entgegen)
 OPENAI_MAX_OUT = 128_000   # größte Ausgabe-Obergrenze der aktuellen Modelle, je Modell kann sie niedriger sein
-OPENAI_FILE_TTL = 3 * 24 * 3600  # hochgeladene Dateien verfallen bei OpenAI nach 3 Tagen (erlaubt: 1 Stunde bis 30 Tage)
+# hochgeladene Dateien verfallen bei OpenAI nach 3 Tagen (erlaubt: 1 Stunde bis 30 Tage)
+OPENAI_FILE_TTL = 3 * 24 * 3600
 CLAUDE_MAX_OUT = 128_000   # größte max_tokens-Obergrenze der aktuellen Modelle, je Modell kann sie niedriger sein
 CLAUDE_FILE_TTL = 3 * 24 * 3600  # Dateien verfallen bei Anthropic nach 3 Tagen (erlaubt: 1 Stunde bis 90 Tage)
 CLAUDE_FILE_MIN_LEFT = 26 * 3600  # so lange muss eine gemerkte Datei noch leben (ein Batch läuft bis zu 24 Stunden)
@@ -68,7 +72,8 @@ CLAUDE_CACHE_TTL = "1h"    # Lebensdauer der Cache-Marke: Ein Batch braucht oft 
 # Namen der Einträge: Ist das Feld „Name“ leer, erzeugt ein kleines, günstiges Gemini-Modell den Namen aus dem Prompt
 # (wie die Titel im Verlauf eines Chatbots). Modell und Denktiefe sind in der Seitenleiste änderbar.
 DEFAULT_NAME_MODEL = "gemini-3.5-flash-lite"  # das schnellste, günstigste Modell der Gemini-3.5-Familie
-NAME_THINK_LEVELS = ["minimal", "low", "medium", "high"]  # wird immer gesendet: Jedes Modell hat eine eigene Voreinstellung
+# wird immer gesendet: Jedes Modell hat eine eigene Voreinstellung
+NAME_THINK_LEVELS = ["minimal", "low", "medium", "high"]
 DEFAULT_NAME_THINK = "medium"
 NAME_MAX_OUT = 8192        # Denk- plus Ausgabe-Token des Aufrufs (der Name selbst braucht nur wenige)
 NAME_TIMEOUT_MS = 30_000   # Zeitlimit des Aufrufs: Die Namensvergabe soll den Start nicht lange aufhalten

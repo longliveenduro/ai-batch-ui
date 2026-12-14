@@ -1,6 +1,7 @@
 """Ergebniszeilen und Verlaufseinträge als benannte Strukturen (Issue #60): Row, Entry, new_row() und new_entry() in
 records.py. Die Typen ändern nichts am Format: Zur Laufzeit sind sie gewöhnliche dicts, das JSON im Verlauf bleibt.
-Dazu eine Prüfung der Lesezugriffe (Issue #69) und der Parameter-Annotationen (Issue #71) im Quelltext gegen die Typen."""
+Dazu eine Prüfung der Lesezugriffe (Issue #69) und der Parameter-Annotationen (Issue #71) im Quelltext gegen die
+Typen."""
 import ast
 import json
 import re
@@ -249,7 +250,8 @@ HELPER_ENTRIES = {
 def test_the_entries_of_the_test_helpers_use_only_fields_of_Entry_and_stay_readable(app, home, name):
     entry = HELPER_ENTRIES[name]
     assert set(entry) <= set(app.Entry.__annotations__), set(entry) - set(app.Entry.__annotations__)
-    write_history(home, [entry])  # ältere Einträge haben nicht alle Pflichtfelder (z. B. kein provider): Sie bleiben lesbar
+    # ältere Einträge haben nicht alle Pflichtfelder (z. B. kein provider): Sie bleiben lesbar
+    write_history(home, [entry])
     loaded = app.load_jobs()[0]
     assert loaded == entry
     assert app.entry_provider(loaded) in (PROVIDER_GEMINI, PROVIDER_OPENAI, PROVIDER_CLAUDE)

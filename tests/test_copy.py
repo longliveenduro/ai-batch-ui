@@ -46,8 +46,8 @@ UNCHANGED = [
     case("Preis: 5 € & mehr; 2 * 3 * 4 = 24; a_b_c; 1 < 2 > 0; 50 %; (a) [b] {c}; ~5 bis ~10 Minuten",
          "Preis: 5 € & mehr; 2 * 3 * 4 = 24; a_b_c; 1 < 2 > 0; 50 %; (a) [b] {c}; ~5 bis ~10 Minuten",
          "zeichen-ohne-bedeutung"),
-    case("Um 12:30 im Verhältnis 3:2, Datei snake_case_name.txt", "Um 12:30 im Verhältnis 3:2, Datei snake_case_name.txt",
-         "uhrzeit-verhaeltnis-dateiname"),
+    case("Um 12:30 im Verhältnis 3:2, Datei snake_case_name.txt",
+         "Um 12:30 im Verhältnis 3:2, Datei snake_case_name.txt", "uhrzeit-verhaeltnis-dateiname"),
 ]
 
 
@@ -130,10 +130,12 @@ def test_a_table_becomes_lines_with_tab_separated_cells(app, markdown, expected)
 
 
 CODE = [
-    case("```python\ndef f(x):\n    return x * 2\n```", "def f(x):\n    return x * 2", "codeblock-ohne-zaun-und-sprache"),
+    case("```python\ndef f(x):\n    return x * 2\n```", "def f(x):\n    return x * 2",
+         "codeblock-ohne-zaun-und-sprache"),
     case("Davor\n\n```\nzeile 1\n\n\nzeile 4\n```\n\nDanach", "Davor\n\nzeile 1\n\n\nzeile 4\n\nDanach",
          "leerzeilen-im-code-bleiben"),
-    case("Text:\n\n    eingerückt\n    zweite Zeile\n\nEnde.", "Text:\n\neingerückt\nzweite Zeile\n\nEnde.", "eingerueckter-code"),
+    case("Text:\n\n    eingerückt\n    zweite Zeile\n\nEnde.", "Text:\n\neingerückt\nzweite Zeile\n\nEnde.",
+         "eingerueckter-code"),
     case("```\nnie geschlossen", "nie geschlossen", "offener-codeblock"),
     case("~~~\nTilden\n~~~", "Tilden", "tilden-zaun"),
     case("Davor\n\n```\n```\n\nDanach", "Davor\n\nDanach", "leerer-codeblock-faellt-weg"),
@@ -191,7 +193,8 @@ def test_html_stays_text_because_the_screen_shows_it_as_text(app):
 
 FORMULAS = [
     case("Die Formel $x^2 + y^2 = z^2$ gilt.", "Die Formel $x^2 + y^2 = z^2$ gilt.", "formel-im-satz"),
-    case("$$\\int_0^1 x\\,dx = \\tfrac{1}{2}$$", "$$\\int_0^1 x\\,dx = \\tfrac{1}{2}$$", "formel-block-backslash-komma"),
+    case("$$\\int_0^1 x\\,dx = \\tfrac{1}{2}$$", "$$\\int_0^1 x\\,dx = \\tfrac{1}{2}$$",
+         "formel-block-backslash-komma"),
     case("Mit $a_1 * b_2 * c$ und $x_i*y_i*z_i$ gerechnet", "Mit $a_1 * b_2 * c$ und $x_i*y_i*z_i$ gerechnet",
          "sternchen-und-unterstriche-in-formeln"),
     case("$$\na = b\n\nc = d\n$$", "$$\na = b\n\nc = d\n$$", "formel-ueber-eine-leerzeile"),
@@ -382,7 +385,8 @@ def test_every_kind_of_entry_gets_the_copy_button(use_all, home, make_entry):
 
 @ui
 def test_the_prompt_toggle_next_to_the_copy_button_still_works(use_all, home):
-    entry = with_rows(finished_batch(prompts={"prompt-1": "Mein ganzer Prompt"}), row(prompt="Mein ganzer Prompt", text=ANSWER))
+    entry = with_rows(finished_batch(prompts={"prompt-1": "Mein ganzer Prompt"}),
+                      row(prompt="Mein ganzer Prompt", text=ANSWER))
     write_history(home, [entry])
     at = new_app(TAB_JOBS)
     at.run()
@@ -424,8 +428,8 @@ def test_the_answer_reaches_the_component_as_data_and_never_as_its_code(use_all,
 
 
 def test_the_copy_script_writes_plain_text_only(app):
-    """Der Kopierknopf soll keine Formatierung in die Zwischenablage legen (Issue #35): writeText() schreibt nur text/plain,
-    kein HTML (kein ClipboardItem, kein Format text/html) und auch nicht Markdown."""
+    """Der Kopierknopf soll keine Formatierung in die Zwischenablage legen (Issue #35): writeText() schreibt nur
+    text/plain, kein HTML (kein ClipboardItem, kein Format text/html) und auch nicht Markdown."""
     js = app.COPY_JS
     assert "navigator.clipboard.writeText(text)" in js and 'execCommand("copy")' in js  # der zweite ist der Ausweg
     assert "ClipboardItem" not in js and "text/html" not in js and "innerHTML" not in js

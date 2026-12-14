@@ -1,9 +1,10 @@
 """Zeitlimit und Wartefrist (Issue #52): Der Start hing endlos bei „Lade Datei 1 von 1 zu Gemini hoch …“.
 
-Belegt sind zwei Ursachen, die jede für sich genügt. Erstens hat das Gemini-SDK von sich aus kein Zeitlimit (der httpx-Client
-wird mit timeout=None gebaut): Antwortet ein Server nicht, wartet jeder Aufruf ewig. OpenAI und Anthropic haben eines in ihren
-SDKs, nur Gemini nicht. Zweitens wartete upload_file() ohne Frist darauf, dass Google eine Datei verarbeitet hat. Solange der
-Start in so einem Aufruf hängt, kann Streamlit weder den Stop-Knopf noch einen Rerun bedienen: Die Sitzung steht.
+Belegt sind zwei Ursachen, die jede für sich genügt. Erstens hat das Gemini-SDK von sich aus kein Zeitlimit (der
+httpx-Client wird mit timeout=None gebaut): Antwortet ein Server nicht, wartet jeder Aufruf ewig. OpenAI und Anthropic
+haben eines in ihren SDKs, nur Gemini nicht. Zweitens wartete upload_file() ohne Frist darauf, dass Google eine Datei
+verarbeitet hat. Solange der Start in so einem Aufruf hängt, kann Streamlit weder den Stop-Knopf noch einen Rerun
+bedienen: Die Sitzung steht.
 
 Die Tests mit dem echten SDK sprechen mit einem Server auf 127.0.0.1, der Verbindungen annimmt und nie antwortet.
 """

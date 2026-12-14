@@ -48,7 +48,8 @@ ORDER = [PROVIDER_GEMINI, PROVIDER_OPENAI, PROVIDER_CLAUDE]  # Reihenfolge der A
 # „…come_together“ prüft, dass die des Hintergrund-Modus zusammen gesetzt sind oder zusammen fehlen.
 OPTIONAL = {"max_background", "background_caption", "comparison_note", "batch_window", "cache", "cache_writes",
             "costs_help", "costs_note", "excluded", "creates_names"}
-RESERVED = {"provider", "view", "sel", "label_", "jobs_search"}  # Schlüssel der Oberfläche, die kein Anbieter belegen darf
+# Schlüssel der Oberfläche, die kein Anbieter belegen darf
+RESERVED = {"provider", "view", "sel", "label_", "jobs_search"}
 
 
 def text_fields(spec):
@@ -142,7 +143,8 @@ def test_the_notes_on_the_duration_of_the_batches_are_the_ones_of_the_providers(
     """Die Dauer steht in der Beschreibung (Anbieter ohne Hintergrund-Modus) und nirgends sonst. Bewusst nicht aus ihr
     gelesen, sondern festgehalten: Eine Änderung der Dauer fällt so auf und gehört hier bewusst nachgezogen."""
     assert app.PROVIDERS[PROVIDER_OPENAI].batch_window == "Ergebnis innerhalb von 24 Stunden"
-    assert app.PROVIDERS[PROVIDER_CLAUDE].batch_window == "Ergebnis meist innerhalb einer Stunde, spätestens nach 24 Stunden"
+    assert app.PROVIDERS[PROVIDER_CLAUDE].batch_window == (
+        "Ergebnis meist innerhalb einer Stunde, spätestens nach 24 Stunden")
 
 
 def test_the_key_variables_are_the_ones_of_the_sdks_and_the_docs_name_them(app):
@@ -242,11 +244,11 @@ def test_a_provider_without_a_background_mode_gets_the_note_from_its_description
 
 
 @ui
-@pytest.mark.parametrize("name,background", [(PROVIDER_GEMINI, False), (PROVIDER_GEMINI, True), (PROVIDER_OPENAI, False),
-                                             (PROVIDER_CLAUDE, False)])
+@pytest.mark.parametrize("name,background", [(PROVIDER_GEMINI, False), (PROVIDER_GEMINI, True),
+                                             (PROVIDER_OPENAI, False), (PROVIDER_CLAUDE, False)])
 def test_every_widget_of_the_form_shows_what_the_description_of_its_provider_says(use_all, app, name, background):
-    """Die Verdrahtung: Jedes Feld der Beschreibung kommt an dem Widget an, zu dem es gehört (und kein anderes dort). Für
-    einen weiteren Anbieter gilt dasselbe, sobald er einen Eintrag hat. Den Wortlaut hält dieser Test nicht fest."""
+    """Die Verdrahtung: Jedes Feld der Beschreibung kommt an dem Widget an, zu dem es gehört (und kein anderes dort).
+    Für einen weiteren Anbieter gilt dasselbe, sobald er einen Eintrag hat. Den Wortlaut hält dieser Test nicht fest."""
     spec = app.PROVIDERS[name]
     at = new_app()
     at.session_state["provider"] = name
@@ -256,7 +258,8 @@ def test_every_widget_of_the_form_shows_what_the_description_of_its_provider_say
         at.radio(key="mode").set_value(MODE_BG).run()
     set_prompts(at, "Eins\n\n---\n\nZwei")
     assert not at.exception
-    assert model_field(at).key == spec.model_key and model_field(at).help.endswith(spec.model_tooltip)  # nach dem Satz zur Liste
+    # nach dem Satz zur Liste
+    assert model_field(at).key == spec.model_key and model_field(at).help.endswith(spec.model_tooltip)
     effort = at.selectbox(key=spec.effort_key)
     assert effort.help.endswith(spec.effort_tooltip) and effort.value == spec.effort_default  # nach dem Satz zur Liste
     out = spec.max_out(background)
@@ -470,7 +473,8 @@ def build_fourth(app):
 
 @pytest.fixture
 def fourth(app, monkeypatch, rt):
-    """Der vierte Anbieter für Logiktests ohne Oberfläche: st und runtime() in providers sind durch Attrappen ersetzt."""
+    """Der vierte Anbieter für Logiktests ohne Oberfläche: st und runtime() in providers sind durch Attrappen
+    ersetzt."""
     spec, seen = build_fourth(app)
     seen.rows = [row(model="neu-1")]
     monkeypatch.setitem(app.PROVIDERS, NEW, spec)
@@ -548,7 +552,8 @@ def test_a_fourth_provider_is_polled_saved_and_cancelled_through_its_entry(app, 
     assert app.batch_info({**entry, "state": "läuft"}) is None  # kein Endzustand: nichts gesichert, nichts zu zeigen
 
 
-def test_a_fourth_provider_with_models_gets_prices_costs_efforts_and_pricefile_support(app, fourth, fourth_models, home):
+def test_a_fourth_provider_with_models_gets_prices_costs_efforts_and_pricefile_support(
+        app, fourth, fourth_models, home):
     assert app.model_choices(NEW) == ["neu-1", "neu-2"] and app.default_model(NEW) == "neu-2"
     box = app.costs_markdown(NEW, "neu-2")
     assert "| Batch | 2,00 | 10,00 | 0,20 |" in box and "Hintergrund" not in box

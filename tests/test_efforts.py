@@ -120,7 +120,8 @@ def test_the_choices_start_with_standard_and_keep_a_current_value_the_model_does
     assert efforts.effort_choices(PROVIDER_OPENAI, "gpt-6-astra", "none") == ["Standard", *NO_NONE, "none"]
     assert efforts.effort_choices(PROVIDER_OPENAI, "gpt-6-astra", "high") == ["Standard", *NO_NONE]  # nicht doppelt
     assert efforts.effort_choices(PROVIDER_OPENAI, "gpt-6-astra", None) == ["Standard", *NO_NONE]
-    assert efforts.effort_choices(PROVIDER_GEMINI, "gemini-4-carbon", "Standard") == ["Standard", "low", "medium", "high"]
+    assert efforts.effort_choices(PROVIDER_GEMINI, "gemini-4-carbon", "Standard") == [
+        "Standard", "low", "medium", "high"]
 
 
 def test_the_note_names_the_model_and_the_levels_it_knows(efforts):
@@ -226,7 +227,8 @@ def test_the_help_of_the_field_names_the_date_of_the_table(use_all, efforts):
     at = new_app()
     at.run()
     day = f"{efforts.EFFORTS_AS_OF:%d.%m.%Y}"
-    assert at.selectbox(key="think").help.startswith("Die Liste nennt die Stufen") and day in at.selectbox(key="think").help
+    assert (at.selectbox(key="think").help.startswith("Die Liste nennt die Stufen")
+            and day in at.selectbox(key="think").help)
     assert "thinking_level" in at.selectbox(key="think").help
 
 

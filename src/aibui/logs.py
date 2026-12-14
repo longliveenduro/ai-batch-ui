@@ -34,7 +34,8 @@ def mask_secrets(text):
 
 
 class MaskingFormatter(logging.Formatter):
-    """Formatiert wie logging.Formatter und macht danach Schlüssel in der ganzen Zeile unkenntlich, auch im Traceback."""
+    """Formatiert wie logging.Formatter und macht danach Schlüssel in der ganzen Zeile unkenntlich, auch im
+    Traceback."""
 
     def format(self, record):
         return mask_secrets(super().format(record))
@@ -90,8 +91,9 @@ def error_text(error):
     Hinweis auf IPv6 (README, Abschnitt 10). Bei jedem anderen Fehler steht dessen Text da, und hat er keinen, der Name
     der Klasse."""
     if is_timeout(error):
-        text = (f"Zeitüberschreitung ({type(error).__name__}): Der Anbieter hat nicht rechtzeitig geantwortet. Das liegt "
-                "meist an der Verbindung oder an einer Störung beim Anbieter. Später noch einmal versuchen.")
+        text = (f"Zeitüberschreitung ({type(error).__name__}): Der Anbieter hat nicht rechtzeitig geantwortet. "
+                "Das liegt meist an der Verbindung oder an einer Störung beim Anbieter. "
+                "Später noch einmal versuchen.")
         if is_connect_timeout(error):
             text += " Beim Verbinden hilft oft ein Blick auf IPv6 und IPv4 des Netzes (README, Abschnitt 10)."
         return text
@@ -106,8 +108,8 @@ def log_hint():
 def setup_logging():
     """Richtet das Protokoll ein und gibt den Logger der App zurück. Das Hauptskript ruft das bei jedem Rerun auf: Steht
     der Handler für LOG_FILE schon, passiert nichts. Zeigt LOG_FILE woandershin (andere AI_BATCH_UI_HOME), ersetzt der
-    neue Handler den alten. Lässt sich die Datei nicht anlegen (Ordner schreibgeschützt), bleibt das Terminal, und die App
-    läuft weiter: Ein Protokoll darf sie nie am Start hindern."""
+    neue Handler den alten. Lässt sich die Datei nicht anlegen (Ordner schreibgeschützt), bleibt das Terminal, und die
+    App läuft weiter: Ein Protokoll darf sie nie am Start hindern."""
     logger = logging.getLogger(LOGGER)
     target = str(LOG_FILE)
     if any(getattr(handler, "aibui_target", None) == target for handler in logger.handlers):
@@ -119,7 +121,8 @@ def setup_logging():
     handlers, problem = [logging.StreamHandler()], None
     try:
         LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
-        handlers.append(RotatingFileHandler(LOG_FILE, maxBytes=LOG_MAX_BYTES, backupCount=LOG_BACKUPS, encoding="utf-8"))
+        handlers.append(RotatingFileHandler(LOG_FILE, maxBytes=LOG_MAX_BYTES, backupCount=LOG_BACKUPS,
+                                            encoding="utf-8"))
     except OSError as e:
         problem = e
     for handler in handlers:

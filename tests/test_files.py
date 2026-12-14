@@ -117,7 +117,8 @@ def test_check_files_reports_unknown_types_for_every_provider_in_the_order_of_th
 
 # ---------- Claude: nur PDF, Text und Bilder ----------
 def test_check_files_accepts_pdf_text_csv_and_images_for_claude(app):
-    assert app.check_files(PROVIDER_CLAUDE, ["a.pdf", "b.TXT", "c.md", "d.csv", "e.json", "f.PNG", "g.jpg", "h.webp"]) == []
+    assert app.check_files(PROVIDER_CLAUDE,
+                           ["a.pdf", "b.TXT", "c.md", "d.csv", "e.json", "f.PNG", "g.jpg", "h.webp"]) == []
     assert app.check_files(PROVIDER_CLAUDE, []) == []
 
 

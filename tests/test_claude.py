@@ -1,5 +1,5 @@
-"""Tests der Claude-Anbindung (nur Batch, Message Batches API): Anfrageaufbau, Datei-Upload, Ergebniszeilen, Statusabfrage
-und Oberfläche.
+"""Tests der Claude-Anbindung (nur Batch, Message Batches API): Anfrageaufbau, Datei-Upload, Ergebniszeilen,
+Statusabfrage und Oberfläche.
 
 Die Antworten der Fakes sind echte SDK-Objekte und nach dem Schema des SDK gültig (siehe
 test_the_sample_messages_match_the_sdk_schema). Vier Tests lassen außerdem den echten Code des SDK laufen und fangen nur
@@ -213,8 +213,10 @@ def test_max_out_is_sent_as_a_whole_number(app):
 
 
 def test_claude_request_marks_only_the_last_file_for_the_prompt_cache(app):
-    content = app.claude_request("m", FILES, "Frage", "Sei kurz.", "Standard", 100, cache=True)["messages"][0]["content"]
-    assert [b.get("cache_control") for b in content] == [None, CACHE, None]  # die Datei trägt die Marke, nicht der Prompt
+    content = app.claude_request("m", FILES, "Frage", "Sei kurz.", "Standard", 100,
+                                 cache=True)["messages"][0]["content"]
+    # die Datei trägt die Marke, nicht der Prompt
+    assert [b.get("cache_control") for b in content] == [None, CACHE, None]
     plain = app.claude_request("m", FILES, "Frage", "Sei kurz.", "Standard", 100)["messages"][0]["content"]
     assert not any("cache_control" in b for b in plain)  # Voreinstellung: kein Cache
 
@@ -240,13 +242,15 @@ def test_the_claude_requests_are_valid_for_the_sdk_schema(app):
 
 def test_start_claude_batch_writes_one_jsonl_line_per_prompt_and_creates_the_batch(app, home):
     fake = FakeClaude()
-    batch_id, keyed = app.start_claude_batch(fake, "claude-opus-5-5", FILES, ["Eins", "Zwei"], "Sei kurz.", "high", 4096)
+    batch_id, keyed = app.start_claude_batch(fake, "claude-opus-5-5", FILES, ["Eins", "Zwei"], "Sei kurz.", "high",
+                                             4096)
     assert batch_id == "msgbatch_fake000001" and keyed == {"prompt-1": "Eins", "prompt-2": "Zwei"}
     assert fake.created_batches == [{"count": 2}]
     assert [r["custom_id"] for r in fake.batch_requests] == ["prompt-1", "prompt-2"]
     assert fake.batch_requests[1]["params"] == app.claude_request(
         "claude-opus-5-5", FILES, "Zwei", "Sei kurz.", "high", 4096)
-    [path] = list((home / "data").glob("requests_claude_*.jsonl"))  # zur Kontrolle liegt dieselbe Anfrage im Ordner data
+    # zur Kontrolle liegt dieselbe Anfrage im Ordner data
+    [path] = list((home / "data").glob("requests_claude_*.jsonl"))
     assert [json.loads(line) for line in path.read_text("utf-8").splitlines()] == fake.batch_requests
 
 
@@ -428,7 +432,8 @@ def test_parse_claude_line_without_a_stop_reason_says_unknown(app):
 
 
 def test_parse_claude_line_reports_errors_with_type_message_and_request_id(app):
-    line = {"custom_id": "prompt-2", "result": claude_errored("invalid_request_error", "Stufe xhigh unbekannt", "req_9")}
+    line = {"custom_id": "prompt-2",
+            "result": claude_errored("invalid_request_error", "Stufe xhigh unbekannt", "req_9")}
     row = app.parse_claude_line(line, {"prompt-2": "B"})
     assert row["error"] == "invalid_request_error: Stufe xhigh unbekannt (request_id: req_9)"
     assert (row["text"], row["finish"], row["model"], row["in"], row["out"]) == ("", "unbekannt", "unbekannt", 0, 0)
@@ -514,7 +519,8 @@ def test_fetch_claude_batch_ended_reads_the_results_in_numeric_order(app):
 
 
 def test_fetch_claude_batch_mixes_answers_errors_and_expired_requests(app):
-    fake = FakeClaude(failing={"prompt-2": claude_errored("overloaded_error", "Zu voll"), "prompt-3": {"type": "expired"}})
+    fake = FakeClaude(failing={"prompt-2": claude_errored("overloaded_error", "Zu voll"),
+                               "prompt-3": {"type": "expired"}})
     batch_id = started(fake, "prompt-1", "prompt-2", "prompt-3")
     state, rows, error, model = app.fetch_claude_batch(fake, {"name": batch_id, "prompts": {}})
     assert state == "ended" and error is None and model == "claude-sonnet-5-5"
@@ -648,7 +654,8 @@ def test_a_missing_batch_raises_an_error_that_carries_the_http_status_the_app_ch
     client = real_claude_client(http_log(responder)[1])
     with pytest.raises(Exception) as caught:
         app.fetch_claude_batch(client, {"name": "msgbatch_gone", "prompts": {}})
-    assert caught.value.status_code == 404 and "Batch not found" in str(caught.value)  # daran erkennt views.job_panel es
+    # daran erkennt views.job_panel es
+    assert caught.value.status_code == 404 and "Batch not found" in str(caught.value)
 
 
 # ---------- Oberfläche: Anbieter und Formular ----------
@@ -668,7 +675,8 @@ def test_claude_shows_its_own_defaults_and_no_mode_switch(use_claude):
     assert not [n for n in at.number_input if n.key in ("max_batch", "max_bg", "max_openai")]
     assert any("Mit Claude läuft nur der Batch-Modus" in c and "innerhalb einer Stunde" in c
                and "„Hintergrund“ ist Gemini vorbehalten" in c for c in captions(at))
-    assert not button(at, "Batch starten").disabled and not [b for b in at.button if b.label == "Im Hintergrund starten"]
+    assert (not button(at, "Batch starten").disabled
+            and not [b for b in at.button if b.label == "Im Hintergrund starten"])
     name_field = at.text_input(key="label_claude")  # ohne Namensvergabe zeigt der Platzhalter den Standardnamen
     assert name_field.value == "" and name_field.placeholder.startswith("claude-")
 
@@ -756,8 +764,8 @@ def test_a_missing_claude_package_is_reported_instead_of_crashing(monkeypatch):
 
 
 # ---------- Oberfläche: Formularwerte beim Anbieterwechsel ----------
-# Wie bei OpenAI (siehe test_openai.py): Streamlit vergisst den Wert eines Widgets, das einen Lauf lang fehlt. Diese Tests
-# prüfen, was die App dem Browser schickt (set_value samt Wert), nicht nur den Wert im Backend.
+# Wie bei OpenAI (siehe test_openai.py): Streamlit vergisst den Wert eines Widgets, das einen Lauf lang fehlt. Diese
+# Tests prüfen, was die App dem Browser schickt (set_value samt Wert), nicht nur den Wert im Backend.
 @ui
 def test_the_default_model_is_shown_again_after_a_visit_to_claude_without_its_key(use_gemini, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "")  # mit leerem Key endet der Claude-Lauf hinter der Seitenleiste
@@ -910,7 +918,8 @@ def test_a_failing_claude_start_shows_the_error_and_stores_nothing(use_claude, h
     at.run()
     set_prompts(at, "Frage")
     click(at, "Batch starten")
-    assert not at.exception and any("Start fehlgeschlagen" in e.value and "Ungültige Anfrage" in e.value for e in at.error)
+    assert not at.exception and any(
+        "Start fehlgeschlagen" in e.value and "Ungültige Anfrage" in e.value for e in at.error)
     assert read_history(home) == []
 
 
@@ -983,7 +992,8 @@ def test_the_same_word_file_is_fine_for_gemini_and_openai_and_blocked_only_while
     at.radio(key="provider").set_value(PROVIDER_CLAUDE)
     at.run()
     assert len(at.error) == 1 and button(at, "Batch starten").disabled
-    assert [f.name for f in at.file_uploader[0].value] == ["Bericht.docx"]  # der Anbieterwechsel verwirft die Datei nicht
+    # der Anbieterwechsel verwirft die Datei nicht
+    assert [f.name for f in at.file_uploader[0].value] == ["Bericht.docx"]
     at.radio(key="provider").set_value(PROVIDER_GEMINI)
     at.run()
     assert not at.error and not button(at, "Batch starten").disabled
@@ -1200,7 +1210,8 @@ def test_the_cancel_button_calls_the_claude_api(use_claude, home):
 
 
 @ui
-def test_each_entry_is_queried_with_the_client_of_its_own_provider_among_three(use_claude, use_openai, use_gemini, home):
+def test_each_entry_is_queried_with_the_client_of_its_own_provider_among_three(
+        use_claude, use_openai, use_gemini, home):
     write_history(home, [claude_entry()])
     claude_fake = use_claude(batch_status="in_progress")
     openai_fake, gemini_fake = use_openai(), use_gemini()
@@ -1292,7 +1303,8 @@ def test_reuse_inputs_of_a_gemini_entry_switches_back_from_claude(use_claude, us
 
 @ui
 @pytest.mark.parametrize("stored, expected", [(999_999_999, 128000), (10, 256), (65536, 65536)])
-def test_reuse_inputs_clamps_the_stored_output_limit_to_the_claude_range(use_claude, use_gemini, home, stored, expected):
+def test_reuse_inputs_clamps_the_stored_output_limit_to_the_claude_range(
+        use_claude, use_gemini, home, stored, expected):
     entry = claude_entry(max_out=stored)
     write_history(home, [entry])
     use_claude(), use_gemini()

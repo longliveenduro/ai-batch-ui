@@ -91,11 +91,11 @@ def test_prompts_are_split_on_separator_lines(use_fake, text, expected):
 
 
 # ---------- Start-Button (Issue #36) ----------
-# Streamlit überträgt den Text eines Textfelds erst beim Verlassen des Felds oder mit Strg+Enter. Ein Zustand des Buttons,
-# der am Prompt-Text hängt, liefe dem Tippen hinterher: grau trotz Text, rot trotz gelöschtem Text, und ein Klick auf
-# den grauen Button ginge je nach Timing durch oder verloren. Darum sperren nur Dateien den Start (siehe den Test zu den
-# Dateitypen unten), und der Klick prüft den Text. AppTest sieht die Verzögerung nicht, es zeigt nur den Zustand nach
-# jedem Lauf: Der Button darf deshalb auch ohne übernommenen Text nicht gesperrt sein.
+# Streamlit überträgt den Text eines Textfelds erst beim Verlassen des Felds oder mit Strg+Enter. Ein Zustand des
+# Buttons, der am Prompt-Text hängt, liefe dem Tippen hinterher: grau trotz Text, rot trotz gelöschtem Text, und ein
+# Klick auf den grauen Button ginge je nach Timing durch oder verloren. Darum sperren nur Dateien den Start (siehe den
+# Test zu den Dateitypen unten), und der Klick prüft den Text. AppTest sieht die Verzögerung nicht, es zeigt nur den
+# Zustand nach jedem Lauf: Der Button darf deshalb auch ohne übernommenen Text nicht gesperrt sein.
 @pytest.mark.parametrize("text", ["", "   \n  ", "---", "---\n\n---", "Frage", "A\n---\nB"])
 def test_the_prompt_text_never_locks_the_start_button(use_fake, text):
     use_fake()
@@ -140,7 +140,8 @@ def test_a_click_with_nothing_under_the_marker_says_so_and_starts_nothing_until_
 
 
 def test_text_and_click_arriving_in_one_run_start_with_the_new_text(use_fake, home):
-    """Im Browser kommen die Übernahme beim Verlassen des Felds und der Klick im selben Lauf an (geprüft in Chromium)."""
+    """Im Browser kommen die Übernahme beim Verlassen des Felds und der Klick im selben Lauf an (geprüft in
+    Chromium)."""
     use_fake()
     at = new_app()
     at.run()
@@ -294,7 +295,8 @@ def test_pdfs_from_uploads_and_drive_are_combined_in_order(use_fake, monkeypatch
         "https://drive.google.com/file/d/ID_C_000000000000000003/view\nID_A_000000000000000001")  # C neu, A doppelt
     set_prompts(at, "Eins")
     order = [c for c in captions(at) if c.startswith("Reihenfolge")][0]
-    assert order.index("Lokal 1.pdf") < order.index("Lokal 2.pdf") < order.index("Drive A.pdf") < order.index("Drive B.pdf")
+    assert (order.index("Lokal 1.pdf") < order.index("Lokal 2.pdf")
+            < order.index("Drive A.pdf") < order.index("Drive B.pdf"))
     click(at, "Batch starten")
     assert fake.uploads == [b"PDF-LOCAL-1", b"PDF-LOCAL-2", b"PDF-DRIVE-A", b"PDF-DRIVE-B", b"PDF-DRIVE-C"]
     parts = fake.batch_requests[0]["request"]["contents"][0]["parts"]
@@ -506,9 +508,9 @@ def test_entries_from_older_versions_still_open(use_fake, home):
     write_history(home, [
         {"name": "batches/uralt000000", "label": "uralt", "model": "gemini-4-argon", "pdf": None,
          "prompts": {"prompt-1": "Eins"}, "created": "2026-10-01T09:00:00"},  # ohne think, max_out, system, pdfs, state
-        {"name": "sync-20261001-100000-zzzz", "mode": "sync", "state": "DONE", "label": "gespraech", "model": "gemini-4-argon",
-         "pdf": "a.pdf", "prompts": {"prompt-1": "Eins", "prompt-2": "Zwei"}, "chat": True, "rows": [minimal_row],
-         "created": "2026-10-01T10:00:00"},  # Zwischenstand mit „chat“ statt „group“
+        {"name": "sync-20261001-100000-zzzz", "mode": "sync", "state": "DONE", "label": "gespraech",
+         "model": "gemini-4-argon", "pdf": "a.pdf", "prompts": {"prompt-1": "Eins", "prompt-2": "Zwei"}, "chat": True,
+         "rows": [minimal_row], "created": "2026-10-01T10:00:00"},  # Zwischenstand mit „chat“ statt „group“
     ])
     use_fake()
     at = new_app(TAB_JOBS)
@@ -670,7 +672,8 @@ def test_the_history_text_can_be_shown_for_copying(use_fake, home, app):
     assert not codes(at)
     at.toggle(key=f"hist:{entry['name']}:prompt-1").set_value(True)
     at.run()
-    assert codes(at) == [app.conversation_text([("Eins", "Gesicherte Antwort")]).strip()]  # st.code kürzt Leerraum am Rand
+    # st.code kürzt Leerraum am Rand
+    assert codes(at) == [app.conversation_text([("Eins", "Gesicherte Antwort")]).strip()]
     assert any("Verlauf aus 1 Runde(n)" in c for c in captions(at))
 
 

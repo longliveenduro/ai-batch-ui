@@ -17,7 +17,8 @@ class PollOutcome(NamedTuple):
 
 
 def is_fatal(error):
-    """Ist der Fehler endgültig (HTTP 403 oder 404)? Den Code meldet Gemini als code, OpenAI und Claude als status_code."""
+    """Ist der Fehler endgültig (HTTP 403 oder 404)? Den Code meldet Gemini als code, OpenAI und Claude als
+    status_code."""
     return getattr(error, "code", None) in FATAL_CODES or getattr(error, "status_code", None) in FATAL_CODES
 
 
