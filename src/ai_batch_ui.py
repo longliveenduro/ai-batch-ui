@@ -32,17 +32,40 @@ from typing import Any
 
 import streamlit as st
 
-from aibui.config import (DEFAULT_NAME_MODEL, DEFAULT_NAME_THINK, HINT, MAX_POLL_ERRORS, MIN_OUT, MODE_BATCH, MODE_BG,
-                          NAME_SOURCE_CHARS, NAME_THINK_LEVELS, POLL_SECONDS, SEPARATOR, TABS, TALK_NEW,
-                          prepare_folders)
+from aibui.config import (
+    DEFAULT_NAME_MODEL,
+    DEFAULT_NAME_THINK,
+    HINT,
+    MAX_POLL_ERRORS,
+    MIN_OUT,
+    MODE_BATCH,
+    MODE_BG,
+    NAME_SOURCE_CHARS,
+    NAME_THINK_LEVELS,
+    POLL_SECONDS,
+    SEPARATOR,
+    TABS,
+    TALK_NEW,
+    prepare_folders,
+)
 from aibui.drive import drive_id, recent_pdfs
 from aibui.forms import FORM_KEYS, delete_entry, entry_label, generate_title, reuse_inputs, save_details
 from aibui.history import load_jobs, runtime
 from aibui.logs import error_text, log_hint, setup_logging
 from aibui.naming import default_label, label_kind, search_jobs
 from aibui.network import prefer_ipv4
-from aibui.providers import (PROVIDERS, background_providers, batch_info, check_files, entry_mode, entry_spec, is_done,
-                             make_client, naming_provider, types_overview)
+from aibui.providers import (
+    PROVIDERS,
+    background_providers,
+    batch_info,
+    check_files,
+    entry_mode,
+    entry_spec,
+    is_done,
+    make_client,
+    naming_provider,
+    types_overview,
+)
 from aibui.starts import NamingSettings, StartRequest, run_start
 from aibui.talk import entry_group, parse_conversation
 from aibui.views import effort_field, job_panel, model_field, show_costs
@@ -126,8 +149,8 @@ with tab_new:
         st.caption(f"Mit {provider} läuft nur der Batch-Modus (50 % Rabatt, {spec.batch_window}). "
                    f"Der Modus „Hintergrund“ ist {background_providers()} vorbehalten.")
     bg = mode == MODE_BG
-    # Kein type=: Welche Typen gehen, hängt vom Anbieter ab (check_files). Die Hilfe bleibt gleich, denn ein anderer Text
-    # würde das Widget beim Anbieterwechsel neu aufbauen und seine Dateien verlieren.
+    # Kein type=: Welche Typen gehen, hängt vom Anbieter ab (check_files). Die Hilfe bleibt gleich, denn ein anderer
+    # Text würde das Widget beim Anbieterwechsel neu aufbauen und seine Dateien verlieren.
     uploads = st.file_uploader("Dateien (mehrere möglich)", accept_multiple_files=True, help=types_overview())
     with st.container(border=True):
         st.markdown("**PDFs aus Google Drive hinzufügen** (optional)")
@@ -139,7 +162,8 @@ with tab_new:
                 st.error(f"Drive-Zugriff fehlgeschlagen: {error_text(e)}. Falls der Login hängt, "
                          "conf/token.json löschen.")
         drive_list = st.session_state.get("drive_pdfs", {})
-        chosen = st.multiselect("Zuletzt geänderte PDFs", list(drive_list), placeholder="PDFs auswählen") if drive_list else []
+        chosen = (st.multiselect("Zuletzt geänderte PDFs", list(drive_list), placeholder="PDFs auswählen")
+                  if drive_list else [])
         links = st.text_area("Oder Drive-Links / Datei-IDs einfügen (eine pro Zeile)", height=80)
     pasted = [drive_id(x) for x in links.splitlines() if x.strip()]
     drive_refs = [drive_list[c] for c in chosen] + pasted
@@ -193,10 +217,10 @@ with tab_new:
     caption = (spec.background_caption if bg else None) or spec.batch_caption
     st.caption(caption.format(n=len(prompts)))
 
-    # Gesperrt wird nur, was sofort feststeht: die Dateien. Der Text im Feld „Prompts“ kommt erst beim Verlassen des Felds
-    # oder mit Strg+Enter beim Server an. Ein Zustand, der daran hängt, liefe dem Tippen hinterher: Der Button wäre grau,
-    # obwohl ein Aufruf möglich ist, und ein Klick darauf ginge je nach Timing durch oder verloren (Issue #36). Der Klick
-    # übernimmt den Text zuerst und prüft ihn dann hier.
+    # Gesperrt wird nur, was sofort feststeht: die Dateien. Der Text im Feld „Prompts“ kommt erst beim Verlassen des
+    # Felds oder mit Strg+Enter beim Server an. Ein Zustand, der daran hängt, liefe dem Tippen hinterher: Der Button
+    # wäre grau, obwohl ein Aufruf möglich ist, und ein Klick darauf ginge je nach Timing durch oder verloren (Issue
+    # #36). Der Klick übernimmt den Text zuerst und prüft ihn dann hier.
     start = st.button("Im Hintergrund starten" if bg else "Batch starten", type="primary", disabled=bool(problems))
     if start and not prompts:
         st.error("Nicht gestartet: Es fehlt noch ein Prompt. Trage ihn im Feld „Prompts“ ein.")

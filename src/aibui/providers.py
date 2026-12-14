@@ -10,15 +10,39 @@ from typing import Any
 import streamlit as st
 
 from .background import BACKGROUND_DONE, cancel_background, fetch_background
-from .claude_batch import (CLAUDE_CACHE_WRITE, CLAUDE_DONE, cancel_claude_batch, claude_cache_writes, claude_client,
-                           fetch_claude_batch, parse_claude_line, start_claude_batch, upload_file_claude)
-from .config import (BATCH_MAX_OUT, BG_DEFAULT_OUT, BG_MAX_OUT, CLAUDE_MAX_OUT, OPENAI_MAX_OUT, PROVIDER_CLAUDE,
-                     PROVIDER_GEMINI, PROVIDER_OPENAI)
+from .claude_batch import (
+    CLAUDE_CACHE_WRITE,
+    CLAUDE_DONE,
+    cancel_claude_batch,
+    claude_cache_writes,
+    claude_client,
+    fetch_claude_batch,
+    parse_claude_line,
+    start_claude_batch,
+    upload_file_claude,
+)
+from .config import (
+    BATCH_MAX_OUT,
+    BG_DEFAULT_OUT,
+    BG_MAX_OUT,
+    CLAUDE_MAX_OUT,
+    OPENAI_MAX_OUT,
+    PROVIDER_CLAUDE,
+    PROVIDER_GEMINI,
+    PROVIDER_OPENAI,
+)
 from .files import FILE_TYPES, KIND_LABELS, OFFICE_EXTENSIONS, file_info
 from .gemini import BATCH_DONE, cancel_gemini_batch, fetch_gemini_batch, gemini_client, start_batch, upload_file
 from .history import mutate_jobs, runtime
-from .openai_batch import (OPENAI_DONE, cancel_openai_batch, fetch_openai_batch, openai_client, parse_openai_line,
-                           start_openai_batch, upload_file_openai)
+from .openai_batch import (
+    OPENAI_DONE,
+    cancel_openai_batch,
+    fetch_openai_batch,
+    openai_client,
+    parse_openai_line,
+    start_openai_batch,
+    upload_file_openai,
+)
 from .records import Entry
 from .rows import parse_line
 

@@ -6,9 +6,27 @@ from types import SimpleNamespace
 import pytest
 
 from fakes import ApiError, FakeGemini, InteractionsError, install, make_interaction
-from helpers import (MODE_BATCH, MODE_BG, PROVIDER_GEMINI, TAB_JOBS, TAB_NEW, background_entry, batch_entry, button,
-                     captions, click, finished_background, finished_claude_batch, finished_openai_batch, markdown,
-                     new_app, read_history, row, set_prompts, write_history)
+from helpers import (
+    MODE_BATCH,
+    MODE_BG,
+    PROVIDER_GEMINI,
+    TAB_JOBS,
+    TAB_NEW,
+    background_entry,
+    batch_entry,
+    button,
+    captions,
+    click,
+    finished_background,
+    finished_claude_batch,
+    finished_openai_batch,
+    markdown,
+    new_app,
+    read_history,
+    row,
+    set_prompts,
+    write_history,
+)
 
 pytestmark = pytest.mark.usefixtures("fake_time")  # Wiederholungspausen kosten keine Zeit
 ui = pytest.mark.ui
@@ -38,7 +56,7 @@ def test_each_prompt_becomes_a_background_interaction_with_the_files_first(app):
     assert len(fake.interaction_requests) == 2
     pdf_parts = [{"type": "document", "uri": f"https://example.test/v1beta/files/pdf{k}", "mime_type": PDF}
                  for k in (1, 2)]
-    for request, prompt in zip(fake.interaction_requests, ["P1", "P2"]):
+    for request, prompt in zip(fake.interaction_requests, ["P1", "P2"], strict=True):
         assert request["input"] == pdf_parts + [{"type": "text", "text": prompt}]
         assert request["model"] == "gemini-4-carbon" and request["background"] is True and request["store"] is True
         assert request["generation_config"] == {"max_output_tokens": 262144, "thinking_level": "high"}
@@ -95,7 +113,7 @@ def test_start_returns_the_name_the_prompts_and_the_interaction_ids_and_stores_n
     name, keyed, interactions = start(app, fake, ["P1", "P2"], n_pdfs=2)
     assert re.fullmatch(r"bg-\d{8}-\d{6}-[0-9a-f]{4}", name)
     assert keyed == {"prompt-1": "P1", "prompt-2": "P2"}
-    assert interactions == dict(zip(["prompt-1", "prompt-2"], IDS))
+    assert interactions == dict(zip(["prompt-1", "prompt-2"], IDS, strict=True))
     assert read_history(home) == []
 
 
@@ -348,7 +366,7 @@ def test_background_start_sends_the_pdfs_and_stores_the_entry(use_fake, home, ap
     entry = read_history(home)[0]
     assert entry["provider"] == PROVIDER_GEMINI and entry["mode"] == "background"
     assert entry["pdf"] == "Buch 1.pdf, Buch 2.pdf" and "state" not in entry
-    assert entry["interactions"] == dict(zip(["prompt-1", "prompt-2"], IDS))
+    assert entry["interactions"] == dict(zip(["prompt-1", "prompt-2"], IDS, strict=True))
     assert at.session_state["sel"] == app.entry_label(entry)  # der neue Eintrag ist im Jobs-Tab vorausgewählt
 
 

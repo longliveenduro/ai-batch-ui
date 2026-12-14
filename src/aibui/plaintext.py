@@ -73,7 +73,8 @@ def block_text(node):
 
 def list_text(node):
     """Eine Liste: je Punkt das Zeichen oder die Nummer vorn, die Folgezeilen eingerückt. Eine lockere Liste (Leerzeilen
-    zwischen den Punkten) behält ihre Leerzeilen. markdown-it-py erkennt sie an den Absätzen, die nicht verborgen sind."""
+    zwischen den Punkten) behält ihre Leerzeilen. markdown-it-py erkennt sie an den Absätzen, die nicht verborgen
+    sind."""
     number = int(node.attrs.get("start", 1)) if node.type == "ordered_list" else None
     loose = any(not child.nester_tokens.opening.hidden for item in node.children for child in item.children
                 if child.type == "paragraph")
@@ -94,7 +95,8 @@ def table_text(node):
     rows = []
     for part in node.children:  # thead und tbody
         for row in part.children:
-            rows.append("\t".join(inline_text(cell.children[0]).strip() if cell.children else "" for cell in row.children))
+            rows.append("\t".join(
+                inline_text(cell.children[0]).strip() if cell.children else "" for cell in row.children))
     return "\n".join(rows)
 
 

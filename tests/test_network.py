@@ -3,8 +3,8 @@
 Der Befund vom Laptop des Issue-Erstellers: Das WLAN meldet eine IPv6-Adresse und eine Standardroute, verwirft aber
 IPv6-Pakete. generativelanguage.googleapis.com hat acht IPv6-Adressen vor seinen IPv4-Adressen, und
 socket.create_connection probiert sie nacheinander durch, jede bis zum Zeitlimit des Sockets, ohne Limit rund 2 Minuten.
-Browser und curl weichen nach Happy Eyeballs auf IPv4 aus, die Python-Clients nicht. Geprüft wird die Reihenfolge, die die
-App den Clients liefert. Ein Netz braucht das nicht: socket.getaddrinfo ist ersetzt.
+Browser und curl weichen nach Happy Eyeballs auf IPv4 aus, die Python-Clients nicht. Geprüft wird die Reihenfolge, die
+die App den Clients liefert. Ein Netz braucht das nicht: socket.getaddrinfo ist ersetzt.
 """
 import socket
 
@@ -47,7 +47,8 @@ def test_ipv4_addresses_come_first_and_none_is_dropped(app):
 
 
 def test_addresses_without_ipv4_keep_their_order(app):
-    """Ein Netz nur mit IPv6 (oder ein Server nur mit IPv6) bleibt, wie es ist: IPv6 ist der Rückfall, nicht verboten."""
+    """Ein Netz nur mit IPv6 (oder ein Server nur mit IPv6) bleibt, wie es ist: IPv6 ist der Rückfall, nicht
+    verboten."""
     assert app.ipv4_first(V6) == V6 and app.ipv4_first([]) == []
 
 

@@ -92,7 +92,8 @@ def start_batch(client, model, files, prompts, system, think, max_out, label):
         gen["thinking_config"] = {"thinking_level": think}
     lines, keyed = [], keyed_prompts(prompts)
     for key, p in keyed.items():
-        # Die Dateien stehen in jeder Anfrage ganz vorn, immer in derselben Reihenfolge -> identischer Prefix fürs Caching
+        # Die Dateien stehen in jeder Anfrage ganz vorn, immer in derselben Reihenfolge
+        # -> identischer Prefix fürs Caching
         parts = [batch_part(f) for f in files] + [{"text": p}]
         req = {"contents": [{"role": "user", "parts": parts}], "generation_config": gen}
         if system:

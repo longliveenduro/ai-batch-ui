@@ -64,6 +64,15 @@ def test_workflow_measures_complexity_with_radon(workflow):
     assert "radon" in (ROOT / "requirements-dev.txt").read_text("utf-8").lower()
 
 
+def test_workflow_lints_with_ruff_before_the_tests(workflow):
+    commands = [s["run"].strip() for s in steps(workflow) if "run" in s]
+    assert "python -m ruff check" in commands
+    assert commands.index("python -m ruff check") < commands.index("python -m pytest")  # nach Sekunden, nicht danach
+    tests = next(s for s in steps(workflow) if s.get("run", "").strip() == "python -m pytest")
+    assert tests.get("if") == "always()"  # auch nach einem Befund von ruff laufen die Tests
+    assert "ruff" in (ROOT / "requirements-dev.txt").read_text("utf-8").lower()
+
+
 def test_workflow_checks_types_with_pyright(workflow):
     commands = [s["run"] for s in steps(workflow) if "run" in s]
     assert any(c.strip() == "python -m pyright" for c in commands)
@@ -85,3 +94,11 @@ def test_pyright_skips_only_files_without_entries_and_rows():
         assert path.exists(), f"{name} steht in ignore, die Datei gibt es nicht"
         assert not re.search(r"\b(Entry|Row|new_entry|new_row)\b", path.read_text("utf-8")), (
             f"{name} benutzt Entry oder Row und gehört geprüft")
+
+
+def test_ruff_is_configured_in_pyproject():
+    config = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["tool"]["ruff"]
+    assert config["line-length"] == 120  # Abschnitt 9.1, Regel 11
+    assert set(config["lint"]["select"]) == {"E", "F", "W", "I", "B", "UP"}
+    minimum = re.search(r"mindestens Python (3\.\d+)", DOCS).group(1)
+    assert config["target-version"] == "py" + minimum.replace(".", ""), f"Mindestversion laut Abschnitt 3: {minimum}"

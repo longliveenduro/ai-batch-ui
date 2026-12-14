@@ -23,9 +23,10 @@ def drive_service():
             if not (creds and creds.expired and creds.refresh_token):
                 raise RefreshError("kein gültiger Login")
             creds.refresh(Request())
-        except RefreshError:  # keine, abgelaufene oder widerrufene Freigabe (z. B. nach 7 Tagen im Testmodus)
+        except RefreshError as err:  # keine, abgelaufene oder widerrufene Freigabe (z. B. nach 7 Tagen im Testmodus)
             if not CREDENTIALS_FILE.exists():
-                raise FileNotFoundError(f"credentials.json fehlt. Lege sie nach {CONF_DIR} (Anleitung oben im Skript).")
+                raise FileNotFoundError(
+                    f"credentials.json fehlt. Lege sie nach {CONF_DIR} (Anleitung oben im Skript).") from err
             creds = InstalledAppFlow.from_client_secrets_file(str(CREDENTIALS_FILE), SCOPES).run_local_server(port=0)
         CONF_DIR.mkdir(parents=True, exist_ok=True)
         TOKEN_FILE.write_text(creds.to_json())

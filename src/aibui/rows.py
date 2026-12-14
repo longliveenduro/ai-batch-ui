@@ -2,7 +2,6 @@
 die Sortierung. Die gemeinsame Zeilenform aller Modi und Anbieter ist Row in records.py: Auch die Parser für OpenAI
 (parse_openai_line) und Claude (parse_claude_line) bauen ihre Zeile mit new_row()."""
 import json
-from collections.abc import Callable
 from typing import Any
 
 from .records import Row, new_row
@@ -41,8 +40,9 @@ def parse_line(o, prompts) -> Row:
 
 def sort_rows(rows: list[Row]) -> list[Row]:
     """Zeilen nach der Nummer im Schlüssel ordnen (prompt-1, prompt-2, …). Ein Schlüssel ohne Nummer steht vorn."""
-    num: Callable[[Row], int] = (
-        lambda r: int(r["key"].rsplit("-", 1)[-1]) if r["key"].rsplit("-", 1)[-1].isdigit() else 0)
+    def num(r: Row) -> int:
+        suffix = r["key"].rsplit("-", 1)[-1]
+        return int(suffix) if suffix.isdigit() else 0
     return sorted(rows, key=num)
 
 
@@ -59,9 +59,9 @@ def as_dict(obj):
 
 
 def interaction_text(d):
-    """Antworttext einer Interaktion: der Text aller Schritte vom Typ model_output, in ihrer Reihenfolge. Bei Long Decode
-    kommt mit jedem Teilschritt (Hop) ein weiterer Schritt dazu, output_text enthielte nur den letzten. Ohne Schritte
-    (z. B. ältere SDK-Version) gilt output_text."""
+    """Antworttext einer Interaktion: der Text aller Schritte vom Typ model_output, in ihrer Reihenfolge. Bei Long
+    Decode kommt mit jedem Teilschritt (Hop) ein weiterer Schritt dazu, output_text enthielte nur den letzten. Ohne
+    Schritte (z. B. ältere SDK-Version) gilt output_text."""
     parts = []
     for step in d.get("steps") or []:
         if step.get("type") == "model_output":

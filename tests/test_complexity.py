@@ -1,8 +1,9 @@
 """Prüft die Code-Komplexität des Quelltexts (Issue #83, #92) mit radon und bricht den Build bei zu hohen Werten.
 
 Grenzwerte:
-- Einzelner Block (Funktion, Methode, Klasse): höchstens 16 (Radon-Note C; bei 17 bricht der Build). Die Grenze folgt dem höchsten Wert im Code
-  (heute 16, fetch_background und parse_claude_line) und wird nur gesenkt, nie angehoben; Note D beginnt erst bei 21.
+- Einzelner Block (Funktion, Methode, Klasse): höchstens 16 (Radon-Note C; bei 17 bricht der Build). Die Grenze folgt
+  dem höchsten Wert im Code (heute 16, fetch_background und parse_claude_line) und wird nur gesenkt, nie angehoben;
+  Note D beginnt erst bei 21.
 - Gesamtdurchschnitt über alle Blöcke in src/: höchstens 5 (Radon-Note A).
 - Moduldurchschnitt je Datei mit Blöcken: höchstens 10 (Radon-Note B).
 - Maintainability Index (MI) je Datei in src/: mindestens 20 (Radon-Note A).
@@ -24,7 +25,8 @@ def _source_blocks():
 
 
 def test_no_block_exceeds_maximum_complexity():
-    """Keine Funktion, Methode oder Klasse darf eine Komplexität über 16 haben (Note C bis 20, die Grenze liegt darunter)."""
+    """Keine Funktion, Methode oder Klasse darf eine Komplexität über 16 haben (Note C bis 20, die Grenze liegt
+    darunter)."""
     all_blocks = _source_blocks()
     assert any(blocks for _, blocks in all_blocks)
     offenders = [
@@ -51,7 +53,8 @@ def test_average_complexity_stays_low():
             continue
         avg = sum(b.complexity for b in blocks) / len(blocks)
         if avg > MAX_MODULE_AVERAGE_CC:
-            offenders.append(f"{rel}: Durchschnitt {avg:.2f} (Note {cc_rank(avg)}, erlaubt bis {MAX_MODULE_AVERAGE_CC})")
+            offenders.append(
+                f"{rel}: Durchschnitt {avg:.2f} (Note {cc_rank(avg)}, erlaubt bis {MAX_MODULE_AVERAGE_CC})")
     assert not offenders, "Moduldurchschnitt der Komplexität zu hoch:\n" + "\n".join(offenders)
 
 

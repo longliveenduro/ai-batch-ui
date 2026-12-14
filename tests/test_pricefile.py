@@ -12,8 +12,20 @@ from decimal import Decimal as D
 
 import pytest
 
-from helpers import (PACKAGE_DIR, PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, TAB_JOBS, docs_text,
-                     finished_batch, model_field, new_app, row, type_model, write_history)
+from helpers import (
+    PACKAGE_DIR,
+    PROVIDER_CLAUDE,
+    PROVIDER_GEMINI,
+    PROVIDER_OPENAI,
+    TAB_JOBS,
+    docs_text,
+    finished_batch,
+    model_field,
+    new_app,
+    row,
+    type_model,
+    write_history,
+)
 
 ui = pytest.mark.ui
 BEFORE = date(2026, 11, 20)  # Tag vor dem Preiswechsel bei Gemini 4
@@ -44,8 +56,9 @@ def entry_block(body):
 
 
 def shape(model):
-    """Die Preisstände eines Eintrags der Modelltabelle (models.Model) als verschachtelte Tupel: [(ab, [(bis Prompt-Länge,
-    Eingabe, Ausgabe, Cache)])]. So lassen sie sich knapp vergleichen, und so beschreibt sie auch die Doku."""
+    """Die Preisstände eines Eintrags der Modelltabelle (models.Model) als verschachtelte Tupel: [(ab, [(bis
+    Prompt-Länge, Eingabe, Ausgabe, Cache)])]. So lassen sie sich knapp vergleichen, und so beschreibt sie auch die
+    Doku."""
     return [(period.since, [(t.up_to, t.input, t.output, t.cache) for t in period.tiers]) for period in model.prices]
 
 
@@ -406,7 +419,8 @@ def test_the_file_changes_only_the_prices_of_a_model_not_its_efforts_nor_its_ran
     assert book.problems == []
     assert book.own == {"Claude": {"claude-fable-5-2"}, "OpenAI": {"gpt-6.2-astra"}, "Gemini": {"gemini-4-neon"}}
     for provider, name in chosen:
-        assert shape(book.table[provider][name]) == [(None, [(None, D("9"), D("90"), D("0.9"))])]  # die Preise der Datei
+        # die Preise der Datei
+        assert shape(book.table[provider][name]) == [(None, [(None, D("9"), D("90"), D("0.9"))])]
     assert {m.name: (m.efforts, m.best) for by_name in book.table.values() for m in by_name.values()} == kept
     assert app.effort_levels("Claude", "claude-fable-5-2") == (["low", "medium", "high", "xhigh", "max"], True)
     assert [app.default_model(p) for p in ("Gemini", "OpenAI", "Claude")] == [
@@ -571,7 +585,8 @@ def test_an_empty_file_is_fine(home, pricing, models):
 def test_models_from_the_file_are_found_like_the_built_in_ones(home, pricing):
     write(home, entry_block(GOOD))
     assert pricing.find_model(PROVIDER_CLAUDE, "Claude-X") == "claude-x"
-    assert pricing.find_model(PROVIDER_CLAUDE, "claude-x-2027-01-01") == "claude-x"  # ein angehängter Stand ändert nichts
+    # ein angehängter Stand ändert nichts
+    assert pricing.find_model(PROVIDER_CLAUDE, "claude-x-2027-01-01") == "claude-x"
     assert pricing.find_model(PROVIDER_CLAUDE, "claude-x-pro") is None  # eine andere Fassung ist ein anderes Modell
     assert pricing.find_model(PROVIDER_GEMINI, "claude-x") is None  # und gilt nur beim eigenen Anbieter
     table = {PROVIDER_CLAUDE: {"claude-q": []}}

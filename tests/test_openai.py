@@ -1,7 +1,8 @@
 """Tests der OpenAI-Anbindung (nur Batch): Anfrageaufbau, Datei-Upload, Ergebniszeilen, Statusabfrage und Oberfläche.
 
 Die Antwortrümpfe der Fakes sind nach dem Schema des SDK gültig (siehe test_the_sample_bodies_match_the_sdk_schema).
-Gegen die echte OpenAI-API laufen diese Tests nicht: Wie sie sich verhält, steht unter „Verifikationsstand“ in der README.
+Gegen die echte OpenAI-API laufen diese Tests nicht: Wie sie sich verhält, steht unter „Verifikationsstand“ in der
+README.
 """
 import hashlib
 import json
@@ -13,10 +14,31 @@ import pytest
 
 import helpers
 from fakes import FakeGemini, FakeOpenAI, OpenAIError, install, install_openai, make_openai_body
-from helpers import (APP_PATH, MODE_BATCH, PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, TAB_JOBS, TAB_NEW,
-                     batch_entry, button, captions, click, finished_batch, finished_openai_batch, markdown, model_field,
-                     new_app, new_openai_app, openai_entry, read_history, sent_to_browser, set_prompts, type_model,
-                     write_history)
+from helpers import (
+    APP_PATH,
+    MODE_BATCH,
+    PROVIDER_CLAUDE,
+    PROVIDER_GEMINI,
+    PROVIDER_OPENAI,
+    TAB_JOBS,
+    TAB_NEW,
+    batch_entry,
+    button,
+    captions,
+    click,
+    finished_batch,
+    finished_openai_batch,
+    markdown,
+    model_field,
+    new_app,
+    new_openai_app,
+    openai_entry,
+    read_history,
+    sent_to_browser,
+    set_prompts,
+    type_model,
+    write_history,
+)
 
 ui = pytest.mark.ui
 PDF = "application/pdf"
@@ -65,7 +87,8 @@ def test_entry_provider_defaults_to_gemini_for_older_entries(app):
 def test_make_client_builds_the_client_of_the_provider(app, monkeypatch):
     openai_fake = install_openai(monkeypatch, FakeOpenAI())
     gemini_fake = install(monkeypatch, FakeGemini())
-    assert app.make_client(PROVIDER_OPENAI, "sk-1") is openai_fake and openai_fake.client_kwargs == [{"api_key": "sk-1"}]
+    assert (app.make_client(PROVIDER_OPENAI, "sk-1") is openai_fake
+            and openai_fake.client_kwargs == [{"api_key": "sk-1"}])
     assert app.make_client(PROVIDER_GEMINI, "g-1") is gemini_fake
     # dazu kommt das Zeitlimit, siehe test_timeouts.py
     assert [kwargs["api_key"] for kwargs in gemini_fake.client_kwargs] == ["g-1"]
@@ -178,8 +201,8 @@ def test_upload_file_openai_sends_documents_and_text_as_user_data_with_their_own
     assert app.openai_file_part(f) == {"type": "input_file", "file_id": f.id}
 
 
-@pytest.mark.parametrize("name, mime", [("foto.png", "image/png"), ("foto.JPG", "image/jpeg"), ("foto.jpeg", "image/jpeg"),
-                                        ("foto.webp", "image/webp")])
+@pytest.mark.parametrize("name, mime", [("foto.png", "image/png"), ("foto.JPG", "image/jpeg"),
+                                        ("foto.jpeg", "image/jpeg"), ("foto.webp", "image/webp")])
 def test_upload_file_openai_sends_images_for_vision_and_they_become_input_image(app, name, mime):
     fake = FakeOpenAI()
     f = app.upload_file_openai(fake, name, b"BILD")
@@ -256,7 +279,8 @@ def test_parse_openai_line_never_reports_more_thinking_than_output(app):
 
 def test_parse_openai_line_maps_incomplete_answers(app):
     cut = app.parse_openai_line(output_line(text="Halb", status="incomplete", incomplete="max_output_tokens"), {})
-    assert cut["finish"] == "MAX_TOKENS" and cut["text"] == "Halb" and cut["error"] is None  # show_rows warnt wie bei Gemini
+    # show_rows warnt wie bei Gemini
+    assert cut["finish"] == "MAX_TOKENS" and cut["text"] == "Halb" and cut["error"] is None
     other = app.parse_openai_line(output_line(text="Teil", status="incomplete", incomplete="content_filter"), {})
     assert other["finish"] == "content_filter" and other["text"] == "Teil"
 
@@ -338,7 +362,8 @@ def test_fetch_openai_batch_without_failures_reads_only_the_output_file(app):
 
 @pytest.mark.parametrize("status", ["expired", "cancelled"])
 def test_fetch_openai_batch_expired_or_cancelled_keeps_the_finished_answers(app, status):
-    fake = FakeOpenAI(batch_status=status, failing={"prompt-2": {"code": f"batch_{status}", "message": "Nicht fertig."}})
+    fake = FakeOpenAI(batch_status=status,
+                      failing={"prompt-2": {"code": f"batch_{status}", "message": "Nicht fertig."}})
     fake.batch_requests = requests("prompt-1", "prompt-2")
     state, rows, err, _ = app.fetch_openai_batch(fake, openai_entry(prompts={"prompt-1": "A", "prompt-2": "B"}))
     assert state == status and state in app.PROVIDERS[PROVIDER_OPENAI].done
@@ -393,7 +418,8 @@ def test_openai_shows_its_own_defaults_and_no_mode_switch(use_openai):
     assert at.number_input(key="max_openai").value == 32768 and at.number_input(key="max_openai").max == 128000
     assert not [s for s in at.selectbox if s.key == "think"]
     assert any("nur der Batch-Modus" in c and "„Hintergrund“ ist Gemini vorbehalten" in c for c in captions(at))
-    assert not button(at, "Batch starten").disabled and not [b for b in at.button if b.label == "Im Hintergrund starten"]
+    assert (not button(at, "Batch starten").disabled
+            and not [b for b in at.button if b.label == "Im Hintergrund starten"])
     name_field = at.text_input(key="label_openai")  # ohne Namensvergabe zeigt der Platzhalter den Standardnamen
     assert name_field.value == "" and name_field.placeholder.startswith("openai-")
 
@@ -453,9 +479,10 @@ def test_a_missing_openai_package_is_reported_instead_of_crashing(monkeypatch):
 
 
 # ---------- Oberfläche: Formularwerte beim Anbieterwechsel ----------
-# Streamlit vergisst den Wert eines Widgets, das einen Lauf lang fehlt, und der Browser baut es dann mit dem Standardwert
-# neu auf (Modellfeld leer, Token-Limit 256, Denktiefe „Standard“). AppTest sieht nur den Wert im Backend, der stimmt
-# auch ohne Gegenmaßnahme. Darum prüfen diese Tests, was die App dem Browser schickt: set_value samt Wert im Protokoll.
+# Streamlit vergisst den Wert eines Widgets, das einen Lauf lang fehlt, und der Browser baut es dann mit dem
+# Standardwert neu auf (Modellfeld leer, Token-Limit 256, Denktiefe „Standard“). AppTest sieht nur den Wert im Backend,
+# der stimmt auch ohne Gegenmaßnahme. Darum prüfen diese Tests, was die App dem Browser schickt: set_value samt Wert im
+# Protokoll.
 @ui
 def test_the_default_model_is_shown_again_after_a_visit_to_openai_without_its_key(use_gemini, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "")  # mit leerem Key endet der OpenAI-Lauf hinter der Seitenleiste (st.stop)
@@ -464,7 +491,8 @@ def test_the_default_model_is_shown_again_after_a_visit_to_openai_without_its_ke
     at.run()
     at.radio(key="provider").set_value(PROVIDER_OPENAI)
     at.run()
-    assert any("OPENAI_API_KEY" in i.value for i in at.info) and not at.button  # der Formularbereich fehlt in diesem Lauf
+    # der Formularbereich fehlt in diesem Lauf
+    assert any("OPENAI_API_KEY" in i.value for i in at.info) and not at.button
     at.radio(key="provider").set_value(PROVIDER_GEMINI)
     at.run()
     assert not at.exception
@@ -564,7 +592,8 @@ def test_every_form_widget_with_a_key_is_kept_alive_between_runs(app):
               "sel": "Auswahl im Jobs-Tab: Ihre Optionen ändern sich, ein alter Wert wäre dort ungültig",
               "label_": "Namensfeld je Modus: leer ist der Standardwert (neuer Name), ein Verlust schadet nicht",
               "jobs_search": "Suchfeld im Jobs-Tab: leer ist der Standardwert, ein verlorener Suchtext schadet nicht"}
-    assert used - set(exempt) == set(app.COMMON_FORM_KEYS), "Die Schlüssel im Hauptskript und COMMON_FORM_KEYS weichen ab"
+    assert used - set(exempt) == set(app.COMMON_FORM_KEYS), (
+        "Die Schlüssel im Hauptskript und COMMON_FORM_KEYS weichen ab")
     of_providers = {key for spec in app.PROVIDERS.values() for key in spec.form_keys()}
     assert set(app.FORM_KEYS) == set(app.COMMON_FORM_KEYS) | of_providers, "FORM_KEYS und die Formularfelder weichen ab"
     assert len(app.FORM_KEYS) == len(set(app.FORM_KEYS)), "ein Schlüssel steht doppelt in FORM_KEYS"
@@ -590,7 +619,8 @@ def test_openai_batch_start_uploads_the_pdfs_and_stores_the_entry(use_openai, ho
     body = request["body"]
     assert body["model"] == "gpt-6.2-astra" and body["instructions"] == "Sei kurz."
     assert body["reasoning"] == {"effort": "high"} and body["max_output_tokens"] == 4096
-    assert [p.get("file_id") or p["text"] for p in body["input"][0]["content"]] == ["file-pdf1", "file-pdf2", "Erster Prompt"]
+    assert [p.get("file_id") or p["text"] for p in body["input"][0]["content"]] == [
+        "file-pdf1", "file-pdf2", "Erster Prompt"]
     entry = read_history(home)[0]
     assert entry["provider"] == PROVIDER_OPENAI and entry["name"] == "batch_fake000001" and "state" not in entry
     assert (entry["model"], entry["think"], entry["max_out"]) == ("gpt-6.2-astra", "high", 4096)
@@ -642,7 +672,8 @@ def test_a_failing_openai_start_shows_the_error_and_stores_nothing(use_openai, h
     at.run()
     set_prompts(at, "Frage")
     click(at, "Batch starten")
-    assert not at.exception and any("Start fehlgeschlagen" in e.value and "Ungültige Anfrage" in e.value for e in at.error)
+    assert not at.exception and any(
+        "Start fehlgeschlagen" in e.value and "Ungültige Anfrage" in e.value for e in at.error)
     assert read_history(home) == []
 
 

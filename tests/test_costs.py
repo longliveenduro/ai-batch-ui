@@ -13,9 +13,23 @@ from decimal import Decimal as D
 import pytest
 
 from fakes import make_claude_message
-from helpers import (PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, TAB_JOBS, background_entry, batch_entry,
-                     captions, finished_background, finished_batch, finished_claude_batch, finished_openai_batch,
-                     new_app, row, sync_entry, write_history)
+from helpers import (
+    PROVIDER_CLAUDE,
+    PROVIDER_GEMINI,
+    PROVIDER_OPENAI,
+    TAB_JOBS,
+    background_entry,
+    batch_entry,
+    captions,
+    finished_background,
+    finished_batch,
+    finished_claude_batch,
+    finished_openai_batch,
+    new_app,
+    row,
+    sync_entry,
+    write_history,
+)
 
 ui = pytest.mark.ui
 BEFORE, CHANGE = date(2026, 11, 20), date(2026, 12, 1)  # Tag vor dem Preiswechsel bei Gemini 4 und sein erster Tag
@@ -136,7 +150,8 @@ def test_claude_splits_the_cache_writes_by_their_lifetime(app, claude_row):
     # 10.000 × 2 + (2.000 × 1,25 + 3.000 × 2) × 2 + 80.000 × 0,10 + 300.000 = 0,345, als Batch 0,1725
     r["usage"]["cache_creation"] = {"ephemeral_5m_input_tokens": 2_000, "ephemeral_1h_input_tokens": 3_000}
     assert total() == D("0.1725")
-    r["usage"]["cache_creation"] = {"ephemeral_5m_input_tokens": 2_000}  # der Rest zählt mit CLAUDE_CACHE_TTL (1 Stunde)
+    # der Rest zählt mit CLAUDE_CACHE_TTL (1 Stunde)
+    r["usage"]["cache_creation"] = {"ephemeral_5m_input_tokens": 2_000}
     assert total() == D("0.1725")
     r["usage"]["cache_creation"] = {"ephemeral_5m_input_tokens": 5_000}  # alles mit fünf Minuten: 6.250 × 2 = 12.500
     assert total() == D("0.17025")  # (20.000 + 12.500 + 8.000 + 300.000) / 1 Mio. / 2
@@ -177,7 +192,8 @@ def test_rows_of_older_runs_and_odd_values_do_not_break_the_calculation(app):
     costs = app.run_costs(PROVIDER_CLAUDE, "batch", "claude-sonnet-5-5", CREATED_BEFORE, [minimal, odd])
     assert costs["rows"] == {"prompt-1": D("1")}  # 1 Mio. × 2 USD / 2; die Zeile mit Unsinn zählt nichts
     wrong_usage = {**minimal, "usage": ["kein", "dict"]}
-    assert app.run_costs(PROVIDER_CLAUDE, "batch", "claude-sonnet-5-5", CREATED_BEFORE, [wrong_usage])["total"] == D("1")
+    assert app.run_costs(PROVIDER_CLAUDE, "batch", "claude-sonnet-5-5", CREATED_BEFORE,
+                         [wrong_usage])["total"] == D("1")
     assert app.run_costs(PROVIDER_CLAUDE, "batch", "claude-sonnet-5-5", CREATED_BEFORE, [])["total"] == D("0")
 
 
@@ -266,7 +282,8 @@ def test_the_note_explains_what_is_in_and_what_is_not_per_provider(app):
     assert "Vergleich" not in note(PROVIDER_OPENAI, "batch") and "Vergleich" not in note(PROVIDER_CLAUDE, "batch")
     assert "das 2-fache des Eingabepreises bei einer Stunde" in note(PROVIDER_CLAUDE, "batch")  # aus CLAUDE_CACHE_WRITE
     assert "das 1,25-fache bei fünf Minuten" in note(PROVIDER_CLAUDE, "batch")
-    assert "nicht eingerechnet" in note(PROVIDER_OPENAI, "batch") and "eingerechnet:" not in note(PROVIDER_OPENAI, "batch")
+    assert ("nicht eingerechnet" in note(PROVIDER_OPENAI, "batch")
+            and "eingerechnet:" not in note(PROVIDER_OPENAI, "batch"))
     assert "Schreiben in den Cache" not in note(PROVIDER_GEMINI, "batch")
     assert "Für dieses Modell gelten die Preise aus conf/prices.toml" in note(PROVIDER_CLAUDE, "batch", custom=True)
 

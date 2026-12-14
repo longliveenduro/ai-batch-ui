@@ -1,5 +1,5 @@
-"""Tests der Namen der Einträge: Namensvergabe aus dem Prompt (kleines Gemini-Modell, auch bei OpenAI-Läufen), Standardname,
-Name und Beschreibung ändern und Suche im Verlauf.
+"""Tests der Namen der Einträge: Namensvergabe aus dem Prompt (kleines Gemini-Modell, auch bei OpenAI-Läufen),
+Standardname, Name und Beschreibung ändern und Suche im Verlauf.
 
 Gegen die echte Gemini-API laufen diese Tests nicht (Ersatzdienst FakeGemini mit models.generate_content): Wie sie sich
 verhält, steht unter „Verifikationsstand“ in der README.
@@ -10,8 +10,22 @@ from datetime import datetime
 import pytest
 
 from fakes import FakeGemini, FakeOpenAI, install, install_openai
-from helpers import (MODE_BG, PROVIDER_OPENAI, TAB_JOBS, button, captions, click, finished_batch, finished_openai_batch,
-                     new_app, new_openai_app, read_history, sent_to_browser, set_prompts, write_history)
+from helpers import (
+    MODE_BG,
+    PROVIDER_OPENAI,
+    TAB_JOBS,
+    button,
+    captions,
+    click,
+    finished_batch,
+    finished_openai_batch,
+    new_app,
+    new_openai_app,
+    read_history,
+    sent_to_browser,
+    set_prompts,
+    write_history,
+)
 
 ui = pytest.mark.ui
 PDF = "application/pdf"
@@ -70,7 +84,8 @@ def test_the_default_label_names_the_kind_and_the_start_time(app):
 
 def test_the_naming_settings_are_consistent(app):
     assert app.DEFAULT_NAME_THINK in app.NAME_THINK_LEVELS
-    assert "Standard" not in app.NAME_THINK_LEVELS  # jedes Modell hat eine eigene Voreinstellung: Die Stufe wird gesendet
+    # jedes Modell hat eine eigene Voreinstellung: Die Stufe wird gesendet
+    assert "Standard" not in app.NAME_THINK_LEVELS
     assert {"auto_name", "name_model", "name_think"} <= set(app.FORM_KEYS)
 
 
@@ -227,7 +242,8 @@ def test_an_empty_name_field_gets_its_name_from_the_prompt(use_gemini, home, app
     entry = read_history(home)[0]
     assert entry["label"] == "Kapitel 3 einfach erklärt"
     [call] = fake.name_calls  # Voreinstellung der Seitenleiste: gemini-3.5-flash-lite mit Denktiefe medium
-    assert call["model"] == "gemini-3.5-flash-lite" and call["config"]["thinking_config"] == {"thinking_level": "medium"}
+    assert (call["model"] == "gemini-3.5-flash-lite"
+            and call["config"]["thinking_config"] == {"thinking_level": "medium"})
     assert call["contents"] == "Erkläre Kapitel 3 in einfacher Sprache."  # nur der Prompt, das PDF bleibt draußen
     assert fake.created_batches[0][2] == {"display_name": "Kapitel 3 einfach erklärt"}  # auch beim Anbieter
     assert any("Kapitel 3 einfach erklärt" in c and "erzeugt" in c for c in captions(at))
@@ -263,7 +279,8 @@ def test_the_automatic_name_can_be_switched_off(use_gemini, home):
     at.run()
     at.checkbox(key="auto_name").set_value(False)
     at.run()
-    assert is_default_name(at.text_input(key="label_gemini").placeholder)  # der Platzhalter zeigt dann den Standardnamen
+    # der Platzhalter zeigt dann den Standardnamen
+    assert is_default_name(at.text_input(key="label_gemini").placeholder)
     set_prompts(at, "Frage")
     click(at, "Batch starten")
     assert not at.exception and not at.error and not at.warning
@@ -307,7 +324,8 @@ def test_model_and_thinking_level_of_the_names_come_from_the_sidebar(use_gemini)
     fake = use_gemini()
     at = new_app()
     at.run()
-    assert at.checkbox(key="auto_name").value is True and at.text_input(key="name_model").value == "gemini-3.5-flash-lite"
+    assert (at.checkbox(key="auto_name").value is True
+            and at.text_input(key="name_model").value == "gemini-3.5-flash-lite")
     assert at.selectbox(key="name_think").value == "medium"
     assert at.selectbox(key="name_think").options == ["minimal", "low", "medium", "high"]
     at.text_input(key="name_model").set_value("gemini-3.8-flash")

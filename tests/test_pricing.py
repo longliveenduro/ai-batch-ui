@@ -10,8 +10,16 @@ from decimal import Decimal as D
 
 import pytest
 
-from helpers import (PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI, docs_text, new_app,
-                     new_claude_app, new_openai_app, type_model)
+from helpers import (
+    PROVIDER_CLAUDE,
+    PROVIDER_GEMINI,
+    PROVIDER_OPENAI,
+    docs_text,
+    new_app,
+    new_claude_app,
+    new_openai_app,
+    type_model,
+)
 
 ui = pytest.mark.ui
 BEFORE, CHANGE = date(2026, 11, 20), date(2026, 12, 1)  # Tag vor dem Preiswechsel bei Gemini 4 und sein erster Tag

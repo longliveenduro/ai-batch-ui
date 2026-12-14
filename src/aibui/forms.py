@@ -98,7 +98,8 @@ def update_entry(name, **fields):
     def change(jobs: list[Entry]):
         for x in jobs:
             if x["name"] == name:
-                cast(dict[str, Any], x).update(fields)  # **fields: Der Typprüfer kann die Namen nicht gegen Entry prüfen
+                # **fields: Der Typprüfer kann die Namen nicht gegen Entry prüfen
+                cast(dict[str, Any], x).update(fields)
     mutate_jobs(runtime().lock, change)
 
 

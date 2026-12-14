@@ -14,7 +14,7 @@ Teil der Dokumentation von AI Batch UI, Übersicht in der [README](../README.md#
 8. **Fragmente**: Argumente sind in Timer-Läufen veraltet, Timer mit `st.rerun()` beenden, Zustände für Abbruchbedingungen aus Datei oder Session lesen.
 9. **Fehler verständlich melden** (deutsch, mit Hinweis, was zu tun ist). Geheimnisse (API-Key, Tokens) nie loggen oder speichern (`mask_secrets()` fängt im Protokoll nur Reste ab). Ein Fehler, den ein `except` an die Oberfläche gibt oder verschluckt, gehört auch ins Protokoll: `log.exception()` mit Traceback oder `log.warning()` mit `error_text()`. Prompts und Dateiinhalte gehören nie hinein.
 10. **Modellverhalten nicht raten.** Bei neuen Parametern die aktuelle Doku des Anbieters prüfen und im Zweifel die rohen `usage`-Daten und Fehlermeldungen der API ansehen. Carbon und Argon haben Eigenheiten (Abschnitt 5).
-11. **Stil**: deutsche Oberflächentexte und Kommentare, 4 Leerzeichen, Zeilen bis etwa 120 Zeichen, flache Funktionen, Docstrings kurz.
+11. **Stil** (Issue #59): deutsche Oberflächentexte und Kommentare, 4 Leerzeichen, Zeilen bis 120 Zeichen, flache Funktionen, Docstrings kurz. `ruff` prüft Zeilenlänge, Reihenfolge der Importe und typische Fehler (Regelgruppen `E`, `F`, `W`, `I`, `B` und `UP`), lokal mit `python -m ruff check` und in der CI (Abschnitt 9.5). Die Einstellungen stehen in `pyproject.toml`, `[tool.ruff]`. Die Prüfung muss grün sein; was sich automatisch beheben lässt (etwa die Reihenfolge der Importe, bei einem Import über mehrere Zeilen steht ein Name je Zeile), behebt `python -m ruff check --fix`. Eine Ausnahme ist nur ein `# noqa: regel` mit Begründung in der Zeile davor, ganze Dateien nimmt nur `per-file-ignores` in `pyproject.toml` aus, ebenfalls mit Begründung. Einen Formatierer (`ruff format`, `black`) gibt es bewusst nicht: Er würde fast jede Datei umbrechen. Dass Funktionen flach bleiben, prüft `tests/test_complexity.py` (Abschnitt 9.3).
 12. **Kein Aufruf ohne Zeitlimit, keine Warteschleife ohne Frist** (Issue #52). Ein Aufruf, der nicht zurückkehrt, friert die ganze Sitzung ein: Stop-Knopf und Rerun brauchen dazu den nächsten Streamlit-Aufruf des Skripts, und der kommt nicht. Der Gemini-Client hat sein Zeitlimit aus `gemini_client()` (`gemini.py`, `make_client()` ruft die Funktion aus dem Eintrag des Anbieters), eine Schleife, die auf einen Anbieter wartet, braucht eine Frist mit einer Meldung (Muster: `upload_file()`). Ein neuer Client eines Anbieters muss ein Zeitlimit haben, bei OpenAI und Anthropic bringen die SDKs eines mit.
 13. **Eine Aussage steht an einer Stelle.** Was schon in einem anderen Abschnitt steht, wird mit „siehe Abschnitt N“ verlinkt, nicht wiederholt. Die README bleibt der kurze Einstieg, alles Ausführliche gehört nach `docs/`.
 14. **Typen prüfen** (Issue #72). `pyright` prüft in `src/` die Typen von Einträgen und Zeilen und jeden Aufruf einer annotierten Funktion, lokal mit `python -m pyright` und in der CI (Abschnitt 9.5). Die Einstellungen stehen in `pyproject.toml`, `[tool.pyright]`. Die Prüfung muss grün sein. Ein Feld mit `NotRequired` liest man mit `.get()` oder nach einer Prüfung, nie mit `j["…"]` (Regel 3). Eine Ausnahme ist nur ein `# pyright: ignore[regel]` mit Begründung in derselben oder der Zeile davor, und `reportUnnecessaryTypeIgnoreComment` macht ein überflüssiges zum Fehler. Ganze Dateien nimmt nur `ignore` in `pyproject.toml` aus, mit Begründung. Das sind derzeit `copy_button.py`, `logs.py` und `network.py`, die nichts mit Einträgen und Zeilen zu tun haben. Der Typprüfer findet falsch geschriebene Schlüssel bei `j["…"]`, aber nicht bei `.get("…")`: Die findet der Test aus Regel 3.
@@ -74,7 +74,7 @@ Die Testsuite liegt in `tests/` und braucht weder Internet noch API-Key. Alle Go
 **Ausführen**
 
 ```bash
-pip install -r requirements-dev.txt        # installiert zusätzlich pytest, pyyaml, radon und pyright
+pip install -r requirements-dev.txt        # installiert zusätzlich pytest, pyyaml, radon, pyright und ruff
 pytest                                     # alle Tests (rund 1.000, je nach Rechner ein bis drei Minuten)
 pytest -m "not ui"                         # nur die schnellen Tests ohne Oberfläche (einige Sekunden)
 pytest tests/test_background.py -k cancel  # einzelne Datei oder Namensausschnitt
@@ -110,7 +110,7 @@ pytest tests/test_background.py -k cancel  # einzelne Datei oder Namensausschnit
 | `tests/test_network.py` | IPv4 vor IPv6 (Issue #52): `ipv4_first()` ordnet stabil und lässt nichts weg, `prefer_ipv4()` wirkt nur auf die Server aus `IPV4_FIRST_HOSTS` und baut sich nur einmal ein, eine leere Liste schaltet es ab, das Hauptskript ruft es auf |
 | `tests/test_logs.py` | Protokoll und Fehlertexte (Issue #52): Datei, Format, Terminal, Wechsel der Datei bei Größe und Ort, ein unbeschreibbarer Ordner, Schlüssel nie im Protokoll (auch nicht im Traceback), `is_timeout()` und `error_text()` für die Fehler aller Bibliotheken, und dass die Abläufe Schritte, Statuswechsel und Fehler schreiben, aber keine Prompts und Dateiinhalte |
 | `tests/test_modules.py` | Aufbau des Pakets `aibui`: jedes Modul lässt sich einzeln importieren (keine Importzyklen), keines importiert das Hauptskript, auf Modulebene steht kein Streamlit-Aufruf |
-| `tests/test_ci.py` | prüft die GitHub-Actions-Datei: Auslöser, Befehle, Python-Versionen laut README, Rechte, `radon`- und `pyright`-Schritt, `pyproject.toml` |
+| `tests/test_ci.py` | prüft die GitHub-Actions-Datei: Auslöser, Befehle, Python-Versionen laut README, Rechte, `ruff`-, `radon`- und `pyright`-Schritt, dazu `pyproject.toml` (Einstellungen von `ruff` und `pyright`, die Zielversion von `ruff` folgt der Mindestversion aus Abschnitt 3) |
 | `tests/test_complexity.py` | prüft die Code-Komplexität in `src/` mit `radon` (Issue #83, #92): kein Block über Komplexität 16 (Note C, die Grenze folgt dem höchsten Wert im Code und wird nur gesenkt), Gesamtdurchschnitt höchstens 5 (Note A), Moduldurchschnitt höchstens 10 (Note B), Maintainability Index je Datei mindestens 20 (Note A). `python scripts/complexity_report.py` zeigt die Werte und den Abstand zu den Grenzen (optional mit dem Pfad eines anderen Standes, etwa eines `git archive` von `main`, zum Vergleich) |
 
 **Wie getestet wird**
@@ -156,6 +156,7 @@ def test_beispiel(monkeypatch, home):
 
 - [ ] `pytest` läuft durch (bei reinen Logikänderungen genügt vorab `pytest -m "not ui"`).
 - [ ] `python -m pyright` meldet keine Fehler (Regel 14).
+- [ ] `python -m ruff check` meldet nichts (Regel 11).
 - [ ] Neue Funktionen, Anzeigen und Abläufe haben einen Test (9.3), Fehlerfälle und ältere Einträge ohne neue Felder sind abgedeckt.
 - [ ] Neue Voreinstellungen, Schlüssel, Funktionen und Dateien stehen in der Doku (Abschnitte 6, 7, 8) — die Doku wird von Hand mit dem Code abgeglichen.
 - [ ] Es wird nicht behauptet, etwas sei mit der echten API geprüft, wenn es nur simuliert lief (Abschnitt 12).
@@ -167,7 +168,7 @@ Die Datei `.github/workflows/tests.yml` führt die Testsuite auf GitHub aus, ohn
 
 **Wann.** Bei jedem Push, bei jedem Pull Request, auf Knopfdruck (Tab „Actions“ → „Tests“ → „Run workflow“) und einmal pro Woche (montags, 05:17 UTC). Der Wochenlauf ist gewollt: Die Abhängigkeiten stehen als `>=` in `requirements.txt`. Der Wochenlauf meldet, wenn eine neue Version von Streamlit oder eines der SDKs (google-genai, openai, anthropic) etwas bricht.
 
-**Was.** Für jede Python-Version der Matrix (derzeit nur 3.12, die Mindestversion und zugleich die genutzte Version) installiert der Lauf `requirements-dev.txt` und führt `python -m pytest` aus, also dasselbe wie lokal. Es braucht weder API-Key noch Secrets, denn alle Dienste der Anbieter sind in den Tests ersetzt. Danach prüft `python -m pyright` die Typen (Regel 14, Einstellungen in `pyproject.toml`), und ein Schritt mit `radon` misst die Komplexität ab Note C und den Maintainability Index und schreibt die Tabelle in die Job-Summary; Grenzwerte bricht schon `tests/test_complexity.py` innerhalb von `pytest`.
+**Was.** Für jede Python-Version der Matrix (derzeit nur 3.12, die Mindestversion und zugleich die genutzte Version) installiert der Lauf `requirements-dev.txt`, prüft mit `python -m ruff check` den Stil (Regel 11, Einstellungen in `pyproject.toml`) und führt `python -m pytest` aus, also dasselbe wie lokal. Es braucht weder API-Key noch Secrets, denn alle Dienste der Anbieter sind in den Tests ersetzt. Danach prüft `python -m pyright` die Typen (Regel 14, Einstellungen in `pyproject.toml`), und ein Schritt mit `radon` misst die Komplexität ab Note C und den Maintainability Index und schreibt die Tabelle in die Job-Summary; Grenzwerte bricht schon `tests/test_complexity.py` innerhalb von `pytest`.
 
 **Einrichten.** Der Projektordner muss das Hauptverzeichnis des Repositorys sein, denn dort liegt `.github/`. Repository anlegen, pushen, danach erscheint im Tab „Actions“ der Lauf „Tests“. Ein Badge für die README:
 
@@ -179,12 +180,14 @@ Die Datei `.github/workflows/tests.yml` führt die Testsuite auf GitHub aus, ohn
 
 - Nur Leserechte (`permissions: contents: read`), keine Secrets, `persist-credentials: false` beim Auschecken.
 - Ein neuer Push bricht den noch laufenden Lauf desselben Branches ab (`concurrency`).
+- `ruff` steht vor den Tests, weil sein Ergebnis nach Sekunden da ist. Die Tests laufen auch nach einem Befund (`if: always()`, wie bei `pyright` und `radon`), damit ein roter Lauf beides zeigt.
 - `fail-fast: false`: Enthält die Matrix mehrere Python-Versionen, läuft jede zu Ende, damit man alle Ergebnisse sieht (derzeit steht nur 3.12 darin).
 - Die Actions sind an Hauptversionen gebunden (`actions/checkout@v7`, `actions/setup-python@v6`, Stand November 2026). Neue Hauptversionen zieht man von Hand oder per Dependabot nach.
 
-**Pflegen.** Ändert sich die Mindest- oder die genutzte Python-Version in Abschnitt 3, muss die Matrix im Workflow mitziehen, sonst schlägt `tests/test_ci.py` an. Neue Test-Abhängigkeiten gehören in `requirements-dev.txt`, nicht nur in den Workflow.
+**Pflegen.** Ändert sich die Mindest- oder die genutzte Python-Version in Abschnitt 3, muss die Matrix im Workflow mitziehen, bei der Mindestversion auch `target-version` in `[tool.ruff]`, sonst schlägt `tests/test_ci.py` an. Neue Test-Abhängigkeiten gehören in `requirements-dev.txt`, nicht nur in den Workflow.
 
 **Rote Läufe lesen**
 
 - Rot, besonders im Wochenlauf: Das Log im Schritt „Tests ausführen“ lesen. Meist hat eine neue Paketversion etwas gebrochen. Lokal mit `pip install -U streamlit google-genai openai anthropic` bestätigen, dann den Code anpassen oder in `requirements.txt` eine Obergrenze setzen.
+- Rot im Schritt „Stil prüfen (ruff)“: Lokal `python -m ruff check` ausführen, es zeigt dieselben Befunde. `python -m ruff check --fix` behebt, was automatisch geht, den Rest von Hand. Eine neue Version von `ruff` kann neue Befunde bringen, weil `requirements-dev.txt` nur eine Untergrenze nennt: Dann den Code anpassen oder die Regel mit Begründung in `pyproject.toml` ausnehmen.
 - Der Lauf startet gar nicht: meist ein YAML-Fehler. Die Meldung steht im Tab „Actions“. Lokal prüft `tests/test_ci.py` die Datei mit PyYAML.

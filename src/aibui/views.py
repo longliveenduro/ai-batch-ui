@@ -20,8 +20,15 @@ from .logs import error_text
 from .models import EFFORTS_AS_OF
 from .naming import file_stem
 from .polling import is_fatal, poll_outcome
-from .pricing import (costs_caption, costs_help, costs_markdown, current_prices, default_model, model_choices,
-                      model_costs)
+from .pricing import (
+    costs_caption,
+    costs_help,
+    costs_markdown,
+    current_prices,
+    default_model,
+    model_choices,
+    model_costs,
+)
 from .providers import batch_info, cancel_batch, entry_mode, entry_provider, entry_spec, is_done, refresh
 from .records import Entry, Row
 from .talk import conversation_text, entry_group, history_turns, parse_conversation, short_prompt
@@ -150,15 +157,16 @@ def _show_totals(j: Entry, rows: list[Row], spec, mode):
     st.caption(f"Eingabe-Token gesamt: {tin:,}, davon aus dem Cache: {tc:,}" + (f" ({tc / tin:.0%})" if tin else ""))
     costs = run_costs(spec.name, mode, j.get("model"), j.get("created"), rows, j.get("api_model"))
     if costs:
-        st.caption(run_cost_text(costs, len(rows), len(j["prompts"])), help=costs_note(spec.name, mode, costs["custom"]))
+        st.caption(run_cost_text(costs, len(rows), len(j["prompts"])),
+                   help=costs_note(spec.name, mode, costs["custom"]))
     else:
         st.caption(no_price_text(j.get("model")))
     return costs
 
 
 def _finish_notes(fin, spec, mode):
-    """Hinweis unter einer Antwort, die nicht regulär endete: abgeschnitten (MAX_TOKENS, mit dem Ausweg Hintergrund-Modus,
-    wo es ihn gibt) oder ein anderer Grund als STOP."""
+    """Hinweis unter einer Antwort, die nicht regulär endete: abgeschnitten (MAX_TOKENS, mit dem Ausweg
+    Hintergrund-Modus, wo es ihn gibt) oder ein anderer Grund als STOP."""
     if fin == "MAX_TOKENS":
         st.warning("Abgeschnitten: Denk- und Ausgabe-Token haben das Limit erreicht.")
         if mode == "batch" and spec.has_background:  # nur wo es den Hintergrund-Modus als Ausweg gibt
@@ -203,7 +211,8 @@ def _show_row(j: Entry, rows: list[Row], r: Row, costs, spec, mode):
 
 
 def show_rows(j: Entry, rows: list[Row] | None):
-    """Die Ergebnisse eines Eintrags: Summen, Markdown-Export (export.results_markdown) und je Zeile ein Aufklappfeld."""
+    """Die Ergebnisse eines Eintrags: Summen, Markdown-Export (export.results_markdown) und je Zeile ein
+    Aufklappfeld."""
     if not rows:
         return
     spec, mode = entry_spec(j), entry_mode(j)
@@ -248,7 +257,8 @@ def _cancel_button(column, client, j: Entry, label):
 
 def _poll_entry(client, j: Entry, active):
     """Status und Ergebnisse beim Anbieter abrufen (refresh). Was auf den Abruf folgt, entscheidet poll_outcome()
-    (polling.py), hier stehen der Zähler im Session State (errn:<name>), der Fehlertext (err:<name>) und das Protokoll."""
+    (polling.py), hier stehen der Zähler im Session State (errn:<name>), der Fehlertext (err:<name>) und das
+    Protokoll."""
     if not active or client is None:
         return
     name = j["name"]
