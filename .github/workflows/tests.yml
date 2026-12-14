@@ -46,8 +46,16 @@ jobs:
       - name: Abhängigkeiten installieren
         run: python -m pip install -r requirements-dev.txt
 
+      # Prüft die Stilvorgaben aus Abschnitt 9.1, Regel 11: Zeilenlänge, Importe, typische Fehler (Issue #59).
+      # Die Einstellungen stehen in pyproject.toml, [tool.ruff]. Der Schritt steht vor den Tests, weil sein Ergebnis
+      # nach Sekunden da ist.
+      - name: Stil prüfen (ruff)
+        run: python -m ruff check
+
       # Kein API-Key und kein Netzwerkzugriff nötig: Alle Google-Dienste sind in den Tests durch Fakes ersetzt.
+      # Auch nach einem Befund von ruff, damit ein roter Lauf beides zeigt.
       - name: Tests ausführen
+        if: always()
         run: python -m pytest
 
       # Prüft die Typen von Einträgen (Entry) und Zeilen (Row) und aller Aufrufe, die an ihnen hängen (Issue #72).

@@ -108,8 +108,9 @@ Hinweise:
 | `pyyaml` | 6 | nur für die Tests (`requirements-dev.txt`), prüft die Workflow-Datei |
 | `radon` | 6 | nur für die Tests (`requirements-dev.txt`), misst zyklomatische Komplexität und Wartbarkeitsindex |
 | `pyright` | 1.1.414 | nur für die Tests (`requirements-dev.txt`), prüft die Typen von Einträgen und Zeilen (Abschnitt 9.1, Regel 14). Das pip-Paket ist ein Wrapper um das Node.js-Programm und lädt es beim ersten Aufruf nach, dafür braucht es Netzwerk. |
+| `ruff` | 0.17.7 | nur für die Tests (`requirements-dev.txt`), prüft den Stil: Zeilenlänge, Reihenfolge der Importe und typische Fehler (Abschnitt 9.1, Regel 11) |
 
-Die Mindestversionen (Python 3.12, Streamlit 1.67.0, google-genai 3.3.0, openai 3.51.0, anthropic 2.10.0, markdown-it-py 3.0.0) sind die Versionen, mit denen die Testsuite zuletzt vollständig lief (Abschnitt 12). Ältere Versionen werden nicht unterstützt, der Code enthält keine Ausweichzweige dafür. Beim Anheben der Mindestversionen `requirements.txt`, die Voraussetzungen in Abschnitt 3 und, bei Python, die Matrix des Workflows (Abschnitt 9.5) mitziehen. `tests/test_ci.py` meldet Abweichungen bei der Python-Version im Workflow; die übrigen Angaben in der Doku werden von Hand abgeglichen.
+Die Mindestversionen (Python 3.12, Streamlit 1.67.0, google-genai 3.3.0, openai 3.51.0, anthropic 2.10.0, markdown-it-py 3.0.0) sind die Versionen, mit denen die Testsuite zuletzt vollständig lief (Abschnitt 12). Ältere Versionen werden nicht unterstützt, der Code enthält keine Ausweichzweige dafür. Beim Anheben der Mindestversionen `requirements.txt`, die Voraussetzungen in Abschnitt 3 und, bei Python, die Matrix des Workflows (Abschnitt 9.5) und `target-version` in `pyproject.toml` mitziehen. `tests/test_ci.py` meldet Abweichungen bei der Python-Version im Workflow und in `target-version`; die übrigen Angaben in der Doku werden von Hand abgeglichen.
 
 ## 6.6 Eigene Preise (`conf/prices.toml`, Issue #39)
 

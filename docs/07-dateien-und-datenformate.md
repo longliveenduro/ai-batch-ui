@@ -9,14 +9,14 @@ ai-batch-ui/                        # Projektordner
 ├── README.md
 ├── docs/                           # Doku: die Abschnitte 2 und 4 bis 14, eine Datei je Abschnitt
 ├── requirements.txt
-├── requirements-dev.txt            # zusätzlich pytest, pyyaml, radon und pyright, nur für die Tests
+├── requirements-dev.txt            # zusätzlich pytest, pyyaml, radon, pyright und ruff, nur für die Tests
 ├── pytest.ini                      # pytest-Einstellungen
-├── pyproject.toml                  # Einstellungen der Werkzeuge, bisher pyright ([tool.pyright])
+├── pyproject.toml                  # Einstellungen der Werkzeuge: ruff ([tool.ruff]) und pyright ([tool.pyright])
 ├── src/
 │   ├── ai_batch_ui.py              # Hauptskript: nur die Oberfläche
 │   └── aibui/                      # Paket mit der Logik, ein Modul je Thema (Abschnitt 8)
 ├── tests/                          # automatisierte Tests (Abschnitt 9.3)
-├── .github/workflows/tests.yml     # GitHub Actions: führt pytest und pyright automatisch aus (Abschnitt 9.5)
+├── .github/workflows/tests.yml     # GitHub Actions: führt ruff, pytest, pyright und radon automatisch aus (Abschnitt 9.5)
 ├── .streamlit/config.toml          # optional, Streamlit-Einstellungen (aus dem Arbeitsordner gelesen)
 ├── conf/                           # Konfiguration und Zugangsdaten, GEHEIM
 │   ├── credentials.json            # optional: Drive-OAuth-Client (von Hand hineinlegen)
