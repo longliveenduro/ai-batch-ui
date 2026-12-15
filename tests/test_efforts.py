@@ -4,7 +4,7 @@ bietet alle Stufen des Anbieters an. Die Stufen stehen in der Modelltabelle (mod
 ihren Aufbau prüft test_models.py.
 
 Die Stufen in den Tests sind die der Modellseiten der Anbieter (Stand EFFORTS_AS_OF, Quellen in der README,
-Abschnitt 12). Ob sie heute noch stimmen, prüft kein Test.
+„Verifikationsstand und Quellen“). Ob sie heute noch stimmen, prüft kein Test.
 """
 import re
 import typing

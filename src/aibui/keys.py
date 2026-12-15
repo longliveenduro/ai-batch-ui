@@ -1,8 +1,8 @@
 """Die Schlüssel im Session State und der Widgets (Issue #66): feste als Konstanten, zusammengesetzte als Funktionen.
-Außerhalb dieses Moduls steht im Quelltext kein Schlüssel als Text, ein Test hält es fest (Abschnitt 9.3). Ein
+Außerhalb dieses Moduls steht im Quelltext kein Schlüssel als Text, ein Test hält es fest (tests/test_keys.py). Ein
 Tippfehler in einem Text wäre kein Fehler, sondern ein neuer, leerer Schlüssel. Ein Tippfehler in einem Namen meldet
 dagegen pyright, und beim Aufruf wirft er einen AttributeError. Der Name einer Konstanten ist ihr Schlüssel in
-Großbuchstaben (sel: SEL). Wozu ein Schlüssel dient, steht in Abschnitt 8 der Doku. Das Modul braucht kein anderes
+Großbuchstaben (sel: SEL). Das Modul braucht kein anderes
 Modul und kein Streamlit."""
 
 # ---------- feste Schlüssel ----------

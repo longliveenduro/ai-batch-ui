@@ -3,11 +3,11 @@ Liste der Modelle im Feld „Modell“ (Issue #11) und das vorausgewählte Model
 
 Die Daten dazu stehen nicht hier, sondern in der Modelltabelle MODELS (models.py, Issue #64): die Preise samt Stand
 (PRICES_AS_OF), die Denktiefen und das Kennzeichen „bestes Modell“. Ändert sich ein Preis oder kommt ein Modell dazu,
-wird nur diese Tabelle angepasst (README, Abschnitt 9.2). Dieses Modul rechnet mit ihr und überlagert sie mit der
-Preisdatei.
+wird nur diese Tabelle angepasst (docs/entwickeln.md, „Rezepte“). Dieses Modul rechnet mit ihr und überlagert sie
+mit der Preisdatei.
 
 Eigene Preise (Issue #39): Die optionale Datei conf/prices.toml ändert Preise oder ergänzt Modelle, ohne dass der
-Quelltext angefasst wird (README, Abschnitt 6.6). Gelesen und geprüft wird sie in pricefile.py (Issue #78). Alle
+Quelltext angefasst wird (README, „Eigene Preise“). Gelesen und geprüft wird sie in pricefile.py (Issue #78). Alle
 Funktionen dieses Moduls rechnen mit der geltenden Tabelle, die current_prices() liefert: die eingebaute Tabelle,
 überlagert von der Datei (nur die Preise eines Modells, nie seine Denktiefen und nie das Kennzeichen „bestes Modell“).
 Die eingebaute Tabelle selbst bleibt unverändert.
@@ -201,4 +201,4 @@ def costs_help(provider):
             "und weniger kosten als neue Eingabe-Token.")
     if spec and spec.costs_help:
         text += f" {spec.costs_help}"
-    return text + " Eigene Preise stehen in conf/prices.toml (README, Abschnitt 6.6)."
+    return text + " Eigene Preise stehen in conf/prices.toml (README, „Eigene Preise“)."

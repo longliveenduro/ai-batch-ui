@@ -1,6 +1,6 @@
 """Anbieter (Gemini, OpenAI, Claude): die Beschreibung jedes Anbieters (PROVIDERS, Issue #62, #86 und #87) und was sich
 aus ihr ergibt: Client bauen, Dateien prüfen und hochladen, Anbieter und Betriebsart eines Eintrags, Status holen und
-sichern, Batch abbrechen. Hier kommt ein weiterer Anbieter dazu (siehe README, Abschnitt 9.2)."""
+sichern, Batch abbrechen. Hier kommt ein weiterer Anbieter dazu (siehe docs/entwickeln.md, „Rezepte“)."""
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -187,7 +187,7 @@ def upload_to_provider(provider, client, name, data):
 
 # ---------- Beschreibung der Anbieter (Issue #62, #86 und #87) ----------
 # Sie steht am Ende der Datei, weil sie die Funktionen der Anbieter nennt (gemini, openai_batch und claude_batch, siehe
-# README, Abschnitt 9.1, Regel 1): Eine Registry in config.py könnte sie nicht importieren.
+# docs/entwickeln.md, Regel 1): Eine Registry in config.py könnte sie nicht importieren.
 @dataclass(frozen=True, kw_only=True)
 class MaxOut:
     """Das Feld „Max. Ausgabe-Token“ in einer Betriebsart: sein Schlüssel im Session State, die Obergrenze (sie gilt

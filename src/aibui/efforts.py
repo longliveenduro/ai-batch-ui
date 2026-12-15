@@ -2,9 +2,9 @@
 das Feld „Denktiefe“ zeigt.
 
 Die Stufen hängen vom Modell ab (gpt-6-astra kennt kein „none“, gemini-4-neon kennt „xhigh“, gemini-4-carbon nicht).
-Keine der drei APIs nennt sie so, dass die App sie ohne Key und ohne Raten lesen könnte (README, Abschnitt 11).
+Keine der drei APIs nennt sie so, dass die App sie ohne Key und ohne Raten lesen könnte (README, „Einschränkungen“).
 Darum stehen sie fest in der Modelltabelle MODELS (models.py, Feld efforts, Issue #64) und werden gepflegt wie die
-Preise: Stand EFFORTS_AS_OF, Quellen in der README (Abschnitt 12), Rezept in Abschnitt 9.2. Dieses Modul liest sie nur.
+Preise: Stand EFFORTS_AS_OF, Quellen in der README, Rezept in docs/entwickeln.md. Dieses Modul liest sie nur.
 Für ein Modell, das die Tabelle nicht kennt (auch eines, das nur in conf/prices.toml steht), bietet das Feld alle Stufen
 des Anbieters an, und jede Stufe lässt sich eintippen: Ändern sich die Namen bei einem neuen Modell, bleibt die App
 benutzbar, bis die Tabelle nachgezogen ist."""

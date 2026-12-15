@@ -24,7 +24,7 @@ Namen:    Ist das Feld „Name“ leer, erzeugt ein kleines Gemini-Modell (Vorei
           Namen aus dem Prompt (Seitenleiste „Namen der Einträge“). Im Tab „Jobs und Ergebnisse“ lassen sich Name
           und Beschreibung ändern, und die Suche findet Einträge wieder.
 Aufbau:   Diese Datei enthält nur die Oberfläche (Seitenleiste, Tabs, Formular, Start-Handler). Die Logik steht
-          im Paket aibui/ neben dieser Datei (Übersicht in der README, Abschnitt 8).
+          im Paket aibui/ neben dieser Datei (Übersicht in docs/entwickeln.md).
 """
 import logging
 import os

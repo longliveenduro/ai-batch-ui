@@ -8,7 +8,7 @@ import yaml
 from helpers import ROOT, docs_text
 
 WORKFLOW = ROOT / ".github" / "workflows" / "tests.yml"
-DOCS = docs_text()  # README und docs/: Der Workflow steht in Abschnitt 9.5, die Python-Versionen in Abschnitt 3
+DOCS = docs_text()  # README und docs/: Die Python-Versionen stehen im „Schnellstart“ der README
 
 
 @pytest.fixture(scope="module")
@@ -98,7 +98,7 @@ def test_pyright_skips_only_files_without_entries_and_rows():
 
 def test_ruff_is_configured_in_pyproject():
     config = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["tool"]["ruff"]
-    assert config["line-length"] == 120  # Abschnitt 9.1, Regel 11
+    assert config["line-length"] == 120  # docs/entwickeln.md, Regel 11
     assert set(config["lint"]["select"]) == {"E", "F", "W", "I", "B", "UP"}
     minimum = re.search(r"mindestens Python (3\.\d+)", DOCS).group(1)
-    assert config["target-version"] == "py" + minimum.replace(".", ""), f"Mindestversion laut Abschnitt 3: {minimum}"
+    assert config["target-version"] == "py" + minimum.replace(".", ""), f"Mindestversion laut README: {minimum}"

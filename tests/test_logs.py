@@ -230,7 +230,7 @@ def test_a_timeout_gets_a_sentence_instead_of_two_words(app):
 def test_a_timeout_while_connecting_points_to_ipv6(app):
     text = app.error_text(ConnectTimeout())
     assert (text.startswith("Zeitüberschreitung (ConnectTimeout)") and "IPv6 und IPv4" in text
-            and "README, Abschnitt 10" in text)
+            and "README, „Fehlersuche“" in text)
     assert "IPv6" in app.error_text(chained(APITimeoutError("Request timed out."), ConnectTimeout()))
 
 

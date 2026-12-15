@@ -88,14 +88,14 @@ def is_connect_timeout(error):
 def error_text(error):
     """Der Fehler als Text für die Oberfläche und das Protokoll. Eine Zeitüberschreitung sagt das SDK mit zwei Wörtern
     („timed out“), das hilft niemandem: Sie bekommt einen Satz, der sagt, was sie meist bedeutet, und beim Verbinden den
-    Hinweis auf IPv6 (README, Abschnitt 10). Bei jedem anderen Fehler steht dessen Text da, und hat er keinen, der Name
+    Hinweis auf IPv6 (README, „Fehlersuche“). Bei jedem anderen Fehler steht dessen Text da, und hat er keinen, der Name
     der Klasse."""
     if is_timeout(error):
         text = (f"Zeitüberschreitung ({type(error).__name__}): Der Anbieter hat nicht rechtzeitig geantwortet. "
                 "Das liegt meist an der Verbindung oder an einer Störung beim Anbieter. "
                 "Später noch einmal versuchen.")
         if is_connect_timeout(error):
-            text += " Beim Verbinden hilft oft ein Blick auf IPv6 und IPv4 des Netzes (README, Abschnitt 10)."
+            text += " Beim Verbinden hilft oft ein Blick auf IPv6 und IPv4 des Netzes (README, „Fehlersuche“)."
         return text
     return str(error).strip() or type(error).__name__
 

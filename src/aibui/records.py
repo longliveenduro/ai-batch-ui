@@ -5,7 +5,8 @@ Dazu keyed_prompts(): der Schlüssel jeder Einzelanfrage (Issue #61), an der ein
 Ein TypedDict ist zur Laufzeit ein gewöhnliches dict: Das JSON in data/batch_jobs.json und die Feldnamen bleiben, wie
 sie waren, und zur Laufzeit wird nichts geprüft. Die Typen nennen jedes Feld einmal mit seinem Typ (für Editor und
 Typprüfer), die Konstruktoren setzen die Standardwerte, und ein falsch geschriebener Name beim Bauen ist ein TypeError.
-Was die Felder bedeuten, steht in Abschnitt 7. Das Modul kommt ohne Streamlit und ohne andere Module von aibui aus.
+Was die Felder bedeuten, steht an den Feldern selbst. Das Modul kommt ohne Streamlit und ohne andere Module von
+aibui aus.
 """
 from datetime import datetime
 from typing import Any, NotRequired, TypedDict, cast
@@ -29,7 +30,7 @@ Row = TypedDict("Row", {
 
 class Entry(TypedDict):
     # Pflichtfelder: new_entry() schreibt sie bei jedem neuen Eintrag. Ältere Einträge haben nicht alle (provider,
-    # pdfs, system, think, max_out), darum wird mit .get() gelesen (Abschnitt 9.1, Regel 3).
+    # pdfs, system, think, max_out), darum wird mit .get() gelesen (docs/entwickeln.md, Regel 3).
     name: str
     provider: str
     label: str
@@ -88,7 +89,7 @@ def new_entry(*, name: str, provider: str, label: str, model: str, names: list[s
               created: str | None = None) -> Entry:
     """Ein neuer Verlaufseintrag ohne Endzustand (state, rows, error und api_model kommen später). names sind die Namen
     aller angehängten Dateien in der Reihenfolge der Anfrage: pdf (durch Komma getrennt, ohne Dateien None) und pdfs
-    heißen aus der Zeit, als nur PDFs möglich waren, noch so (Abschnitt 7). mode, interactions und cache stehen nur im
+    heißen aus der Zeit, als nur PDFs möglich waren, noch so. mode, interactions und cache stehen nur im
     Eintrag, wenn sie angegeben sind, auch cache=False. created ist ohne Angabe der Zeitpunkt jetzt, auf die Sekunde."""
     # Die Reihenfolge der Felder ist die der früheren Literale: So sieht data/batch_jobs.json unverändert aus. Der
     # Eintrag wächst darum Schritt für Schritt, ein Literal mit bedingten Feldern kennt der Typprüfer nicht.

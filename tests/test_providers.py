@@ -111,8 +111,9 @@ def test_entries_cannot_be_changed_after_the_import(app):
 
 
 def test_the_directory_is_the_last_statement_of_providers_py():
-    """Regel 1 in README 9.1: Die Beschreibung steht am Ende von providers.py. Seit Schritt 2 (Issue #86) nennt sie die
-    Funktionen von gemini, openai_batch und claude_batch, und die kennt nur ein Modul, das sie importiert."""
+    """Regel 1 in docs/entwickeln.md: Die Beschreibung steht am Ende von providers.py. Seit Schritt 2 (Issue #86)
+    nennt sie die Funktionen von gemini, openai_batch und claude_batch, und die kennt nur ein Modul, das sie
+    importiert."""
     tree = ast.parse((PACKAGE_DIR / "providers.py").read_text("utf-8"))
     last = tree.body[-1]
     assert isinstance(last, ast.Assign) and [t.id for t in last.targets] == ["PROVIDERS"]
