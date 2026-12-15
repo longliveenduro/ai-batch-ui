@@ -6,6 +6,7 @@ from typing import Any, cast
 
 import streamlit as st
 
+from . import keys
 from .config import MIN_OUT, MODE_BATCH, MODE_BG, TABS, TALK_NEW
 from .history import mutate_jobs, runtime
 from .logs import error_text
@@ -20,7 +21,7 @@ log = logging.getLogger(__name__)
 # Anbieters, alles hinter st.stop()), und der Browser baut es dann mit dem Standardwert neu auf. Darum wird jeder Wert
 # vor dem Zeichnen neu zugewiesen: Das hält ihn am Leben und schickt ihn an den Browser. Die Felder, die allen Anbietern
 # gemeinsam gehören, stehen hier, die eines Anbieters nennt dessen Beschreibung (providers.PROVIDERS, Issue #62).
-COMMON_FORM_KEYS = ("mode", "system", "raw", "auto_name", "name_model", "name_think")
+COMMON_FORM_KEYS = (keys.MODE, keys.SYSTEM, keys.RAW, keys.AUTO_NAME, keys.NAME_MODEL, keys.NAME_THINK)
 FORM_KEYS = [*COMMON_FORM_KEYS, *(key for spec in PROVIDERS.values() for key in spec.form_keys())]
 
 
@@ -36,15 +37,15 @@ def fill_form(j: Entry, raw, text):
     ss, mode, prov = st.session_state, entry_mode(j), entry_provider(j)
     spec = PROVIDERS[prov]
     background = mode in ("background", "sync")
-    ss["provider"] = prov
+    ss[keys.PROVIDER] = prov
     if j.get("model"):
         ss[spec.model_key] = j["model"]
     effort = j.get("think")
     if isinstance(effort, str) and effort.strip():  # jede Stufe, auch eine eigene (Issue #10): Das Feld nimmt sie auf
         ss[spec.effort_key] = effort.strip()
-    ss["mode"] = MODE_BG if background else MODE_BATCH
-    ss["raw"] = raw
-    ss["system"] = j.get("system", "")
+    ss[keys.MODE] = MODE_BG if background else MODE_BATCH
+    ss[keys.RAW] = raw
+    ss[keys.SYSTEM] = j.get("system", "")
     if j.get("max_out"):
         field = spec.max_out(background)
         ss[field.key] = max(MIN_OUT, min(int(j["max_out"]), field.cap))
@@ -57,8 +58,8 @@ def fill_form(j: Entry, raw, text):
                  "jeder Prompt läuft dort für sich.")
     if pdfs:
         note += f" Bitte die Dateien erneut anhängen: {pdfs}. Schon hochgeladene Dateien werden wiederverwendet."
-    ss["reused_note"] = note
-    ss["view"] = TABS[0]  # wechselt zum Tab „Neue Anfrage“
+    ss[keys.REUSED_NOTE] = note
+    ss[keys.VIEW] = TABS[0]  # wechselt zum Tab „Neue Anfrage“
 
 
 def reuse_inputs(j: Entry):
@@ -79,18 +80,18 @@ def delete_entry(name):
     def change(jobs: list[Entry]):
         jobs[:] = [x for x in jobs if x["name"] != name]
     mutate_jobs(runtime().lock, change)
-    for prefix in ("res:", "err:", "errn:"):
-        st.session_state.pop(prefix + name, None)
-    st.session_state.pop("sel", None)
+    for key in (keys.result_key(name), keys.error_key(name), keys.error_count_key(name)):
+        st.session_state.pop(key, None)
+    st.session_state.pop(keys.SEL, None)
 
 
 def keep_visible(entry: Entry):
     """Callback-Hilfe: den Eintrag (mit seinem neuen Namen) im Jobs-Tab auswählen. Passt er nicht mehr zur Suche, wird
     die Suche geleert, damit er sichtbar bleibt und nicht ein anderer Eintrag an seine Stelle rückt."""
     ss = st.session_state
-    ss["sel"] = entry_label(entry)
-    if not matches(entry, ss.get("jobs_search") or ""):
-        ss["jobs_search"] = ""
+    ss[keys.SEL] = entry_label(entry)
+    if not matches(entry, ss.get(keys.JOBS_SEARCH) or ""):
+        ss[keys.JOBS_SEARCH] = ""
 
 
 def update_entry(name, **fields):
@@ -107,10 +108,10 @@ def save_details(j: Entry):
     """Callback: Name und Beschreibung aus den Feldern im Popover „Name und Beschreibung“ im Eintrag speichern. Ein
     leerer Name behält den bisherigen, die Beschreibung darf leer sein."""
     ss = st.session_state
-    title = " ".join((ss.get("title:" + j["name"]) or "").split()) or j["label"]
-    description = (ss.get("descr:" + j["name"]) or "").strip()
+    title = " ".join((ss.get(keys.title_key(j["name"])) or "").split()) or j["label"]
+    description = (ss.get(keys.description_key(j["name"])) or "").strip()
     update_entry(j["name"], label=title, description=description)
-    ss["title:" + j["name"]] = title
+    ss[keys.title_key(j["name"])] = title
     keep_visible({**j, "label": title, "description": description})
 
 
@@ -127,8 +128,8 @@ def generate_title(j: Entry, get_client, model, think):
             raise RuntimeError("Das Modell hat keinen Namen geliefert.")
     except Exception as e:  # jeder Fehler wird gemeldet, nichts bricht ab
         log.warning("Der Name von %s ließ sich nicht aus dem Prompt erzeugen: %s", j["name"], error_text(e))
-        ss["name_note"] = f"Der Name ließ sich nicht aus dem Prompt erzeugen: {error_text(e)}"
+        ss[keys.NAME_NOTE] = f"Der Name ließ sich nicht aus dem Prompt erzeugen: {error_text(e)}"
         return
     update_entry(j["name"], label=title)
-    ss["title:" + j["name"]] = title
+    ss[keys.title_key(j["name"])] = title
     keep_visible({**j, "label": title})

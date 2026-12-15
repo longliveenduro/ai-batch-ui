@@ -9,6 +9,7 @@ from typing import Any
 
 import streamlit as st
 
+from . import keys
 from .background import BACKGROUND_DONE, cancel_background, fetch_background
 from .claude_batch import (
     CLAUDE_CACHE_WRITE,
@@ -83,13 +84,13 @@ def is_done(j: Entry, state):
 
 def refresh(client, j: Entry):
     spec = entry_spec(j)
-    before = (st.session_state.get("res:" + j["name"]) or {}).get("state") or j.get("state")
+    before = (st.session_state.get(keys.result_key(j["name"])) or {}).get("state") or j.get("state")
     if entry_mode(j) == "background":  # Hintergrund-Interaktionen: beendete Zeilen der letzten Abfrage bleiben stehen
-        known = (st.session_state.get("res:" + j["name"]) or {}).get("rows") or j.get("rows")
+        known = (st.session_state.get(keys.result_key(j["name"])) or {}).get("rows") or j.get("rows")
         state, rows, err, api_model = fetch_background(client, j, known)
     else:
         state, rows, err, api_model = spec.fetch(client, j)
-    st.session_state["res:" + j["name"]] = {"state": state, "rows": rows, "error": err, "model": api_model}
+    st.session_state[keys.result_key(j["name"])] = {"state": state, "rows": rows, "error": err, "model": api_model}
     if state != before:  # nur ein Wechsel kommt ins Protokoll, nicht jede Abfrage im Abstand von POLL_SECONDS
         log.info("%s (%s, %s): Status %s, vorher %s%s", j["name"], spec.name, entry_mode(j), state,
                  before or "unbekannt", f", Fehler: {err}" if err else "")
@@ -103,7 +104,7 @@ def refresh(client, j: Entry):
 
 def batch_info(j: Entry):
     """Stand eines Batches: aus der laufenden Sitzung, sonst aus der lokalen Sicherung des Endergebnisses."""
-    info = st.session_state.get("res:" + j["name"])
+    info = st.session_state.get(keys.result_key(j["name"]))
     state = j.get("state")
     if info is None and is_done(j, state):
         info = {"state": state, "rows": j.get("rows"), "error": j.get("error"), "model": j.get("api_model")}
@@ -309,20 +310,20 @@ _SPECS = (
         kinds=("document", "image", "audio", "video"), done=BATCH_DONE | BACKGROUND_DONE,
         make_client=gemini_client, upload_file=upload_file, start=_start_gemini, fetch=fetch_gemini_batch,
         cancel=cancel_gemini_batch, parse_line=parse_line,
-        model_key="model_gemini",
+        model_key=keys.MODEL_GEMINI,
         model_tooltip=("Die App ist auf die Gemini-4-Modelle zugeschnitten (Batch-Limit, Stufen der Denktiefe, "
                        "Caching)."),
-        effort_key="think",
+        effort_key=keys.THINK,
         effort_default="high",
         effort_tooltip=("thinking_level der Gemini API. „Standard“ sendet nichts, dann gilt die Voreinstellung des "
                         "Modells (medium bei Carbon und Argon, high bei Neon und Hydrogen). Eine Stufe, die das "
                         "Modell nicht kennt, lehnt die API ab, der Fehler steht dann im Ergebnis."),
         efforts=("low", "medium", "high", "xhigh"),
         files_hint=_FILES_HINT_ALL,
-        max_batch=MaxOut(key="max_batch", cap=BATCH_MAX_OUT, default=BATCH_MAX_OUT,
+        max_batch=MaxOut(key=keys.MAX_BATCH, cap=BATCH_MAX_OUT, default=BATCH_MAX_OUT,
                          help=("Im Batch-Betrieb begrenzt die API die Ausgabe auf 32768 Token. Mehr geht im Modus "
                                "„Hintergrund“ (Long Decode).")),
-        max_background=MaxOut(key="max_bg", cap=BG_MAX_OUT, default=BG_DEFAULT_OUT,
+        max_background=MaxOut(key=keys.MAX_BG, cap=BG_MAX_OUT, default=BG_DEFAULT_OUT,
                               help=("Denk- und Ausgabe-Token zusammen. Bis 65536 ist es eine einzige Anfrage, "
                                     "darüber setzen Googles Server die Antwort in Schritten zu je 64K Token fort "
                                     "(Long Decode). Höchstens 1.048.576 Token minus Eingabe. Berechnet wird nur, "
@@ -348,16 +349,16 @@ _SPECS = (
         kinds=("document", "image"), done=OPENAI_DONE,
         make_client=openai_client, upload_file=upload_file_openai, start=_start_openai, fetch=fetch_openai_batch,
         cancel=cancel_openai_batch, parse_line=parse_openai_line,
-        model_key="model_openai",
+        model_key=keys.MODEL_OPENAI,
         model_tooltip="Das Modell muss die Batch API und Dateieingaben (bei Bildern: Bildeingaben) unterstützen.",
-        effort_key="effort",
+        effort_key=keys.EFFORT,
         effort_default="Standard",
         effort_tooltip=("reasoning.effort der Responses API. „Standard“ sendet nichts, dann gilt die "
                         "Voreinstellung des Modells. Eine Stufe, die das Modell nicht kennt (z. B. „none“ bei "
                         "gpt-6-astra), lehnt die API ab, der Fehler steht dann im Ergebnis."),
         efforts=("none", "minimal", "low", "medium", "high", "xhigh", "max"),
         files_hint=_FILES_HINT_ALL,
-        max_batch=MaxOut(key="max_openai", cap=OPENAI_MAX_OUT, default=32768,
+        max_batch=MaxOut(key=keys.MAX_OPENAI, cap=OPENAI_MAX_OUT, default=32768,
                          help=("max_output_tokens. Denk-Token zählen zum Limit. Das Maximum hängt vom Modell ab "
                                "(bei den aktuellen Modellen bis 128.000).")),
         batch_window="Ergebnis innerhalb von 24 Stunden",
@@ -374,20 +375,20 @@ _SPECS = (
                                hint="nur PDF, Text (auch CSV) und Bilder. Exportiere sie als PDF (Tabellen als CSV)."),
         make_client=claude_client, upload_file=upload_file_claude, start=_start_claude, fetch=fetch_claude_batch,
         cancel=cancel_claude_batch, parse_line=parse_claude_line,
-        model_key="model_claude",
+        model_key=keys.MODEL_CLAUDE,
         model_tooltip=("Das Modell muss die Message Batches API und für die Denktiefe den Parameter effort kennen "
                        "(die aktuellen Modelle tun es)."),
-        effort_key="effort_claude",
+        effort_key=keys.EFFORT_CLAUDE,
         effort_default="Standard",
         effort_tooltip=("output_config.effort der Messages API. „Standard“ sendet nichts, dann gilt die "
                         "Voreinstellung des Modells (medium bei Opus 5.5 und Haiku 5.5, sonst high). Eine Stufe, "
                         "die das Modell nicht kennt, lehnt die API ab, der Fehler steht dann im Ergebnis."),
         efforts=("low", "medium", "high", "xhigh", "max"),
         files_hint="PDF, Text (auch CSV) und Bilder.",
-        max_batch=MaxOut(key="max_claude", cap=CLAUDE_MAX_OUT, default=32768,
+        max_batch=MaxOut(key=keys.MAX_CLAUDE, cap=CLAUDE_MAX_OUT, default=32768,
                          help=("max_tokens. Denk-Token zählen zum Limit. Das Maximum hängt vom Modell ab (bei den "
                                "aktuellen Modellen bis 128.000).")),
-        cache=CacheField(key="cache_claude",
+        cache=CacheField(key=keys.CACHE_CLAUDE,
                          label="Dateien im Prompt-Cache halten (1 Stunde)",
                          help=("Markiert die Dateien (samt Systemanweisung davor) für den Prompt-Cache von Claude. "
                                "Schreiben in den Cache kostet das Doppelte des Eingabepreises, Lesen nur einen "

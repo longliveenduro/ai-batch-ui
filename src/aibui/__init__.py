@@ -3,6 +3,7 @@
 Ein Modul importiert nur Module, die in dieser Liste über ihm stehen. So bleibt die Reihenfolge ohne Zyklen:
 
     config         Konstanten, Ordner conf/ und data/
+    keys           Schlüssel im Session State und der Widgets: Konstanten und Funktionen (Issue #66)
     logs           Protokoll in data/logs/ (Issue #52): einrichten, Schlüssel maskieren, Fehlertexte
     network        IPv4 vor IPv6 bei den Servern der Anbieter (Issue #52)
     files          Dateien als Eingabe: erlaubte Typen mit MIME-Typ und Art

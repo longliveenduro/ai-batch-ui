@@ -10,6 +10,7 @@ from datetime import datetime
 
 import streamlit as st
 
+from . import keys
 from .config import MAX_POLL_ERRORS, POLL_SECONDS, TALK_NEW
 from .copy_button import copy_button
 from .costs import costs_note, no_price_text, row_cost_text, run_cost_text, run_costs
@@ -136,13 +137,14 @@ def talk_tools(j: Entry, rows: list[Row], r: Row):
     turns = history_turns(j, rows, r["key"])
     if not turns:
         return
-    tag = f"{j['name']}:{r['key']}"
     c1, c2, _ = st.columns([1, 1, 2])
-    if c1.button("Gespräch fortsetzen", key="talk:" + tag, on_click=continue_conversation, args=(j, turns),
+    if c1.button("Gespräch fortsetzen", key=keys.talk_key(j["name"], r["key"]), on_click=continue_conversation,
+                 args=(j, turns),
                  help="Übernimmt den bisherigen Verlauf (früherer Prompt und deine Antwort dazu) als Text ins "
                       f"Formular „Neue Anfrage“. Dort schreibst du unter „{TALK_NEW}“ den nächsten Prompt."):
         st.rerun()  # Fragmentläufe ändern nur das Fragment: ein voller Rerun zeigt das gefüllte Formular
-    show = c2.toggle("Verlaufstext zeigen", key="hist:" + tag, help="Der Verlauf als Text, wie er im Formular landet.")
+    show = c2.toggle("Verlaufstext zeigen", key=keys.history_key(j["name"], r["key"]),
+                     help="Der Verlauf als Text, wie er im Formular landet.")
     if show:
         text = conversation_text(turns)
         st.caption(f"Verlauf aus {len(turns)} Runde(n), {len(text):,} Zeichen. Der Text lässt sich mit dem Symbol "
@@ -192,10 +194,10 @@ def _show_row(j: Entry, rows: list[Row], r: Row, costs, spec, mode):
     """Der Inhalt einer Zeile im Aufklappfeld: Prompt auf Wunsch, Kopierknopf, Antwort oder Fehler, Hinweis zum Ende,
     Token und Kosten, Rohdaten der Nutzung, Werkzeuge zum Gespräch."""
     with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
-        show_full = st.toggle("Prompt im Wortlaut", key=f"prompt:{j['name']}:{r['key']}",
+        show_full = st.toggle("Prompt im Wortlaut", key=keys.prompt_key(j["name"], r["key"]),
                               help="Zeigt den vollständigen Prompt, so wie er gesendet wurde.")
         if r["text"]:
-            copy_button(r["text"], key=f"copy:{j['name']}:{r['key']}")  # Symbol rechts oben (Issue #35)
+            copy_button(r["text"], key=keys.copy_key(j["name"], r["key"]))  # Symbol rechts oben (Issue #35)
     if show_full:
         show_prompt(r["prompt"])
     if r["text"]:
@@ -218,7 +220,7 @@ def show_rows(j: Entry, rows: list[Row] | None):
     spec, mode = entry_spec(j), entry_mode(j)
     costs = _show_totals(j, rows, spec, mode)
     st.download_button("Ergebnisse als Markdown", results_markdown(rows), file_name=f"{file_stem(j['label'])}.md",
-                       key="dl:" + j["name"])
+                       key=keys.download_key(j["name"]))
     for r in rows:
         with st.expander(f"{r['key']}: {short_prompt(r['prompt'])}", expanded=len(rows) <= 3):
             _show_row(j, rows, r, costs, spec, mode)
@@ -245,7 +247,7 @@ def legacy_sync_panel(j: Entry):
 
 def _cancel_button(column, client, j: Entry, label):
     """Knopf „Batch abbrechen“ bzw. „Läufe abbrechen“: fordert den Abbruch beim Anbieter an und zeigt das Ergebnis."""
-    if not column.button(label, key="cx:" + j["name"], disabled=client is None):
+    if not column.button(label, key=keys.cancel_key(j["name"]), disabled=client is None):
         return
     try:
         cancel_batch(client, j)
@@ -262,7 +264,7 @@ def _poll_entry(client, j: Entry, active):
     if not active or client is None:
         return
     name = j["name"]
-    errn_key = f"errn:{name}"
+    errn_key = keys.error_count_key(name)
     try:
         refresh(client, j)
         error = None
@@ -274,7 +276,7 @@ def _poll_entry(client, j: Entry, active):
         log.warning("Abruf von %s fehlgeschlagen (%d. Fehler in Folge%s): %s", name, outcome.errors,
                     ", nicht behebbar, die automatische Prüfung stoppt" if is_fatal(error) else "", error_text(error),
                     exc_info=error)
-        st.session_state[f"err:{name}"] = error_text(error)
+        st.session_state[keys.error_key(name)] = error_text(error)
 
 
 def _show_job_status(j: Entry, info, polling, stopped):
@@ -282,12 +284,12 @@ def _show_job_status(j: Entry, info, polling, stopped):
     name = j["name"]
     if polling:
         st.caption(f"Automatische Prüfung alle {POLL_SECONDS} Sekunden, zuletzt um {datetime.now():%H:%M:%S}.")
-    if st.session_state.get(f"errn:{name}", 0) > 0:
+    if st.session_state.get(keys.error_count_key(name), 0) > 0:
         hint = " Die automatische Prüfung ist gestoppt, „Status prüfen“ versucht es erneut." if stopped else ""
-        st.error(f"Abruf fehlgeschlagen: {st.session_state.get(f'err:{name}')}{hint}")
+        st.error(f"Abruf fehlgeschlagen: {st.session_state.get(keys.error_key(name))}{hint}")
     if not info:
         return
-    if "res:" + name not in st.session_state:
+    if keys.result_key(name) not in st.session_state:
         st.caption("Gesichertes Endergebnis aus data/batch_jobs.json, kein Abruf beim Anbieter nötig.")
     progress = (f", {len(info['rows'] or [])} von {len(j['prompts'])} Prompts fertig"
                 if entry_mode(j) == "background" else "")
@@ -298,7 +300,7 @@ def _show_job_status(j: Entry, info, polling, stopped):
 
 def job_panel(client, j: Entry, polling):
     """Status und Ergebnisse. Mit polling=True prüft das Fragment alle POLL_SECONDS Sekunden neu."""
-    if st.toggle("Gesendete Anfrage im Detail", key="detail:" + j["name"],
+    if st.toggle("Gesendete Anfrage im Detail", key=keys.detail_key(j["name"]),
                  help=("Dateien, Systemanweisung und jeden Prompt im Wortlaut, "
                        "auch solange noch keine Ergebnisse da sind.")):
         request_details(j)
@@ -310,11 +312,11 @@ def job_panel(client, j: Entry, polling):
         st.warning(f"Der {entry_provider(j)} API-Key fehlt (Seitenleiste): Die Knöpfe „Status prüfen“ und "
                    f"„{cancel_label}“ sind gesperrt. Gesicherte Ergebnisse bleiben sichtbar.")
     b1, b2, _ = st.columns([1, 1, 3])
-    manual = b1.button("Status prüfen / Ergebnisse laden", key="chk:" + name, disabled=client is None)
+    manual = b1.button("Status prüfen / Ergebnisse laden", key=keys.check_key(name), disabled=client is None)
     _cancel_button(b2, client, j, cancel_label)
     _poll_entry(client, j, manual or polling)
     info = batch_info(j)
-    stopped = st.session_state.get(f"errn:{name}", 0) >= MAX_POLL_ERRORS
+    stopped = st.session_state.get(keys.error_count_key(name), 0) >= MAX_POLL_ERRORS
     if polling and ((info and is_done(j, info["state"])) or stopped):
         st.rerun()  # fertig oder aufgegeben: ein kompletter Rerun beendet die automatische Prüfung
     _show_job_status(j, info, polling, stopped)

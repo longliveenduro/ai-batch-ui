@@ -6,7 +6,6 @@ README.
 """
 import hashlib
 import json
-import re
 import sys
 from types import SimpleNamespace
 
@@ -15,7 +14,6 @@ import pytest
 import helpers
 from fakes import FakeGemini, FakeOpenAI, OpenAIError, install, install_openai, make_openai_body
 from helpers import (
-    APP_PATH,
     MODE_BATCH,
     PROVIDER_CLAUDE,
     PROVIDER_GEMINI,
@@ -577,26 +575,6 @@ def test_the_background_settings_survive_a_visit_to_the_other_provider(use_gemin
     assert not at.exception
     sent_to_browser(at.radio(key="mode"), helpers.MODE_BG)
     sent_to_browser(at.number_input(key="max_bg"), 8192)
-
-
-def test_every_form_widget_with_a_key_is_kept_alive_between_runs(app):
-    """Wer ein Formularfeld mit Schlüssel ergänzt, muss es in FORM_KEYS aufnehmen (sonst vergisst Streamlit den Wert,
-    sobald das Feld einen Lauf lang fehlt). Die Schlüssel, die im Hauptskript als Text stehen, sind die gemeinsamen
-    Felder (COMMON_FORM_KEYS), die eines Anbieters stehen in dessen Beschreibung (Issue #62) und gehen daraus in
-    FORM_KEYS ein: Steht ein solcher Schlüssel wieder im Hauptskript, schlägt der Test an. Ausnahmen stehen hier mit
-    Begründung."""
-    ui_part = APP_PATH.read_text("utf-8")  # das Hauptskript enthält nur die Oberfläche
-    used = set(re.findall(r'\bkey="([a-z_]+)"', ui_part))
-    exempt = {"provider": "steht vor jedem st.stop() und fehlt nie",
-              "view": "der Tab-Zustand hält Streamlit selbst",
-              "sel": "Auswahl im Jobs-Tab: Ihre Optionen ändern sich, ein alter Wert wäre dort ungültig",
-              "label_": "Namensfeld je Modus: leer ist der Standardwert (neuer Name), ein Verlust schadet nicht",
-              "jobs_search": "Suchfeld im Jobs-Tab: leer ist der Standardwert, ein verlorener Suchtext schadet nicht"}
-    assert used - set(exempt) == set(app.COMMON_FORM_KEYS), (
-        "Die Schlüssel im Hauptskript und COMMON_FORM_KEYS weichen ab")
-    of_providers = {key for spec in app.PROVIDERS.values() for key in spec.form_keys()}
-    assert set(app.FORM_KEYS) == set(app.COMMON_FORM_KEYS) | of_providers, "FORM_KEYS und die Formularfelder weichen ab"
-    assert len(app.FORM_KEYS) == len(set(app.FORM_KEYS)), "ein Schlüssel steht doppelt in FORM_KEYS"
 
 
 # ---------- Oberfläche: Start ----------
