@@ -32,6 +32,7 @@ from typing import Any
 
 import streamlit as st
 
+from aibui import keys
 from aibui.config import (
     DEFAULT_NAME_MODEL,
     DEFAULT_NAME_THINK,
@@ -80,44 +81,44 @@ for key in FORM_KEYS:  # hält die Werte am Leben und schickt sie beim erneuten 
     if key in st.session_state:
         st.session_state[key] = st.session_state[key]
 with st.sidebar:
-    provider = st.radio("Anbieter für neue Anfragen", list(PROVIDERS), key="provider", horizontal=True,
+    provider = st.radio("Anbieter für neue Anfragen", list(PROVIDERS), key=keys.PROVIDER, horizontal=True,
                         help="Jeder Eintrag im Tab „Jobs und Ergebnisse“ gehört zu seinem Anbieter und wird mit "
                              "dessen API-Key abgefragt. Alle Keys dürfen deshalb eingetragen bleiben.")
-    keys = {name: st.text_input(f"{name} API-Key", os.getenv(spec.key_env, ""), type="password")
-            for name, spec in PROVIDERS.items()}
+    api_keys = {name: st.text_input(f"{name} API-Key", os.getenv(spec.key_env, ""), type="password")
+                for name, spec in PROVIDERS.items()}
     spec = PROVIDERS[provider]  # alles Anbieterspezifische des Formulars steht in dieser Beschreibung (Issue #62)
     namer = naming_provider()  # der Anbieter, der die Namen erzeugt, auch bei einem Lauf mit einem anderen (Issue #86)
     model = model_field(provider, key=spec.model_key, tooltip=spec.model_tooltip)
     show_costs(provider, model)
     with st.expander("Namen der Einträge"):
-        st.session_state.setdefault("auto_name", True)
-        st.session_state.setdefault("name_model", DEFAULT_NAME_MODEL)
-        st.session_state.setdefault("name_think", DEFAULT_NAME_THINK)
+        st.session_state.setdefault(keys.AUTO_NAME, True)
+        st.session_state.setdefault(keys.NAME_MODEL, DEFAULT_NAME_MODEL)
+        st.session_state.setdefault(keys.NAME_THINK, DEFAULT_NAME_THINK)
         auto_name = st.checkbox(
-            "Name aus dem Prompt erzeugen", key="auto_name",
+            "Name aus dem Prompt erzeugen", key=keys.AUTO_NAME,
             help="Ist das Feld „Name“ in „Neue Anfrage“ leer, erzeugt ein kleines Gemini-Modell den Namen aus dem "
                  "Anfang der Prompts, ähnlich den Titeln im Verlauf eines Chatbots. Dafür geht ein Auszug der Prompts "
                  f"(höchstens {NAME_SOURCE_CHARS} Zeichen, nie die PDFs) an Google, auch wenn der Lauf selbst bei "
                  "OpenAI oder Claude läuft. Ohne Gemini API-Key oder bei einem Fehler gilt der Standardname.")
         name_model = st.text_input(
-            "Modell für die Namen", key="name_model",
+            "Modell für die Namen", key=keys.NAME_MODEL,
             help="Gemini-Modell für die Namen, mit dem Gemini API-Key von oben. Voreinstellung ist "
                  "gemini-3.5-flash-lite, das schnellste und günstigste Modell der Gemini-3.5-Familie.")
         name_think = st.selectbox(
-            "Denktiefe für die Namen", NAME_THINK_LEVELS, key="name_think",
+            "Denktiefe für die Namen", NAME_THINK_LEVELS, key=keys.NAME_THINK,
             help="Für einen kurzen Namen genügt minimal oder low. gemini-3.5-flash-lite denkt ohne Angabe auf "
                  "minimal, die App sendet die Stufe immer. Welche Stufen ein anderes Modell kennt, steht in dessen "
                  "Doku. Bei einem Fehler gilt der Standardname.")
-        if not keys[namer.name]:
+        if not api_keys[namer.name]:
             st.caption(f"Ohne {namer.name} API-Key bekommt jeder neue Eintrag den Standardnamen.")
-if not keys[provider]:
+if not api_keys[provider]:
     st.info(f"Trage links deinen {provider} API-Key ein oder setze die Umgebungsvariable {spec.key_env}.")
     st.stop()
 
 
 def client_for(p):
     """Client des Anbieters p, oder None, wenn dessen API-Key fehlt."""
-    return make_client(p, keys[p]) if keys[p] else None
+    return make_client(p, api_keys[p]) if api_keys[p] else None
 
 
 try:
@@ -135,15 +136,15 @@ def naming_client():
 
 rt = runtime()
 
-tab_new, tab_jobs = st.tabs(TABS, key="view", on_change="rerun")  # .open sagt, welcher Tab offen ist
+tab_new, tab_jobs = st.tabs(TABS, key=keys.VIEW, on_change="rerun")  # .open sagt, welcher Tab offen ist
 on_jobs_tab = tab_jobs.open
 
 with tab_new:
-    note = st.session_state.pop("reused_note", None)
+    note = st.session_state.pop(keys.REUSED_NOTE, None)
     if note:
         st.info(note)
     if spec.has_background:
-        mode = st.radio("Modus", [MODE_BATCH, MODE_BG], horizontal=True, key="mode")
+        mode = st.radio("Modus", [MODE_BATCH, MODE_BG], horizontal=True, key=keys.MODE)
     else:
         mode = MODE_BATCH
         st.caption(f"Mit {provider} läuft nur der Batch-Modus (50 % Rabatt, {spec.batch_window}). "
@@ -156,12 +157,12 @@ with tab_new:
         st.markdown("**PDFs aus Google Drive hinzufügen** (optional)")
         if st.button("Meine PDFs aus Drive laden"):
             try:
-                st.session_state["drive_pdfs"] = recent_pdfs()
+                st.session_state[keys.DRIVE_PDFS] = recent_pdfs()
             except Exception as e:
                 log.exception("Drive-Zugriff fehlgeschlagen")
                 st.error(f"Drive-Zugriff fehlgeschlagen: {error_text(e)}. Falls der Login hängt, "
                          "conf/token.json löschen.")
-        drive_list = st.session_state.get("drive_pdfs", {})
+        drive_list = st.session_state.get(keys.DRIVE_PDFS, {})
         chosen = (st.multiselect("Zuletzt geänderte PDFs", list(drive_list), placeholder="PDFs auswählen")
                   if drive_list else [])
         links = st.text_area("Oder Drive-Links / Datei-IDs einfügen (eine pro Zeile)", height=80)
@@ -181,8 +182,8 @@ with tab_new:
                  + "\n\nDer Start ist gesperrt, bis diese Dateien entfernt sind. Die erlaubten Typen stehen in der "
                    "Hilfe (?) am Feld „Dateien“.")
 
-    system = st.text_area("Systemanweisung (optional)", height=80, key="system")
-    raw = st.text_area("Prompts (mehrere mit einer Zeile --- trennen)", height=260, key="raw")
+    system = st.text_area("Systemanweisung (optional)", height=80, key=keys.SYSTEM)
+    raw = st.text_area("Prompts (mehrere mit einer Zeile --- trennen)", height=260, key=keys.RAW)
     prompts = [p.strip() for p in SEPARATOR.split(raw) if p.strip()]
     talks = [parse_conversation(p) for p in prompts]  # Prompts, die ein früheres Gespräch fortsetzen
     unfinished = [k for k, (turns, own) in enumerate(talks, 1) if turns and not own]
@@ -200,8 +201,8 @@ with tab_new:
     max_out = c2.number_input("Max. Ausgabe-Token", min_value=MIN_OUT, max_value=field.cap, step=1024, key=field.key,
                               help=field.help)
     kind = label_kind(provider, bg)  # gibt den Standardnamen und den Schlüssel des Namensfelds vor
-    naming_on = auto_name and bool(keys[namer.name])  # sonst gilt der Standardname
-    label = c3.text_input("Name", key="label_" + kind,
+    naming_on = auto_name and bool(api_keys[namer.name])  # sonst gilt der Standardname
+    label = c3.text_input("Name", key=keys.label_key(kind),
                           placeholder="automatisch aus dem Prompt" if naming_on else default_label(kind),
                           help="Leer lassen: Der Name wird aus dem Prompt erzeugt (Seitenleiste „Namen der Einträge“), "
                                "sonst gilt der Standardname. Im Tab „Jobs und Ergebnisse“ lassen sich Name und "
@@ -250,8 +251,8 @@ with tab_new:
                 status.update(label="Gestartet", state="complete")
             title = entry["label"]
             log.info("Gestartet: %s (%s)", entry["name"], provider)
-            st.session_state["sel"] = entry_label(entry)  # der neue Eintrag ist im Jobs-Tab vorausgewählt
-            st.session_state["jobs_search"] = ""  # und eine Suche dort würde ihn vielleicht verstecken
+            st.session_state[keys.SEL] = entry_label(entry)  # der neue Eintrag ist im Jobs-Tab vorausgewählt
+            st.session_state[keys.JOBS_SEARCH] = ""  # und eine Suche dort würde ihn vielleicht verstecken
             if bg:
                 st.success(f"{entry['name']} läuft bei Google. Im Tab „Jobs und Ergebnisse“ wird der Stand alle "
                            f"{POLL_SECONDS} Sekunden geprüft, die App muss dafür nicht durchgehend laufen.")
@@ -273,10 +274,10 @@ with tab_new:
 
 with tab_jobs:
     all_jobs = load_jobs()
-    name_note = st.session_state.pop("name_note", None)  # einmaliger Hinweis (Name erzeugen gescheitert)
+    name_note = st.session_state.pop(keys.NAME_NOTE, None)  # einmaliger Hinweis (Name erzeugen gescheitert)
     if name_note:
         st.warning(name_note)
-    query = st.text_input("Suche", key="jobs_search", placeholder="Name, Beschreibung, Prompt, Datei oder ID",
+    query = st.text_input("Suche", key=keys.JOBS_SEARCH, placeholder="Name, Beschreibung, Prompt, Datei oder ID",
                           help="Zeigt nur Einträge, in denen alle Suchwörter vorkommen (Groß- und Kleinschreibung "
                                "egal). Durchsucht werden Name, Beschreibung, ID, Dateinamen und Prompts."
                           ) if all_jobs else ""
@@ -289,9 +290,9 @@ with tab_jobs:
         st.info(f"Kein Eintrag passt zu „{query.strip()}“.")
     else:
         opts = {entry_label(x): x for x in jobs}
-        if st.session_state.get("sel") not in opts:
-            st.session_state.pop("sel", None)
-        j = opts[st.selectbox("Eintrag", list(opts), key="sel")]
+        if st.session_state.get(keys.SEL) not in opts:
+            st.session_state.pop(keys.SEL, None)
+        j = opts[st.selectbox("Eintrag", list(opts), key=keys.SEL)]
         if description := j.get("description"):
             st.caption(description)
         mode_j, grp, job_spec = entry_mode(j), entry_group(j), entry_spec(j)
@@ -306,27 +307,27 @@ with tab_jobs:
             running = False  # ältere synchrone Einträge: nichts läuft mehr, nichts ist abzufragen
         else:
             info = batch_info(j)
-            failed = st.session_state.get("errn:" + j["name"], 0) >= MAX_POLL_ERRORS
+            failed = st.session_state.get(keys.error_count_key(j["name"]), 0) >= MAX_POLL_ERRORS
             running = not ((info and is_done(j, info["state"])) or failed)
         a1, a2, a3, _ = st.columns([1, 1, 1, 2])
-        a1.button("Eingaben übernehmen", on_click=reuse_inputs, args=(j,), key="reuse:" + j["name"],
+        a1.button("Eingaben übernehmen", on_click=reuse_inputs, args=(j,), key=keys.reuse_key(j["name"]),
                   help="Übernimmt Prompts und Einstellungen ins Formular „Neue Anfrage“.")
         with a2.popover("Eintrag löschen", disabled=running):
             st.write("Entfernt den Eintrag samt lokal gesicherter Ergebnisse aus dem Verlauf. "
                      "Beim Anbieter bleibt alles unverändert.")
-            st.button("Ja, endgültig löschen", on_click=delete_entry, args=(j["name"],), key="del:" + j["name"])
+            st.button("Ja, endgültig löschen", on_click=delete_entry, args=(j["name"],), key=keys.delete_key(j["name"]))
         with a3.popover("Name und Beschreibung"):
-            st.session_state.setdefault("title:" + j["name"], j["label"])
-            st.session_state.setdefault("descr:" + j["name"], j.get("description", ""))
-            st.text_input("Name", key="title:" + j["name"])
-            st.text_area("Beschreibung (optional)", key="descr:" + j["name"], height=100,
+            st.session_state.setdefault(keys.title_key(j["name"]), j["label"])
+            st.session_state.setdefault(keys.description_key(j["name"]), j.get("description", ""))
+            st.text_input("Name", key=keys.title_key(j["name"]))
+            st.text_area("Beschreibung (optional)", key=keys.description_key(j["name"]), height=100,
                          help="Freier Text, den die Suche mit durchsucht, z. B. wofür der Lauf war.")
-            st.button("Speichern", on_click=save_details, args=(j,), key="save:" + j["name"])
+            st.button("Speichern", on_click=save_details, args=(j,), key=keys.save_key(j["name"]))
             st.button("Name aus dem Prompt erzeugen", on_click=generate_title,
-                      args=(j, naming_client, name_model, name_think), key="gen:" + j["name"],
-                      disabled=not keys[namer.name],
+                      args=(j, naming_client, name_model, name_think), key=keys.generate_key(j["name"]),
+                      disabled=not api_keys[namer.name],
                       help="Erzeugt den Namen neu, mit den Einstellungen unter „Namen der Einträge“ (Seitenleiste)."
-                           if keys[namer.name] else f"Dafür fehlt der {namer.name} API-Key (Seitenleiste).")
+                           if api_keys[namer.name] else f"Dafür fehlt der {namer.name} API-Key (Seitenleiste).")
         job_client = client if job_spec is spec else client_for(job_spec.name)  # jeder Eintrag mit seinem Anbieter
         polling = on_jobs_tab and running and job_client is not None
         st.fragment(run_every=POLL_SECONDS if polling else None)(job_panel)(job_client, j, polling)
