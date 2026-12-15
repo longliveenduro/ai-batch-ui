@@ -1,7 +1,7 @@
 """Die Preisdatei conf/prices.toml (Issue #39, als eigenes Modul seit Issue #78): lesen, prüfen und in Preisstände
 umsetzen, ohne Streamlit.
 
-Die Datei ist optional und nur eine Quelle für Preise (README, Abschnitt 6.6): Sie nennt keine Denktiefen und kein
+Die Datei ist optional und nur eine Quelle für Preise (README, „Eigene Preise“): Sie nennt keine Denktiefen und kein
 bestes Modell. read_price_file() liefert die Preise je Anbieter und Modell als Preisstände (models.Period) und die
 Fehlertexte für die Anzeige. Welche Preise gelten, bestimmt pricing.current_prices(): Es überlagert die eingebaute
 Tabelle (models.built_in()) mit diesem Ergebnis.

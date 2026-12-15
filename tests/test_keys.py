@@ -1,8 +1,7 @@
 """Prüft keys.py (Issue #66): Die Schlüssel im Session State und der Widgets stehen im Quelltext nur dort, die festen
 als Konstanten, die zusammengesetzten als Funktionen. Ein Schlüssel als Text wäre bei einem Tippfehler kein Fehler,
 sondern ein neuer, leerer Schlüssel. Die Werte stehen in diesem Test als Text: Sie sind der Vertrag mit den
-Oberflächentests und mit der Tabelle in Abschnitt 8 der Doku, die von Hand mit keys.py abgeglichen wird (Abschnitt
-9.4)."""
+Oberflächentests."""
 import ast
 import inspect
 import re
@@ -75,7 +74,7 @@ def composite_prefixes(keys):
 def test_the_fixed_keys_have_the_values_the_ui_tests_and_the_docs_name(keys):
     found = fixed_keys(keys)
     difference = set(found.values()) ^ FIXED_KEYS
-    assert not difference, f"keys.py und FIXED_KEYS weichen ab: {sorted(difference)} (die Tabelle in Abschnitt 8 auch)"
+    assert not difference, f"keys.py und FIXED_KEYS weichen ab: {sorted(difference)}"
     assert len(found) == len(set(found.values())), "zwei Konstanten haben denselben Schlüssel"
     wrong = sorted(name for name, value in found.items() if name != value.upper())
     assert not wrong, f"Der Name einer Konstanten ist ihr Schlüssel in Großbuchstaben: {wrong}"
@@ -89,8 +88,7 @@ def test_a_composite_key_is_built_the_way_the_docs_name_it(keys, name):
 
 def test_keys_py_has_a_function_for_every_composite_key_listed_here_and_no_other(keys):
     difference = set(builders(keys)) ^ set(COMPOSITE_KEYS)
-    assert not difference, (f"keys.py und COMPOSITE_KEYS weichen ab: {sorted(difference)} "
-                            "(die Tabelle in Abschnitt 8 auch)")
+    assert not difference, (f"keys.py und COMPOSITE_KEYS weichen ab: {sorted(difference)}")
 
 
 def test_no_key_can_collide_with_another(keys):
@@ -179,7 +177,7 @@ def test_no_key_stands_as_text_outside_keys_py(keys):
     offenders = [f"{path.relative_to(ROOT).as_posix()}:{line}: „{text}“"
                  for path in SOURCE_FILES if path.name != "keys.py"
                  for line, text in keys_as_text(path.read_text("utf-8"), prefixes)]
-    assert not offenders, ("Schlüssel stehen als Text im Quelltext, sie gehören nach keys.py (Abschnitt 8 der Doku):\n"
+    assert not offenders, ("Schlüssel stehen als Text im Quelltext, sie gehören nach keys.py:\n"
                            + "\n".join(offenders))
 
 

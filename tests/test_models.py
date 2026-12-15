@@ -4,8 +4,8 @@ einen Eintrag mit Anbieter, Preisen, Denktiefen und dem Kennzeichen „bestes Mo
 Modell des Anbieters (Issue #45), nicht das erste.
 
 Die Preise und die Reihenfolge in den Tests sind die der Preisseiten (Stand PRICES_AS_OF, Quellen in der README,
-Abschnitt 12). Ob sie heute noch stimmen, prüft kein Test. Welche Denktiefen die Modelle kennen, hält test_efforts.py
-fest.
+„Verifikationsstand und Quellen“). Ob sie heute noch stimmen, prüft kein Test. Welche Denktiefen die Modelle kennen,
+hält test_efforts.py fest.
 """
 import dataclasses
 from datetime import date

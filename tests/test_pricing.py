@@ -1,7 +1,7 @@
 """Tests der Kosten-Infobox (Issue #12): Zuordnung des Modellnamens, Preiswechsel, Text der Infobox und Oberfläche. Der
 Aufbau der Modelltabelle mit den Preisen (models.py, Issue #64) wird in test_models.py geprüft.
 
-Die Preise in den Tests sind die der Preisseiten der Anbieter (Stand PRICES_AS_OF, Quellen in der README, Abschnitt 12).
+Die Preise in den Tests sind die der Preisseiten der Anbieter (Stand PRICES_AS_OF, Quellen in der README).
 Ob sie heute noch stimmen, prüft kein Test, das kann nur ein Blick auf die Preisseiten.
 """
 import re

@@ -3,14 +3,15 @@ Anbieter, seine Preise (mit Preisständen und Stufen), die Denktiefen, die es ke
 Preise, Liste der Modelle im Feld „Modell“ (Issue #11), Voreinstellung dort (Issue #45) und Stufen im Feld „Denktiefe“
 (Issue #10) lesen alle diese eine Tabelle: pricing.py rechnet mit den Preisen, efforts.py liest die Denktiefen.
 
-Die Anbieter nennen ihre Preise, die Denktiefen und das beste Modell nicht über die API, darum stehen sie fest in MODELS
-(Stand: PRICES_AS_OF und EFFORTS_AS_OF, Quellen in der README, Abschnitt 12). Ändert sich ein Preis oder kommt ein
-Modell dazu, wird nur MODELS angepasst (README, Abschnitt 9.2). Aus demselben Grund kommt die Liste der Modelle aus der
-Tabelle und nicht aus der Modellliste der API: Die Modelllisten der Anbieter nennen keine Preise, eine Sortierung nach
-Kosten wäre damit nicht möglich, und keine nennt eine Rangfolge oder die Denktiefen je Modell.
+Die Anbieter nennen ihre Preise, die Denktiefen und das beste Modell nicht über die API, darum stehen sie fest in
+MODELS (Stand: PRICES_AS_OF und EFFORTS_AS_OF, Quellen in der README, „Verifikationsstand und Quellen“). Ändert sich
+ein Preis oder kommt ein Modell dazu, wird nur MODELS angepasst (docs/entwickeln.md, „Rezepte“). Aus demselben Grund
+kommt die Liste der Modelle aus der Tabelle und nicht aus der Modellliste der API: Die Modelllisten der Anbieter
+nennen keine Preise, eine Sortierung nach Kosten wäre damit nicht möglich, und keine nennt eine Rangfolge oder die
+Denktiefen je Modell.
 
 Die Einträge sind unveränderliche Dataclasses (ein Tippfehler im Namen eines Felds ist schon beim Import ein
-TypeError). Die Datei conf/prices.toml (Issue #39, README, Abschnitt 6.6) ändert nur die Preise eines Modells oder
+TypeError). Die Datei conf/prices.toml (Issue #39, README, „Eigene Preise“) ändert nur die Preise eines Modells oder
 ergänzt Modelle ohne Denktiefen: Das macht pricing.current_prices(), diese Tabelle bleibt unverändert.
 """
 from dataclasses import dataclass, field
@@ -80,8 +81,8 @@ _LEVELS_CLAUDE_ALL = ("low", "medium", "high", "xhigh", "max")  # alle fünf Stu
 # (pricing.default_model()). Das ist nicht das teuerste: Die Liste ist nach Preis sortiert (Issue #11), und der Preis
 # sagt nichts über die Qualität (bei OpenAI kostet gpt-6-astra mehr als das bessere gpt-6.2-astra, bei Gemini 4 ist
 # bis 30.11.2026 Neon teurer als Carbon). Keine API nennt das beste Modell, es folgt der Selbstauskunft des Anbieters
-# (README, Abschnitt 12). Kommt ein stärkeres Modell, wandert das Kennzeichen (README, Abschnitt 9.2). Modelle aus
-# conf/prices.toml tragen es nie.
+# (README, „Verifikationsstand und Quellen“). Kommt ein stärkeres Modell, wandert das Kennzeichen (docs/entwickeln.md,
+# „Rezepte“). Modelle aus conf/prices.toml tragen es nie.
 MODELS = (
     # Gemini 4: Der Preis gilt für das ganze 1-Mio.-Fenster, ohne Stufen nach der Länge des Prompts
     Model(PROVIDER_GEMINI, "gemini-4-carbon", prices=_PRICES_CARBON_ARGON, efforts=_LEVELS_GEMINI_4,

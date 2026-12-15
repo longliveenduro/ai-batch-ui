@@ -1,7 +1,7 @@
 """Tests der Preisdatei conf/prices.toml (Issue #39, eigenes Modul pricefile.py seit Issue #78, Umzug nach Issue #81):
 read_price_file() mit eigenem Pfad, Form und Reihenfolge des Ergebnisses und der Texte, Überlagern der eingebauten
 Tabelle über pricing.current_prices(), Fehlerfälle, Auswahl und Rechnung, Warnung in der Seitenleiste und das Beispiel
-in Abschnitt 6.6.
+in der README („Eigene Preise“).
 """
 import ast
 import re
@@ -729,10 +729,10 @@ def test_without_a_price_file_there_is_no_warning(use_all, home):
 # ---------- Doku ----------
 def test_the_example_of_the_price_file_in_the_readme_is_valid(home, pricing):
     docs = docs_text()
-    section = re.search(r"\n##+ 6\.6[^\n]*\n(.*?)\n##+ ", docs, re.S)  # bis zur nächsten Überschrift
-    assert section, "Der Abschnitt 6.6 der Doku fehlt"
+    section = re.search(r"\n##+ Eigene Preise[^\n]*\n(.*?)\n##+ ", docs, re.S)  # bis zur nächsten Überschrift
+    assert section, "Der Abschnitt „Eigene Preise“ der README fehlt"
     example = re.search(r"```toml\n(.*?)```", section.group(1), re.S)
-    assert example, "Der Abschnitt 6.6 braucht ein Beispiel für conf/prices.toml (```toml)"
+    assert example, "Der Abschnitt „Eigene Preise“ braucht ein Beispiel für conf/prices.toml (```toml)"
     write(home, example.group(1))
     book = pricing.current_prices()
     assert book.problems == [], book.problems

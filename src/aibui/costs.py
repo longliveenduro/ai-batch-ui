@@ -5,7 +5,7 @@ Keine der drei APIs nennt die Kosten einer Anfrage in der Antwort, sie liefert n
 Anthropic und OpenAI brauchen einen Admin-Key und liefern nur Tagessummen. Darum rechnet die App selbst: Token mal
 Preis je 1 Mio. Token, mit den Preisen der Kosten-Infobox (auch den eigenen aus conf/prices.toml) und dem Preisstand des
 Tages, an dem der Lauf gestartet wurde. Das ist eine Schätzung, keine Abrechnung. Die Rechnung geht sofort, eine spätere
-Abfrage beim Anbieter entfällt. Die Anzeige steht in views.show_rows() (README, Abschnitt 4).
+Abfrage beim Anbieter entfällt. Die Anzeige steht in views.show_rows() (README, „Bedienung“).
 """
 from decimal import Decimal as D
 
@@ -120,7 +120,7 @@ def no_price_text(model):
     """Hinweis, wenn die Preistabelle das Modell eines Laufs nicht kennt: Die Kosten lassen sich nicht schätzen."""
     shown = (model or "unbekannt").replace("`", "")
     return (f"Kosten: Für `{shown}` ist kein Preis hinterlegt, sie lassen sich nicht schätzen. Eigene Preise stehen in "
-            "conf/prices.toml (README, Abschnitt 6.6).")
+            "conf/prices.toml (README, „Eigene Preise“).")
 
 
 def costs_note(provider, mode, custom=False):

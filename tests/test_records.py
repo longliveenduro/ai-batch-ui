@@ -270,11 +270,11 @@ def test_the_row_of_the_test_helper_uses_only_fields_of_Row(app):
 
 # ---------- Lesen: jeder gelesene Schlüssel ist ein Feld von Entry bzw. Row (Issue #69) ----------
 # Beim Bauen ist ein falsch geschriebener Feldname ein TypeError, beim Lesen bleibt er stumm: j.get("provder") liefert
-# nur None (Abschnitt 9.1, Regel 3 verlangt .get() für Felder, die ältere Einträge nicht haben), und auch ein Typprüfer
-# meldet es nicht. Die Variablennamen im Code dagegen sind verlässlich. Darum sucht der Test mit ast jeden Zugriff
-# name["…"] und name.get("…") mit einem Text als Schlüssel und prüft, dass der Schlüssel ein Feld des Typs ist, den der
-# Name trägt. Kommt ein neuer Variablenname für einen Eintrag oder eine Zeile dazu, gehört er in diese Tabelle. Andere
-# Dicts (z. B. der Ergebnisstand info) bleiben außen vor.
+# nur None (Regel 3 in docs/entwickeln.md verlangt .get() für Felder, die ältere Einträge nicht haben), und auch ein
+# Typprüfer meldet es nicht. Die Variablennamen im Code dagegen sind verlässlich. Darum sucht der Test mit ast jeden
+# Zugriff name["…"] und name.get("…") mit einem Text als Schlüssel und prüft, dass der Schlüssel ein Feld des Typs
+# ist, den der Name trägt. Kommt ein neuer Variablenname für einen Eintrag oder eine Zeile dazu, gehört er in diese
+# Tabelle. Andere Dicts (z. B. der Ergebnisstand info) bleiben außen vor.
 RECORD_VARIABLES = {"j": "Entry", "x": "Entry", "entry": "Entry", "r": "Row", "row": "Row"}
 
 
@@ -298,7 +298,7 @@ def record_reads(source):
 
 
 def test_every_read_of_an_entry_or_a_row_names_a_field_of_Entry_or_Row(app):
-    """Ein Tippfehler wie j.get("provder") liefert nur None und fiele sonst nie auf (Abschnitt 9.1, Regel 3 und 4)."""
+    """Ein Tippfehler wie j.get("provder") liefert nur None und fiele sonst nie auf (Regel 3 und 4)."""
     fields = {name: {*type_.__required_keys__, *type_.__optional_keys__}
               for name, type_ in (("Entry", app.Entry), ("Row", app.Row))}
     seen, wrong = set(), []
@@ -333,7 +333,7 @@ def record_parameters(source):
 
 
 def test_every_parameter_for_an_entry_or_a_row_is_annotated():
-    """Jeder Parameter aus RECORD_VARIABLES trägt die passende Annotation Entry oder Row (Abschnitt 9.1, Regel 3/4)."""
+    """Jeder Parameter aus RECORD_VARIABLES trägt die passende Annotation Entry oder Row (Regel 3/4)."""
     expected_types = set(RECORD_VARIABLES.values())
     seen, wrong = set(), []
     for path in SOURCE_FILES:  # das Hauptskript und alle Module von aibui
