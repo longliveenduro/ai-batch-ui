@@ -2,18 +2,17 @@
 Datei beim Anbieter}, damit gleicher Inhalt nicht noch einmal hochgeladen wird, solange der Anbieter die Datei hält.
 
 Die Anbieter-Module (gemini, openai_batch, claude_batch) halten nur ihren eigenen Teil (lebt die Datei noch? hochladen)
-und fragen hier mit get() und put(). Lesen und Schreiben der Datei steht nur hier: Eine beschädigte Datei sichert
-FileMap und beginnt leer, geschrieben wird atomar. Eine verlorene Zuordnung kostet höchstens einen neuen Upload.
+und fragen hier mit get() und put(). Lesen und Schreiben der Datei läuft nur hier, über read_json() und write_json()
+aus history.py: Eine beschädigte Datei wird gesichert und FileMap beginnt leer, geschrieben wird atomar. Eine
+verlorene Zuordnung kostet höchstens einen neuen Upload.
 """
 import hashlib
-import json
 import logging
 import threading
 from pathlib import Path
 from typing import Any
 
-from .history import set_aside, write_json
-from .logs import error_text
+from .history import read_json, write_json
 
 log = logging.getLogger(__name__)
 
@@ -51,21 +50,11 @@ class FileMap:
 
     def _load(self) -> dict[str, Any]:
         """Alle Einträge. Fehlt die Datei, ist die Zuordnung leer. Ist sie beschädigt (abgeschnitten, kein UTF-8, kein
-        JSON-Objekt), wird sie gesichert und die Zuordnung ist leer: Der Upload läuft trotzdem."""
-        try:
-            data = json.loads(self.path.read_text("utf-8"))
-        except FileNotFoundError:
-            return {}
-        except ValueError as e:  # JSONDecodeError und UnicodeDecodeError
-            return self._start_over(error_text(e))
-        if not isinstance(data, dict):
-            return self._start_over(f"kein JSON-Objekt, sondern {type(data).__name__}")
-        return data
+        JSON-Objekt), sichert read_json() sie und die Zuordnung ist leer: Der Upload läuft trotzdem."""
+        return read_json(self.path, dict, self._warn_is_corrupt)
 
-    def _start_over(self, reason: str) -> dict[str, Any]:
-        """Die beschädigte Datei sichern, die Warnung ins Protokoll schreiben und eine leere Zuordnung liefern."""
-        backup = set_aside(self.path)
+    def _warn_is_corrupt(self, reason: str, backup: Path) -> None:
+        """Die Warnung ins Protokoll schreiben: Datei, Grund und gesicherte Datei."""
         log.warning("%s: Die Zuordnungsdatei %s ist beschädigt (%s). Sie wurde als %s gesichert, die App macht mit "
                     "einer leeren Zuordnung weiter und lädt die Dateien neu hoch.",
                     self.provider, self.path.name, reason, backup.name)
-        return {}

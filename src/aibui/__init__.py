@@ -9,7 +9,7 @@ Ein Modul importiert nur Module, die in dieser Liste über ihm stehen. So bleibt
     files          Dateien als Eingabe: erlaubte Typen mit MIME-Typ und Art
     records        Zeilen und Einträge als benannte Strukturen (Row, Entry) mit Konstruktoren (Issue #60)
     history        Verlauf in data/batch_jobs.json (Sperre, Lesen, atomares Schreiben), dazu die Bausteine für JSON-
-                   Dateien in data/: write_json() und set_aside() (Issue #58)
+                   Dateien in data/: read_json(), write_json() und set_aside() (Issue #58 und #111)
     filemap        Zuordnung hochgeladener Dateien je Anbieter in data/ (Issue #58): Hash des Inhalts -> Datei-ID,
                    beschädigte Datei sichern, atomar schreiben
     rows           Ergebniszeilen: Parser für Gemini, Sortierung
