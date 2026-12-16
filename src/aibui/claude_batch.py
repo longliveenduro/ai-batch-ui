@@ -165,33 +165,50 @@ def claude_finish(kind: str | None, stop: str | None) -> str:
     return FINISH_REASONS.get(stop, stop.upper()) if kind == "succeeded" and stop else "unbekannt"
 
 
-def parse_claude_line(o, prompts) -> Row:
-    """Ein Ergebnis des Claude-Batches ({"custom_id": …, "result": {"type": …}}) in eine Tabellenzeile (Row)
-    überführen. Eingabe zählt alle Eingabe-Token (auch die aus dem Cache gelesenen und die für den Cache
-    geschriebenen), „aus dem Cache“ nur die gelesenen. Claude rechnet Denk-Token in output_tokens ein, die Zeile
-    trennt sie, wenn die API sie ausweist: „Ausgabe“ ohne Denken."""
-    key = o.get("custom_id", "?")
-    result = o.get("result") or {}
+def claude_text(message) -> str:
+    """Der Text einer Claude-Antwort: alle Textblöcke in der Reihenfolge der Antwort, ohne Denkblöcke."""
+    return "".join(b.get("text", "") for b in message.get("content") or [] if b.get("type") == "text")
+
+
+def claude_row_error(result, message, text: str, finish: str) -> str | None:
+    """Fehlertext einer Ergebniszeile, None bei einer Antwort mit Text. Die Prüfungen laufen in dieser Reihenfolge:
+    Fehler der API, Abbruch oder Ablauf (ohne Kosten), unbekannte Art des Ergebnisses, dann bei fehlendem Text die
+    Ablehnung des Modells, sonst „Keine Antwort“ mit dem Abschlussgrund (finish aus claude_finish())."""
     kind = result.get("type")
-    message = result.get("message") or {}
-    text = "".join(b.get("text", "") for b in message.get("content") or [] if b.get("type") == "text")
-    stop = message.get("stop_reason")
-    finish = claude_finish(kind, stop)
     if kind == "errored":
-        err = claude_error_text(result.get("error"))
-    elif kind in NOT_PROCESSED:
-        err = NOT_PROCESSED[kind]
-    elif kind != "succeeded":
-        err = f"Unbekanntes Ergebnis ({kind or 'ohne Art'})"
-    elif stop == "refusal" and not text:
-        err = claude_refusal_text(message)
-    elif not text:
-        err = f"Keine Antwort (Abschlussgrund: {finish})"
-    else:
-        err = None
-    usage = message.get("usage") or {}
+        return claude_error_text(result.get("error"))
+    if kind in NOT_PROCESSED:
+        return NOT_PROCESSED[kind]
+    if kind != "succeeded":
+        return f"Unbekanntes Ergebnis ({kind or 'ohne Art'})"
+    if text:
+        return None
+    if message.get("stop_reason") == "refusal":
+        return claude_refusal_text(message)
+    return f"Keine Antwort (Abschlussgrund: {finish})"
+
+
+def claude_token_counts(usage) -> tuple[int, int, int, int]:
+    """Die Token einer Claude-Antwort als (Eingabe, aus dem Cache, Denken, Ausgabe). Eingabe zählt alle Eingabe-Token
+    (auch die aus dem Cache gelesenen und die für den Cache geschriebenen), „aus dem Cache“ nur die gelesenen. Claude
+    rechnet Denk-Token in output_tokens ein, die Ausgabe ist ohne Denken, wenn die API sie ausweist, und nie unter 0."""
     cached = pick(usage, "cache_read_input_tokens")
     think = pick(usage.get("output_tokens_details") or {}, "thinking_tokens")
+    in_ = pick(usage, "input_tokens") + cached + pick(usage, "cache_creation_input_tokens")
+    return in_, cached, think, max(pick(usage, "output_tokens") - think, 0)
+
+
+def parse_claude_line(o, prompts) -> Row:
+    """Ein Ergebnis des Claude-Batches ({"custom_id": …, "result": {"type": …}}) in eine Tabellenzeile (Row)
+    überführen. Die Bausteine: claude_text() (Text), claude_finish() (Abschlussgrund), claude_row_error() (Fehlertext)
+    und claude_token_counts() (Token)."""
+    key = o.get("custom_id", "?")
+    result = o.get("result") or {}
+    message = result.get("message") or {}
+    text = claude_text(message)
+    finish = claude_finish(result.get("type"), message.get("stop_reason"))
+    usage = message.get("usage") or {}
+    in_, cached, think, out = claude_token_counts(usage)
     return new_row(
         key=key,
         prompt=prompts.get(key, ""),
@@ -199,11 +216,11 @@ def parse_claude_line(o, prompts) -> Row:
         model=message.get("model") or "unbekannt",
         finish=finish,
         usage=usage,
-        error=err,
-        in_=pick(usage, "input_tokens") + cached + pick(usage, "cache_creation_input_tokens"),
+        error=claude_row_error(result, message, text, finish),
+        in_=in_,
         cached=cached,
         think=think,
-        out=max(pick(usage, "output_tokens") - think, 0),
+        out=out,
     )
 
 
