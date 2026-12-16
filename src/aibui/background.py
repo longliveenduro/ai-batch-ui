@@ -102,6 +102,38 @@ def start_background(client, model, files, prompts, system, think,
     return f"bg-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:4]}", keyed, started
 
 
+def fetch_interaction(client, interaction_id):
+    """Eine Interaktion als dict abfragen. Gibt es sie bei Google nicht mehr (404), steht stattdessen eine
+    fehlgeschlagene da, damit der Eintrag nicht an einer verschwundenen Interaktion hängen bleibt. Andere Fehler gehen
+    nach oben."""
+    try:
+        return as_dict(client.interactions.get(id=interaction_id))
+    except Exception as e:
+        if http_code(e) != 404:
+            raise
+        log.warning("Gemini: Die Interaktion %s gibt es bei Google nicht mehr (404)", interaction_id)
+        return {"status": "failed", "errors": [{"message": "Die Interaktion gibt es bei Google nicht mehr "
+                                                           "(gelöscht oder abgelaufen)."}]}
+
+
+def background_state(running, rows):
+    """Zustand und Fehler eines Hintergrund-Eintrags als (state, error): in_progress, solange eine Interaktion läuft,
+    sonst cancelled (alle abgebrochen), failed (alle fehlgeschlagen, mit dem Fehler der ersten) oder completed."""
+    if running:
+        return "in_progress", None
+    finishes = {r["finish"] for r in rows}
+    if finishes == {"CANCELLED"}:
+        return "cancelled", None
+    if finishes == {"FAILED"}:
+        return "failed", rows[0]["error"]
+    return "completed", None
+
+
+def api_model_of(rows):
+    """Das Modell, das die Interaktionen gemeldet haben (das der ersten Zeile, die eines nennt), sonst None."""
+    return next((r["model"] for r in rows if r["model"] != "unbekannt"), None)
+
+
 def fetch_background(client, j: Entry, known: list[Row] | None = None):
     """Stand eines Hintergrund-Eintrags als (state, rows, error, api_model), wie bei den Batches. Je Prompt wird die
     Interaktion abgefragt. Zeilen aus known (frühere Abfrage) sind beendet und werden nicht erneut geladen. Zeilen
@@ -113,28 +145,14 @@ def fetch_background(client, j: Entry, known: list[Row] | None = None):
     for key, interaction_id in interactions.items():
         if key in rows:
             continue
-        try:
-            d = as_dict(client.interactions.get(id=interaction_id))
-        except Exception as e:
-            if http_code(e) != 404:
-                raise
-            log.warning("Gemini: Die Interaktion %s gibt es bei Google nicht mehr (404)", interaction_id)
-            d = {"status": "failed", "errors": [{"message": "Die Interaktion gibt es bei Google nicht mehr "
-                                                            "(gelöscht oder abgelaufen)."}]}
+        d = fetch_interaction(client, interaction_id)
         if d.get("status") in BG_RUNNING:
             running = True
         else:
             rows[key] = parse_interaction(d, key, j["prompts"])
     ordered = [rows[k] for k in interactions if k in rows]
-    api_model = next((r["model"] for r in ordered if r["model"] != "unbekannt"), None)
-    finishes = {r["finish"] for r in ordered}
-    if running:
-        return "in_progress", ordered, None, api_model
-    if finishes == {"CANCELLED"}:
-        return "cancelled", ordered, None, api_model
-    if finishes == {"FAILED"}:
-        return "failed", ordered, ordered[0]["error"], api_model
-    return "completed", ordered, None, api_model
+    state, error = background_state(running, ordered)
+    return state, ordered, error, api_model_of(ordered)
 
 
 def cancel_background(client, j: Entry):
