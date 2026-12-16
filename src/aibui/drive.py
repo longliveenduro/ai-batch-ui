@@ -1,11 +1,30 @@
 """Google Drive (optional): Anmeldung, Datei-ID aus einem Link, die zuletzt geänderten PDFs, PDF laden oder als PDF
 exportieren."""
+import json
 import logging
 import re
 
 from .config import CONF_DIR, CREDENTIALS_FILE, SCOPES, TOKEN_FILE
+from .history import set_aside, write_json
+from .logs import error_text
 
 log = logging.getLogger(__name__)
+
+
+def _stored_credentials(credentials_cls):
+    """Die gespeicherte Anmeldung aus conf/token.json oder None, wenn es keine brauchbare gibt. Eine beschädigte Datei
+    (abgeschnitten, leer, kein UTF-8, Token im falschen Format: alles ValueError) wird mit set_aside() in conf/
+    gesichert und gemeldet, dann geht es weiter wie ohne Token: mit einer neuen Anmeldung im Browser. Das Protokoll
+    nennt nie den Inhalt, nur den Grund (Issue #112)."""
+    if not TOKEN_FILE.exists():
+        return None
+    try:
+        return credentials_cls.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
+    except ValueError as err:
+        backup = set_aside(TOKEN_FILE)
+        log.warning("Die Drive-Anmeldung %s ist beschädigt (%s). Sie wurde als %s gesichert, die Anmeldung im Browser "
+                    "startet neu.", TOKEN_FILE.name, error_text(err), backup.name)
+        return None
 
 
 def drive_service():
@@ -15,9 +34,7 @@ def drive_service():
     from google_auth_oauthlib.flow import InstalledAppFlow
     from googleapiclient.discovery import build
 
-    creds = None
-    if TOKEN_FILE.exists():
-        creds = Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
+    creds = _stored_credentials(Credentials)
     if not creds or not creds.valid:
         try:
             if not (creds and creds.expired and creds.refresh_token):
@@ -28,8 +45,7 @@ def drive_service():
                 raise FileNotFoundError(
                     f"credentials.json fehlt. Lege sie nach {CONF_DIR} (Anleitung oben im Skript).") from err
             creds = InstalledAppFlow.from_client_secrets_file(str(CREDENTIALS_FILE), SCOPES).run_local_server(port=0)
-        CONF_DIR.mkdir(parents=True, exist_ok=True)
-        TOKEN_FILE.write_text(creds.to_json())
+        write_json(TOKEN_FILE, json.loads(creds.to_json()))  # atomar: scheitert es, bleibt die alte token.json
     return build("drive", "v3", credentials=creds)
 
 
