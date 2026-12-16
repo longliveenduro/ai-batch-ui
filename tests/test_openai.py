@@ -1,32 +1,27 @@
 """Tests der OpenAI-Anbindung (nur Batch): Anfrageaufbau, Datei-Upload, Ergebniszeilen, Statusabfrage und Oberfläche.
 
-Die Antwortrümpfe der Fakes sind nach dem Schema des SDK gültig (siehe test_the_sample_bodies_match_the_sdk_schema).
-Gegen die echte OpenAI-API laufen diese Tests nicht: Wie sie sich verhält, steht unter „Verifikationsstand“ in der
-README.
+Gemeinsame Tests für OpenAI und Claude stehen in tests/test_provider_parity.py. Die Antwortrümpfe der Fakes sind nach
+dem Schema des SDK gültig (siehe test_the_sample_bodies_match_the_sdk_schema). Gegen die echte OpenAI-API laufen diese
+Tests nicht: Wie sie sich verhält, steht unter „Verifikationsstand“ in der README.
 """
 import json
-import sys
 from types import SimpleNamespace
 
 import pytest
 
 import helpers
-from fakes import FakeGemini, FakeOpenAI, OpenAIError, install, install_openai, make_openai_body
+from fakes import FakeGemini, FakeOpenAI, install, install_openai, make_openai_body
 from helpers import (
     MODE_BATCH,
     PROVIDER_CLAUDE,
     PROVIDER_GEMINI,
     PROVIDER_OPENAI,
     TAB_JOBS,
-    TAB_NEW,
     batch_entry,
     button,
-    captions,
     click,
     finished_batch,
     finished_openai_batch,
-    markdown,
-    model_field,
     new_app,
     new_openai_app,
     openai_entry,
@@ -40,22 +35,6 @@ from helpers import (
 ui = pytest.mark.ui
 PDF = "application/pdf"
 FILES = [SimpleNamespace(id="file-A", purpose="user_data"), SimpleNamespace(id="file-B", purpose="user_data")]
-
-
-@pytest.fixture
-def use_openai(monkeypatch):
-    """use_openai(...) installiert einen FakeOpenAI (Argumente wie dort) und liefert ihn zurück."""
-    def make(**kwargs):
-        return install_openai(monkeypatch, FakeOpenAI(**kwargs))
-    return make
-
-
-@pytest.fixture
-def use_gemini(monkeypatch):
-    """use_gemini(...) installiert einen FakeGemini (Argumente wie dort) und liefert ihn zurück."""
-    def make(*args, **kwargs):
-        return install(monkeypatch, FakeGemini(*args, **kwargs))
-    return make
 
 
 def output_line(key="prompt-1", **body_args):
@@ -89,12 +68,6 @@ def test_make_client_builds_the_client_of_the_provider(app, monkeypatch):
     assert app.make_client(PROVIDER_GEMINI, "g-1") is gemini_fake
     # dazu kommt das Zeitlimit, siehe test_timeouts.py
     assert [kwargs["api_key"] for kwargs in gemini_fake.client_kwargs] == ["g-1"]
-
-
-def test_openai_client_explains_a_missing_package(app, monkeypatch):
-    monkeypatch.setitem(sys.modules, "openai", None)  # der Import schlägt dann mit ImportError fehl
-    with pytest.raises(RuntimeError, match="pip install"):
-        app.openai_client("sk-1")
 
 
 # ---------- Anfrageaufbau und Batch ----------
@@ -147,14 +120,6 @@ def test_start_openai_batch_writes_one_jsonl_line_per_prompt_and_creates_the_bat
     assert fake.file_calls == [{"purpose": "batch", "expires_after": None}]
     assert fake.created_batches == [{"input_file_id": "file-jsonl1", "endpoint": "/v1/responses",
                                      "completion_window": "24h", "metadata": {"description": "mein-lauf"}}]
-
-
-def test_the_openai_requests_stay_in_the_data_folder_with_readable_umlauts(app, home):
-    fake = FakeOpenAI()
-    app.start_openai_batch(fake, "m", [], ["Götzen-Dämmerung"], "", "Standard", 1024, "x")
-    path = fake.jsonl_uploads[0]
-    assert path.parent == home.resolve() / "data" and path.name.startswith("requests_openai_")
-    assert path.suffix == ".jsonl" and "Götzen-Dämmerung" in path.read_text("utf-8")
 
 
 def test_a_long_label_is_cut_to_the_metadata_limit(app):
@@ -213,21 +178,6 @@ def test_upload_file_openai_rejects_a_type_the_app_does_not_know_before_uploadin
     with pytest.raises(ValueError):
         app.upload_file_openai(fake, name, b"X")
     assert fake.uploads == [] and fake.file_calls == []
-
-
-def test_upload_file_openai_different_content_gets_its_own_file(app):
-    fake = FakeOpenAI()
-    assert app.upload_file_openai(fake, "a.pdf", b"A").id != app.upload_file_openai(fake, "b.pdf", b"B").id
-    assert fake.uploads == [b"A", b"B"]
-
-
-def test_upload_file_openai_uploads_again_when_the_file_is_gone(app, home):
-    fake = FakeOpenAI()
-    first = app.upload_file_openai(fake, "b.pdf", b"X")
-    fake.gone.add(first.id)  # bei OpenAI abgelaufen oder gelöscht (404)
-    again = app.upload_file_openai(fake, "b.pdf", b"X")
-    assert len(fake.uploads) == 2 and again.id != first.id
-    assert list(json.loads((home / "data" / "openai_files.json").read_text("utf-8")).values()) == [again.id]
 
 
 def test_upload_file_openai_uploads_again_when_the_remembered_file_has_an_error_status(app):
@@ -392,104 +342,11 @@ def test_the_default_provider_is_gemini_and_shows_no_openai_widgets(use_gemini):
     assert not [s for s in at.selectbox if s.key == "effort"]
 
 
-@ui
-def test_openai_shows_its_own_defaults_and_no_mode_switch(use_openai):
-    use_openai()
-    at = new_openai_app()
-    at.run()
-    assert not at.exception and not at.error
-    assert model_field(at).value == "gpt-6.2-astra"  # das beste Modell (Issue #45), nicht das teurere gpt-6-astra
-    assert not [r for r in at.radio if r.key == "mode"]  # mit OpenAI gibt es nur Batch
-    assert at.selectbox(key="effort").value == "Standard" and at.selectbox(key="effort").options == [
-        "Standard", "low", "medium", "high", "xhigh", "max"]  # gpt-6.2-astra lehnt „none“ ab (Issue #10)
-    assert at.number_input(key="max_openai").value == 32768 and at.number_input(key="max_openai").max == 128000
-    assert not [s for s in at.selectbox if s.key == "think"]
-    assert any("nur der Batch-Modus" in c and "„Hintergrund“ ist Gemini vorbehalten" in c for c in captions(at))
-    assert (not button(at, "Batch starten").disabled
-            and not [b for b in at.button if b.label == "Im Hintergrund starten"])
-    name_field = at.text_input(key="label_openai")  # ohne Namensvergabe zeigt der Platzhalter den Standardnamen
-    assert name_field.value == "" and name_field.placeholder.startswith("openai-")
-
-
-@ui
-def test_switching_the_provider_in_the_sidebar_swaps_the_form(use_gemini, use_openai):
-    use_gemini()
-    use_openai()
-    at = new_app()
-    at.run()
-    at.radio(key="provider").set_value(PROVIDER_OPENAI)
-    at.run()
-    assert not at.exception and at.selectbox(key="effort").value == "Standard" and not [
-        r for r in at.radio if r.key == "mode"]
-    at.radio(key="provider").set_value(PROVIDER_GEMINI)
-    at.run()
-    assert not at.exception and at.selectbox(key="think").value == "high" and at.radio(key="mode").value == MODE_BATCH
-    assert model_field(at).value == "gemini-4-carbon"
-
-
-@ui
-def test_openai_without_its_key_asks_for_it(monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "")
-    at = new_openai_app()
-    at.run()
-    assert not at.exception and not at.button
-    assert any("OpenAI API-Key" in i.value and "OPENAI_API_KEY" in i.value for i in at.info)
-
-
-@ui
-def test_a_missing_openai_key_does_not_block_gemini(monkeypatch, use_gemini):
-    monkeypatch.setenv("OPENAI_API_KEY", "")
-    use_gemini()
-    at = new_app()
-    at.run()
-    assert not at.exception and not any("API-Key" in i.value for i in at.info) and button(at, "Batch starten")
-
-
-@ui
-def test_the_openai_key_from_the_environment_is_prefilled_and_can_be_replaced(use_openai):
-    fake = use_openai()
-    at = new_openai_app()
-    at.run()
-    field = [t for t in at.text_input if t.label == "OpenAI API-Key"][0]
-    assert field.value == "test-openai-key" and fake.client_kwargs[-1] == {"api_key": "test-openai-key"}
-    field.set_value("anderer-key")
-    at.run()
-    assert fake.client_kwargs[-1] == {"api_key": "anderer-key"}
-
-
-@ui
-def test_a_missing_openai_package_is_reported_instead_of_crashing(monkeypatch):
-    monkeypatch.setitem(sys.modules, "openai", None)
-    at = new_openai_app()
-    at.run()
-    assert not at.exception and any("pip install" in e.value for e in at.error) and not at.button
-
-
 # ---------- Oberfläche: Formularwerte beim Anbieterwechsel ----------
 # Streamlit vergisst den Wert eines Widgets, das einen Lauf lang fehlt, und der Browser baut es dann mit dem
 # Standardwert neu auf (Modellfeld leer, Token-Limit 256, Denktiefe „Standard“). AppTest sieht nur den Wert im Backend,
 # der stimmt auch ohne Gegenmaßnahme. Darum prüfen diese Tests, was die App dem Browser schickt: set_value samt Wert im
 # Protokoll.
-@ui
-def test_the_default_model_is_shown_again_after_a_visit_to_openai_without_its_key(use_gemini, monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "")  # mit leerem Key endet der OpenAI-Lauf hinter der Seitenleiste (st.stop)
-    use_gemini()
-    at = new_app()
-    at.run()
-    at.radio(key="provider").set_value(PROVIDER_OPENAI)
-    at.run()
-    # der Formularbereich fehlt in diesem Lauf
-    assert any("OPENAI_API_KEY" in i.value for i in at.info) and not at.button
-    at.radio(key="provider").set_value(PROVIDER_GEMINI)
-    at.run()
-    assert not at.exception
-    model = at.selectbox(key="model_gemini")
-    sent_to_browser(model, "gemini-4-carbon")
-    assert model.proto.raw_value == "gemini-4-carbon"  # nicht leer
-    assert at.number_input(key="max_batch").proto.value == 32768  # nicht der Mindestwert des Feldes
-    sent_to_browser(at.selectbox(key="think"), "high")
-
-
 @ui
 def test_the_form_values_survive_a_visit_to_openai_without_its_key(use_gemini, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "")
@@ -599,64 +456,6 @@ def test_openai_batch_start_uploads_the_pdfs_and_stores_the_entry(use_openai, ho
 
 
 @ui
-def test_openai_standard_effort_and_an_empty_system_prompt_send_neither(use_openai):
-    fake = use_openai()
-    at = new_openai_app()
-    at.run()
-    set_prompts(at, "Frage")
-    click(at, "Batch starten")
-    body = fake.batch_requests[0]["body"]
-    assert "reasoning" not in body and "instructions" not in body and body["max_output_tokens"] == 32768
-    assert body["input"][0]["content"] == [{"type": "input_text", "text": "Frage"}]
-
-
-@ui
-def test_the_model_field_decides_which_openai_model_is_used(use_openai, home):
-    fake = use_openai()
-    at = new_openai_app()
-    at.run()
-    model_field(at).set_value("gpt-6-luna")  # aus der Liste gewählt
-    set_prompts(at, "Frage")
-    click(at, "Batch starten")
-    assert fake.batch_requests[0]["body"]["model"] == "gpt-6-luna" and read_history(home)[0]["model"] == "gpt-6-luna"
-
-
-@ui
-def test_identical_pdfs_are_uploaded_to_openai_only_once(use_openai):
-    fake = use_openai()
-    at = new_openai_app()
-    at.run()
-    at.file_uploader[0].set_value([("Original.pdf", b"GLEICH", PDF), ("Kopie.pdf", b"GLEICH", PDF)])
-    set_prompts(at, "Frage")
-    click(at, "Batch starten")
-    assert fake.uploads == [b"GLEICH"] and len(fake.batch_requests[0]["body"]["input"][0]["content"]) == 2
-
-
-@ui
-def test_a_failing_openai_start_shows_the_error_and_stores_nothing(use_openai, home):
-    use_openai(create_error=OpenAIError(400, "Ungültige Anfrage"))
-    at = new_openai_app()
-    at.run()
-    set_prompts(at, "Frage")
-    click(at, "Batch starten")
-    assert not at.exception and any(
-        "Start fehlgeschlagen" in e.value and "Ungültige Anfrage" in e.value for e in at.error)
-    assert read_history(home) == []
-
-
-@ui
-def test_a_failing_pdf_upload_to_openai_shows_the_error_and_stores_nothing(use_openai, home):
-    fake = use_openai(upload_error=OpenAIError(413, "Datei zu groß"))
-    at = new_openai_app()
-    at.run()
-    at.file_uploader[0].set_value([("a.pdf", b"X", PDF)])
-    set_prompts(at, "Frage")
-    click(at, "Batch starten")
-    assert any("Start fehlgeschlagen" in e.value and "Datei zu groß" in e.value for e in at.error)
-    assert read_history(home) == [] and fake.created_batches == []
-
-
-@ui
 def test_openai_batch_start_sends_documents_images_and_text_in_the_order_shown(use_openai, home):
     fake = use_openai()
     at = new_openai_app()
@@ -715,50 +514,6 @@ def test_the_same_files_are_fine_for_gemini_and_blocked_only_while_openai_is_sel
 
 # ---------- Oberfläche: Jobs-Tab ----------
 @ui
-def test_the_jobs_tab_names_the_provider_of_an_openai_entry(use_openai, home):
-    write_history(home, [finished_openai_batch(think="medium", max_out=65536)])
-    use_openai()
-    at = new_openai_app(TAB_JOBS)
-    at.run()
-    assert not at.exception
-    assert any("Batch (OpenAI)" in c and "Modell gpt-6-astra, Denktiefe medium, max. 65536 Ausgabe-Token" in c
-               for c in captions(at))
-
-
-@ui
-def test_a_finished_openai_batch_is_saved_locally_and_reopens_without_the_api(use_openai, home):
-    write_history(home, [openai_entry()])
-    fake = use_openai(batch_cached=64)
-    fake.batch_requests = requests("prompt-1")  # der Fake liefert Ergebnisse zu den „gesendeten“ Anfragen
-    at = new_openai_app(TAB_JOBS)
-    at.run()
-    at.run()
-    saved = read_history(home)[0]
-    assert saved["state"] == "completed" and saved["api_model"] == "gpt-6-astra-2026-09-01"
-    assert saved["rows"][0]["cached"] == 64 and saved["rows"][0]["text"] == "OpenAI-Antwort prompt-1"
-
-    broken = use_openai(get_error=OpenAIError(500))  # neue Sitzung, API unbrauchbar: darf nicht gefragt werden
-    again = new_openai_app(TAB_JOBS)
-    again.run()
-    assert broken.get_calls == 0 and not again.error and not again.exception
-    assert any("Gesichertes Endergebnis" in c for c in captions(again))
-    assert "OpenAI-Antwort prompt-1" in markdown(again)
-    assert fake.get_calls >= 1
-
-
-@ui
-def test_a_running_openai_batch_is_polled_and_shows_its_openai_status(use_openai, home):
-    write_history(home, [openai_entry()])
-    fake = use_openai(batch_status="in_progress")
-    at = new_openai_app(TAB_JOBS)
-    at.run()
-    assert not at.exception and fake.get_calls >= 1
-    assert any("Automatische Prüfung" in c for c in captions(at))
-    assert any("in_progress" in m for m in markdown(at))
-    assert "state" not in read_history(home)[0]  # kein Endzustand: nichts gesichert
-
-
-@ui
 def test_an_expired_openai_batch_keeps_the_finished_answers(use_openai, home):
     write_history(home, [openai_entry(prompts={"prompt-1": "A", "prompt-2": "B"})])
     fake = use_openai(batch_status="expired", failing={"prompt-2": {"code": "batch_expired", "message": "Zu spät."}})
@@ -783,130 +538,7 @@ def test_a_failed_openai_batch_shows_its_errors(use_openai, home):
     assert not at.exception
 
 
-@ui
-def test_a_vanished_openai_batch_stops_the_polling(use_openai, home):
-    write_history(home, [openai_entry()])
-    fake = use_openai(get_error=OpenAIError(404, "No such batch"))
-    at = new_openai_app(TAB_JOBS)
-    at.run()
-    assert any("Abruf fehlgeschlagen" in e.value and "gestoppt" in e.value for e in at.error)
-    at.run()
-    assert fake.get_calls == 1  # 404 ist endgültig: kein weiterer Versuch
-
-
-@ui
-def test_the_cancel_button_calls_the_openai_api(use_openai, home):
-    write_history(home, [openai_entry()])
-    fake = use_openai(batch_status="in_progress")
-    at = new_openai_app(TAB_JOBS)
-    at.run()
-    click(at, "Batch abbrechen")
-    assert fake.cancelled == ["batch_abc123def456"] and any("Abbruch angefordert" in w.value for w in at.warning)
-
-
-@ui
-def test_each_entry_is_queried_with_the_client_of_its_own_provider(use_openai, use_gemini, home):
-    write_history(home, [openai_entry()])
-    openai_fake = use_openai(batch_status="in_progress")
-    gemini_fake = use_gemini()
-    at = new_app(TAB_JOBS)  # als Anbieter für neue Anfragen ist Gemini gewählt
-    at.run()
-    assert not at.exception and openai_fake.get_calls >= 1 and gemini_fake.get_calls == 0
-    assert openai_fake.client_kwargs[-1] == {"api_key": "test-openai-key"}
-
-    write_history(home, [batch_entry()])
-    openai_fake.get_calls = 0
-    other = new_openai_app(TAB_JOBS)  # umgekehrt: OpenAI gewählt, der Eintrag stammt von Gemini
-    other.run()
-    assert not other.exception and gemini_fake.get_calls >= 1 and openai_fake.get_calls == 0
-
-
-@ui
-def test_a_missing_key_of_the_entrys_provider_locks_status_check_and_cancel(use_gemini, monkeypatch, home):
-    monkeypatch.setenv("OPENAI_API_KEY", "")
-    write_history(home, [openai_entry()])
-    use_gemini()  # ein OpenAI-Client darf nicht gebaut werden: Der Schutz in conftest.py würde anschlagen
-    at = new_app(TAB_JOBS)
-    at.run()
-    assert not at.exception
-    assert any("OpenAI API-Key fehlt" in w.value for w in at.warning)
-    assert button(at, "Status prüfen / Ergebnisse laden").disabled and button(at, "Batch abbrechen").disabled
-    assert not any("Automatische Prüfung" in c for c in captions(at))
-
-
-@ui
-def test_saved_results_of_an_openai_entry_stay_visible_without_its_key(use_gemini, monkeypatch, home):
-    monkeypatch.setenv("OPENAI_API_KEY", "")
-    write_history(home, [finished_openai_batch()])
-    use_gemini()
-    at = new_app(TAB_JOBS)
-    at.run()
-    assert not at.exception and "Gesicherte Antwort" in markdown(at)
-    assert any("Gesichertes Endergebnis" in c for c in captions(at))
-
-
-# ---------- Oberfläche: Eingaben übernehmen und Gespräch fortsetzen ----------
-@ui
-def test_reuse_inputs_of_an_openai_entry_switches_to_openai_and_restores_the_settings(use_openai, use_gemini, home):
-    entry = openai_entry(think="xhigh", system="Kurz.", max_out=65536, model="gpt-6-luna", prompts={"prompt-1": "Eins"})
-    write_history(home, [entry])
-    use_openai()
-    use_gemini()
-    at = new_app(TAB_JOBS)  # Gemini ist gewählt: Das Übernehmen muss den Anbieter umschalten
-    at.run()
-    at.button(key="reuse:" + entry["name"]).click()
-    at.run()
-    assert not at.exception and at.session_state["view"] == TAB_NEW
-    assert at.radio(key="provider").value == PROVIDER_OPENAI
-    assert model_field(at).value == "gpt-6-luna"
-    assert at.selectbox(key="effort").value == "xhigh" and at.number_input(key="max_openai").value == 65536
-    assert at.text_area(key="raw").value == "Eins" and at.text_area(key="system").value == "Kurz."
-    assert not [r for r in at.radio if r.key == "mode"]
-
-
-@ui
-def test_reuse_inputs_of_a_gemini_entry_switches_back_to_gemini(use_openai, use_gemini, home):
-    entry = batch_entry(think="medium", model="gemini-anderes-modell")
-    write_history(home, [entry])
-    use_openai()
-    use_gemini()
-    at = new_openai_app(TAB_JOBS)
-    at.run()
-    at.button(key="reuse:" + entry["name"]).click()
-    at.run()
-    assert not at.exception and at.radio(key="provider").value == PROVIDER_GEMINI
-    assert at.radio(key="mode").value == MODE_BATCH and at.selectbox(key="think").value == "medium"
-    assert model_field(at).value == "gemini-anderes-modell"
-
-
-@ui
-def test_reuse_inputs_clamps_the_stored_output_limit_to_the_openai_maximum(use_openai, use_gemini, home):
-    entry = openai_entry(max_out=999_999_999)
-    write_history(home, [entry])
-    use_openai()
-    use_gemini()
-    at = new_app(TAB_JOBS)
-    at.run()
-    at.button(key="reuse:" + entry["name"]).click()
-    at.run()
-    assert not at.exception and at.number_input(key="max_openai").value == 128000
-
-
-@ui
-def test_continuing_an_openai_answer_stays_with_openai(use_openai, use_gemini, home):
-    entry = finished_openai_batch(think="medium")
-    write_history(home, [entry])
-    use_openai()
-    use_gemini()
-    at = new_app(TAB_JOBS)
-    at.run()
-    at.button(key=f"talk:{entry['name']}:prompt-1").click()
-    at.run()
-    assert not at.exception and at.session_state["view"] == TAB_NEW
-    assert at.radio(key="provider").value == PROVIDER_OPENAI and at.selectbox(key="effort").value == "medium"
-    assert not [r for r in at.radio if r.key == "mode"]
-
-
+# ---------- Oberfläche: Verlauf ----------
 @ui
 def test_gemini_entries_of_older_versions_still_open_next_to_openai_entries(use_openai, use_gemini, home):
     old = finished_batch()
