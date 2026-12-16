@@ -7,8 +7,8 @@ Das Hauptskript, fill_form(), die Prüfung der Dateien, der Start, der Abruf, di
 diesen Eintrag, statt den Anbieter zu vergleichen, und FORM_KEYS leitet die Schlüssel daraus ab.
 
 Dass die Oberfläche dabei dieselbe geblieben ist, halten die Tests der Anbieter fest (test_openai, test_claude,
-test_background, test_efforts, test_pricing, test_costs, test_ui): Sie lesen Felder, Hilfetexte, Grenzen und Beträge
-aus der gerenderten Seite.
+test_claude_ui, test_provider_parity, test_background, test_efforts, test_pricing, test_costs, test_ui): Sie lesen
+Felder, Hilfetexte, Grenzen und Beträge aus der gerenderten Seite.
 """
 import ast
 import dataclasses

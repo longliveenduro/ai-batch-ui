@@ -134,6 +134,39 @@ def on_day(pricing, monkeypatch):
 
 
 @pytest.fixture
+def use_gemini(monkeypatch):
+    """use_gemini(...) installiert einen FakeGemini (Argumente wie dort) und liefert ihn zurück."""
+    from fakes import FakeGemini, install
+
+    def make(*args, **kwargs):
+        return install(monkeypatch, FakeGemini(*args, **kwargs))
+
+    return make
+
+
+@pytest.fixture
+def use_openai(monkeypatch):
+    """use_openai(...) installiert einen FakeOpenAI (Argumente wie dort) und liefert ihn zurück."""
+    from fakes import FakeOpenAI, install_openai
+
+    def make(**kwargs):
+        return install_openai(monkeypatch, FakeOpenAI(**kwargs))
+
+    return make
+
+
+@pytest.fixture
+def use_claude(monkeypatch):
+    """use_claude(...) installiert einen FakeClaude (Argumente wie dort) und liefert ihn zurück."""
+    from fakes import FakeClaude, install_claude
+
+    def make(**kwargs):
+        return install_claude(monkeypatch, FakeClaude(**kwargs))
+
+    return make
+
+
+@pytest.fixture
 def use_all(monkeypatch):
     """Installiert Fakes für alle drei Anbieter, damit die Oberfläche jeden von ihnen bauen kann."""
     from fakes import FakeClaude, FakeGemini, FakeOpenAI, install, install_claude, install_openai
