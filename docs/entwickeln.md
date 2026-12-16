@@ -21,7 +21,7 @@ Bewusst ohne Klassen und ohne Datenbank: Die Logik steht als Funktionen im Paket
 9. **Modellverhalten nicht raten:** Doku des Anbieters und rohe `usage`-Daten prüfen.
 10. **Kein Aufruf ohne Zeitlimit, keine Warteschleife ohne Frist**, sonst friert die Sitzung ein.
 11. **Stil:** deutsche Texte und Kommentare, 4 Leerzeichen, Zeilen bis 120 Zeichen, flache Funktionen, kurze Docstrings. `python -m ruff check` muss grün sein (`--fix` behebt, was automatisch geht, Einstellungen in `pyproject.toml`). Ausnahmen nur als `# noqa: regel` mit Begründung. Einen Formatierer gibt es bewusst nicht.
-12. **Eine Aussage steht an einer Stelle.** Was der Code selbst sagt (Modulliste, Felder, Schlüssel, Konstanten), steht nicht in der Doku. README und diese Datei bleiben zusammen bei höchstens fünf DIN-A4-Seiten (rund 2.000 Wörter, Issue #101): Neues ersetzt Altes oder kommt in den Code.
+12. **Eine Aussage steht an einer Stelle.** Was der Code selbst sagt (Modulliste, Felder, Schlüssel, Konstanten), steht nicht in der Doku. README und diese Datei bleiben zusammen bei höchstens fünf DIN-A4-Seiten (rund 2.000 Wörter, Issue #101). `tests/test_docs.py` begrenzt die Wörter (`MAX_DOC_WORDS`), die Grenze wird nur gesenkt, nie angehoben: Neues ersetzt Altes oder kommt in den Code.
 13. **Flach bleiben:** `tests/test_complexity.py` begrenzt Komplexität und Wartbarkeit (radon). Die Grenzen werden nur gesenkt, nie angehoben, `python scripts/complexity_report.py` zeigt die Luft bis zu ihnen.
 14. **Typen prüfen:** `python -m pyright` muss grün sein (Einstellungen in `pyproject.toml`). Ausnahmen nur als `# pyright: ignore[regel]` mit Begründung, ganze Dateien nur über `ignore` in `pyproject.toml`.
 
