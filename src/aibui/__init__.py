@@ -8,7 +8,10 @@ Ein Modul importiert nur Module, die in dieser Liste über ihm stehen. So bleibt
     network        IPv4 vor IPv6 bei den Servern der Anbieter (Issue #52)
     files          Dateien als Eingabe: erlaubte Typen mit MIME-Typ und Art
     records        Zeilen und Einträge als benannte Strukturen (Row, Entry) mit Konstruktoren (Issue #60)
-    history        Verlauf in data/batch_jobs.json (Sperre, Lesen, atomares Schreiben)
+    history        Verlauf in data/batch_jobs.json (Sperre, Lesen, atomares Schreiben), dazu die Bausteine für JSON-
+                   Dateien in data/: write_json() und set_aside() (Issue #58)
+    filemap        Zuordnung hochgeladener Dateien je Anbieter in data/ (Issue #58): Hash des Inhalts -> Datei-ID,
+                   beschädigte Datei sichern, atomar schreiben
     rows           Ergebniszeilen: Parser für Gemini, Sortierung
     drive          Google Drive
     gemini         Gemini: Client, Dateien hochladen, Batch starten, Ergebnisse lesen, abbrechen

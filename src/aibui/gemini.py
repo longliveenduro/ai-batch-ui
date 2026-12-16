@@ -1,5 +1,4 @@
 """Gemini: Client, Dateien in die Files API laden, Batch-Anfragen bauen und starten, Stand holen, abbrechen."""
-import hashlib
 import io
 import json
 import logging
@@ -10,6 +9,7 @@ from google import genai
 from google.genai import types
 
 from .config import DATA_DIR, FILE_POLL_SECONDS, FILE_PROCESSING_SECONDS, FILES_DB, GEMINI_TIMEOUT_MS
+from .filemap import FileMap, content_key
 from .files import file_info, file_mime
 from .logs import error_text, size_text
 from .records import Entry, keyed_prompts
@@ -20,6 +20,8 @@ log = logging.getLogger(__name__)
 # Endzustände eines Batches (job.state.name der Batch API): Ab ihnen fragt die App den Eintrag nicht mehr ab. Sie stehen
 # im Feld done von Gemini in providers.PROVIDERS (Issue #86), zusammen mit BACKGROUND_DONE aus background.py.
 BATCH_DONE = frozenset({"JOB_STATE_SUCCEEDED", "JOB_STATE_FAILED", "JOB_STATE_CANCELLED", "JOB_STATE_EXPIRED"})
+# Welche Datei der Files API zu welchem Inhalt gehört (data/pdf_files.json, Issue #58)
+GEMINI_FILE_MAP = FileMap(FILES_DB, "Gemini")
 
 
 def gemini_client(api_key):
@@ -34,19 +36,19 @@ def upload_file(client, name, data):
     Datei verarbeitet hat, aber höchstens FILE_PROCESSING_SECONDS (dann RuntimeError, Issue #52): Ohne Frist hing der
     Start endlos, wenn eine Datei bei Google im Status PROCESSING stehen blieb."""
     _kind, mime = file_info(name)
-    key = hashlib.sha256(data).hexdigest()
-    db = json.loads(FILES_DB.read_text("utf-8")) if FILES_DB.exists() else {}
-    if key in db:  # dieselbe Datei wiederverwenden: gleiche Datei-Referenz, solange die Files API sie hält (48 h)
+    key = content_key(data)
+    remembered = GEMINI_FILE_MAP.get(key)
+    if remembered:  # dieselbe Datei wiederverwenden: gleiche Datei-Referenz, solange die Files API sie hält (48 h)
         try:
-            f = client.files.get(name=db[key])
+            f = client.files.get(name=remembered)
             if not f.state or f.state.name == "ACTIVE":
-                log.info("Gemini: „%s“ liegt schon bei Google (%s), wird wiederverwendet", name, db[key])
+                log.info("Gemini: „%s“ liegt schon bei Google (%s), wird wiederverwendet", name, remembered)
                 return f
             log.info("Gemini: Die gemerkte Datei %s zu „%s“ hat den Status %s, sie wird neu hochgeladen",
-                     db[key], name, f.state.name)
+                     remembered, name, f.state.name)
         except Exception as e:
             log.info("Gemini: Die gemerkte Datei %s zu „%s“ ist nicht abrufbar (%s), sie wird neu hochgeladen",
-                     db[key], name, error_text(e))
+                     remembered, name, error_text(e))
     log.info("Gemini: lade „%s“ hoch (%s, %s)", name, mime, size_text(len(data)))
     started = time.monotonic()
     f = client.files.upload(
@@ -75,9 +77,7 @@ def upload_file(client, name, data):
         log.error("Gemini: „%s“ (%s) hat den Status %s", name, f.name, f.state.name)
         raise RuntimeError(f"Gemini konnte „{name}“ nicht verarbeiten (Status {f.state.name}).")
     log.info("Gemini: „%s“ ist fertig (%s, %.1f s seit dem Hochladen)", name, f.name, time.monotonic() - since)
-    db[key] = f.name
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    FILES_DB.write_text(json.dumps(db), "utf-8")
+    GEMINI_FILE_MAP.put(key, f.name)
     return f
 
 
