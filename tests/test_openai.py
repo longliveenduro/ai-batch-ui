@@ -4,7 +4,6 @@ Die Antwortrümpfe der Fakes sind nach dem Schema des SDK gültig (siehe test_th
 Gegen die echte OpenAI-API laufen diese Tests nicht: Wie sie sich verhält, steht unter „Verifikationsstand“ in der
 README.
 """
-import hashlib
 import json
 import sys
 from types import SimpleNamespace
@@ -165,16 +164,6 @@ def test_a_long_label_is_cut_to_the_metadata_limit(app):
 
 
 # ---------- Datei-Upload ----------
-def test_upload_file_openai_uploads_once_and_remembers_the_file_by_content(app, home):
-    fake = FakeOpenAI()
-    first = app.upload_file_openai(fake, "buch.pdf", b"PDF-A")
-    second = app.upload_file_openai(fake, "anderer-name.pdf", b"PDF-A")
-    assert len(fake.uploads) == 1 and second.id == first.id
-    db = json.loads((home / "data" / "openai_files.json").read_text("utf-8"))
-    assert db == {hashlib.sha256(b"PDF-A").hexdigest(): first.id}
-    assert not (home / "data" / "pdf_files.json").exists()  # die Gemini-Zuordnung bleibt unberührt
-
-
 def test_upload_file_openai_sends_the_pdf_as_model_input_and_lets_it_expire(app):
     fake = FakeOpenAI()
     f = app.upload_file_openai(fake, "buch.pdf", b"X")

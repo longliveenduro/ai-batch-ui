@@ -278,14 +278,13 @@ def test_a_failing_batch_creation_raises_and_leaves_no_batch(app):
 
 
 # ---------- Datei-Upload ----------
-def test_upload_file_claude_uploads_once_and_remembers_the_file_by_content(app, home):
+def test_upload_file_claude_asks_only_whether_a_remembered_file_is_still_alive(app):
+    """Das gemeinsame Verhalten (ein Upload je Inhalt, Zuordnung nach Inhalt) steht in tests/test_filemap.py."""
     fake = FakeClaude()
     first = app.upload_file_claude(fake, "buch.pdf", b"PDF-INHALT")
     again = app.upload_file_claude(fake, "kopie.pdf", b"PDF-INHALT")  # gleicher Inhalt, anderer Name
-    assert first.id == again.id == "file_fake000001" and fake.uploads == [b"PDF-INHALT"]
+    assert first.id == again.id == "file_fake000001"
     assert fake.metadata_calls == ["file_fake000001"]  # die zweite Anfrage prüfte nur, ob die Datei noch lebt
-    db = json.loads((home / "data" / "claude_files.json").read_text("utf-8"))
-    assert db == {hashlib.sha256(b"PDF-INHALT").hexdigest(): "file_fake000001"}
 
 
 def test_upload_file_claude_sends_the_pdf_with_a_safe_name_the_pdf_type_and_a_lifetime(app):

@@ -1,5 +1,4 @@
 """Claude (nur Batch, Message Batches API): Dateien hochladen, Batch starten, Ergebnisse lesen."""
-import hashlib
 import json
 import logging
 import re
@@ -9,6 +8,7 @@ from decimal import Decimal as D
 from pathlib import PurePath
 
 from .config import CLAUDE_CACHE_TTL, CLAUDE_FILE_MIN_LEFT, CLAUDE_FILE_TTL, CLAUDE_FILES_DB, DATA_DIR
+from .filemap import FileMap, content_key
 from .files import PDF_MIME, file_info
 from .logs import error_text, size_text
 from .records import Entry, Row, keyed_prompts, new_row, token_count
@@ -21,6 +21,8 @@ FORBIDDEN_NAME_CHARS = re.compile(r'[<>:"|?*\\/\x00-\x1f]+')
 # Endzustand eines Batches (processing_status der Message Batches API): Die Ergebnisse stehen erst, wenn er endet. Er
 # steht im Feld done von Claude in providers.PROVIDERS (Issue #86). canceling ist keiner: danach kommt ended.
 CLAUDE_DONE = frozenset({"ended"})
+# Welche Datei der Files API zu welchem Inhalt gehört (data/claude_files.json, Issue #58)
+CLAUDE_FILE_MAP = FileMap(CLAUDE_FILES_DB, "Claude")
 # Das Schreiben in den Cache kostet bei Claude ein Vielfaches des Eingabepreises, je nach Lebensdauer der Cache-Marke
 # (die App nutzt CLAUDE_CACHE_TTL, ein Test prüft, dass sie hier steht). Der Batch-Rabatt gilt zusätzlich (Issue #39).
 CLAUDE_CACHE_WRITE = {"5m": D("1.25"), "1h": D("2")}
@@ -78,24 +80,22 @@ def upload_file_claude(client, name, data):
     schon vor dem Aufruf abgelehnt, siehe claude_mime()). Gleicher Inhalt: gleiche Datei, solange sie noch lange genug
     lebt (file_alive)."""
     mime = claude_mime(name)
-    key = hashlib.sha256(data).hexdigest()
-    db = json.loads(CLAUDE_FILES_DB.read_text("utf-8")) if CLAUDE_FILES_DB.exists() else {}
-    if key in db:
+    key = content_key(data)
+    remembered = CLAUDE_FILE_MAP.get(key)
+    if remembered:
         try:
-            f = client.files.retrieve_metadata(db[key])
+            f = client.files.retrieve_metadata(remembered)
             if file_alive(f):
-                log.info("Claude: „%s“ liegt schon bei Anthropic (%s), wird wiederverwendet", name, db[key])
+                log.info("Claude: „%s“ liegt schon bei Anthropic (%s), wird wiederverwendet", name, remembered)
                 return f
-            log.info("Claude: Die gemerkte Datei %s zu „%s“ läuft bald ab, sie wird neu hochgeladen", db[key], name)
+            log.info("Claude: Die gemerkte Datei %s zu „%s“ läuft bald ab, sie wird neu hochgeladen", remembered, name)
         except Exception as e:  # gelöscht oder aus einem anderen Workspace: neu hochladen
             log.info("Claude: Die gemerkte Datei %s zu „%s“ ist nicht abrufbar (%s), sie wird neu hochgeladen",
-                     db[key], name, error_text(e))
+                     remembered, name, error_text(e))
     log.info("Claude: lade „%s“ hoch (%s, %s)", name, mime, size_text(len(data)))
     f = client.files.upload(file=(claude_filename(name), data, mime), expires_in_seconds=CLAUDE_FILE_TTL)
     log.info("Claude: „%s“ ist oben (%s)", name, f.id)
-    db[key] = f.id
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    CLAUDE_FILES_DB.write_text(json.dumps(db), "utf-8")
+    CLAUDE_FILE_MAP.put(key, f.id)
     return f
 
 

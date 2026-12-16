@@ -1,11 +1,11 @@
 """OpenAI (nur Batch, Endpunkt /v1/responses): Dateien hochladen, Batch starten, Ergebnisse lesen."""
-import hashlib
 import io
 import json
 import logging
 import time
 
 from .config import DATA_DIR, OPENAI_ENDPOINT, OPENAI_FILE_TTL, OPENAI_FILES_DB
+from .filemap import FileMap, content_key
 from .files import file_info
 from .logs import error_text, size_text
 from .records import Entry, Row, keyed_prompts, new_row
@@ -16,6 +16,8 @@ log = logging.getLogger(__name__)
 # Endzustände eines Batches (Status der Batch API, klein geschrieben): Ab ihnen holt fetch_openai_batch() die
 # Ergebnisse, und die App fragt den Eintrag nicht mehr ab (Feld done von OpenAI in providers.PROVIDERS, Issue #86).
 OPENAI_DONE = frozenset({"completed", "failed", "cancelled", "expired"})
+# Welche Datei der Files API zu welchem Inhalt gehört (data/openai_files.json, Issue #58)
+OPENAI_FILE_MAP = FileMap(OPENAI_FILES_DB, "OpenAI")
 
 
 def openai_client(api_key):
@@ -32,17 +34,17 @@ def upload_file_openai(client, name, data):
     mit user_data (als input_file). ValueError bei unbekanntem Typ, siehe file_info(). Gleicher Inhalt: gleiche Datei,
     solange OpenAI sie hält."""
     kind, mime = file_info(name)
-    key = hashlib.sha256(data).hexdigest()
-    db = json.loads(OPENAI_FILES_DB.read_text("utf-8")) if OPENAI_FILES_DB.exists() else {}
-    if key in db:
+    key = content_key(data)
+    remembered = OPENAI_FILE_MAP.get(key)
+    if remembered:
         try:
-            f = client.files.retrieve(db[key])
+            f = client.files.retrieve(remembered)
             if getattr(f, "status", None) != "error":
-                log.info("OpenAI: „%s“ liegt schon bei OpenAI (%s), wird wiederverwendet", name, db[key])
+                log.info("OpenAI: „%s“ liegt schon bei OpenAI (%s), wird wiederverwendet", name, remembered)
                 return f
         except Exception as e:  # abgelaufen, gelöscht oder aus einem anderen Projekt: neu hochladen
             log.info("OpenAI: Die gemerkte Datei %s zu „%s“ ist nicht abrufbar (%s), sie wird neu hochgeladen",
-                     db[key], name, error_text(e))
+                     remembered, name, error_text(e))
     log.info("OpenAI: lade „%s“ hoch (%s, %s)", name, mime, size_text(len(data)))
     f = client.files.create(
         file=(name, io.BytesIO(data), mime),
@@ -50,9 +52,7 @@ def upload_file_openai(client, name, data):
         expires_after={"anchor": "created_at", "seconds": OPENAI_FILE_TTL},
     )
     log.info("OpenAI: „%s“ ist oben (%s)", name, f.id)
-    db[key] = f.id
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    OPENAI_FILES_DB.write_text(json.dumps(db), "utf-8")
+    OPENAI_FILE_MAP.put(key, f.id)
     return f
 
 

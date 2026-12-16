@@ -1,5 +1,4 @@
 """Tests der reinen Logik ohne Oberfläche: Parser, Hilfsfunktionen, Dateiverwaltung, Anfrageaufbau."""
-import hashlib
 import json
 import threading
 from pathlib import Path
@@ -187,15 +186,6 @@ def test_mutate_jobs_is_thread_safe_and_leaves_no_temp_file(app, home, rt):
 
 
 # ---------- Datei-Upload ----------
-def test_upload_file_uploads_once_and_remembers_the_file_by_content(app, home):
-    fake = FakeGemini()
-    first = app.upload_file(fake, "buch.pdf", b"PDF-A")
-    second = app.upload_file(fake, "andere-bezeichnung.pdf", b"PDF-A")
-    assert len(fake.uploads) == 1 and second.uri == first.uri
-    key = hashlib.sha256(b"PDF-A").hexdigest()
-    assert json.loads((home / "data" / "pdf_files.json").read_text()) == {key: first.name}
-
-
 def test_upload_file_different_content_gets_a_new_file(app):
     fake = FakeGemini()
     a, b = app.upload_file(fake, "a.pdf", b"A"), app.upload_file(fake, "b.pdf", b"B")
