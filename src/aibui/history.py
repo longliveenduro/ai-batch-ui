@@ -1,7 +1,9 @@
 """Verlauf der Läufe (data/batch_jobs.json). Batches und Hintergrund-Läufe laufen bis zu 24 h bei Google: daher
-lokal gespeichert. Geschrieben wird nur über mutate_jobs(). Dazu die zwei Bausteine für JSON-Dateien in data/, die
-auch filemap.py nutzt (Issue #58): atomar schreiben (write_json) und eine beschädigte Datei sichern (set_aside)."""
+lokal gespeichert. Geschrieben wird nur über mutate_jobs(). Dazu die Bausteine für JSON-Dateien in data/, die auch
+filemap.py nutzt: atomar schreiben (write_json, Issue #58) und lesen, wobei eine beschädigte Datei gesichert wird
+(read_json und set_aside, Issue #58 und #111)."""
 import json
+import logging
 import os
 import threading
 import time
@@ -13,7 +15,11 @@ from typing import Any
 import streamlit as st
 
 from .config import HISTORY
+from .logs import error_text
 from .records import Entry
+
+log = logging.getLogger(__name__)
+SHAPES = {list: "JSON-Array", dict: "JSON-Objekt"}  # wie die Warnung die erwartete Form der Datei nennt
 
 
 @st.cache_resource(show_spinner=False)
@@ -44,14 +50,33 @@ def set_aside(path: Path) -> Path:
     return backup
 
 
-def load_jobs() -> list[Entry]:
-    if not HISTORY.exists():
-        return []
+def read_json[T: (list, dict)](path: Path, expected: type[T], on_set_aside: Callable[[str, Path], None]) -> T:
+    """Eine JSON-Datei lesen, die ein Array (list) oder ein Objekt (dict) enthält. Fehlt die Datei, ist das Ergebnis
+    leer (expected()). Ist sie beschädigt (abgeschnitten, kein UTF-8, gültiges JSON von anderer Form), wird sie mit
+    set_aside() gesichert, on_set_aside(Grund, gesicherte Datei) schreibt die Warnung ins Protokoll, und das Ergebnis
+    ist leer: Die App macht weiter, statt an der Datei zu scheitern (Issue #58 und #111)."""
     try:
-        return json.loads(HISTORY.read_text("utf-8"))
-    except json.JSONDecodeError:  # beschädigte Datei sichern, statt die App abstürzen zu lassen
-        set_aside(HISTORY)
-        return []
+        data = json.loads(path.read_text("utf-8"))
+    except FileNotFoundError:
+        return expected()
+    except ValueError as e:  # JSONDecodeError und UnicodeDecodeError
+        reason = error_text(e)
+    else:
+        if isinstance(data, expected):
+            return data
+        reason = f"kein {SHAPES[expected]}, sondern {type(data).__name__}"
+    on_set_aside(reason, set_aside(path))
+    return expected()
+
+
+def _warn_history_is_corrupt(reason: str, backup: Path) -> None:
+    log.warning("Der Verlauf %s ist beschädigt (%s). Er wurde als %s gesichert, die Einträge stehen nur noch dort. "
+                "Die App macht mit einem leeren Verlauf weiter.", HISTORY.name, reason, backup.name)
+
+
+def load_jobs() -> list[Entry]:
+    """Der Verlauf. Fehlt die Datei oder ist sie beschädigt, ist er leer (read_json() sichert sie und warnt)."""
+    return read_json(HISTORY, list, _warn_history_is_corrupt)
 
 
 def mutate_jobs(lock, change: Callable[[list[Entry]], None]) -> None:

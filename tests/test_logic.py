@@ -1,5 +1,6 @@
 """Tests der reinen Logik ohne Oberfläche: Parser, Hilfsfunktionen, Dateiverwaltung, Anfrageaufbau."""
 import json
+import logging
 import threading
 from pathlib import Path
 from types import SimpleNamespace
@@ -165,6 +166,53 @@ def test_load_jobs_backs_up_a_corrupt_file(app, home):
     assert app.load_jobs() == []
     backups = list(path.parent.glob("batch_jobs.defekt-*.json"))
     assert len(backups) == 1 and backups[0].read_text() == "{kaputt" and not path.exists()
+
+
+# Die Beschädigungen aus Issue #111: je Inhalt der Datei (Bytes) ein Teil des Grundes, den die Warnung nennt.
+DAMAGED_HISTORY = [
+    pytest.param(b'[{"name": "x", ', "Expecting", id="abgeschnitten"),
+    pytest.param(b'[{"name": "\xff\xfe"}]', "utf-8", id="kein-UTF-8"),
+    pytest.param(b'{"a": 1}', "kein JSON-Array, sondern dict", id="kein-Array"),
+    pytest.param(b"42", "kein JSON-Array, sondern int", id="Zahl"),
+]
+
+
+def write_damaged_history(home, content: bytes):
+    path = helpers.history_path(home)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content)
+    return path
+
+
+@pytest.mark.parametrize("damaged, reason", DAMAGED_HISTORY)
+def test_load_jobs_sets_a_damaged_history_aside_and_warns(app, home, caplog, damaged, reason):
+    path = write_damaged_history(home, damaged)
+    with caplog.at_level(logging.WARNING, logger="aibui"):
+        assert app.load_jobs() == []
+    backups = list(path.parent.glob("batch_jobs.defekt-*.json"))
+    assert [b.read_bytes() for b in backups] == [damaged] and not path.exists()  # unverändert daneben
+    warnings = [r for r in caplog.records if r.name == "aibui.history"]
+    assert len(warnings) == 1 and warnings[0].levelno == logging.WARNING
+    assert all(text in warnings[0].getMessage() for text in ("batch_jobs.json", reason, backups[0].name))
+
+
+@pytest.mark.parametrize("damaged, reason", DAMAGED_HISTORY)
+def test_after_a_damaged_history_is_set_aside_mutate_jobs_writes_a_new_valid_one(app, home, rt, damaged, reason):
+    path = write_damaged_history(home, damaged)
+    app.mutate_jobs(rt.lock, lambda jobs: jobs.append({"name": "neu"}))
+    assert read_history(home) == [{"name": "neu"}]  # gültig, ohne die Einträge der beschädigten Datei
+    assert [b.read_bytes() for b in path.parent.glob("batch_jobs.defekt-*.json")] == [damaged]
+    app.mutate_jobs(rt.lock, lambda jobs: jobs.append({"name": "zwei"}))
+    assert [e["name"] for e in read_history(home)] == ["neu", "zwei"]  # und die nächste Änderung sichert nichts mehr
+
+
+def test_load_jobs_leaves_a_missing_or_valid_history_alone(app, home, caplog):
+    with caplog.at_level(logging.WARNING, logger="aibui"):
+        assert app.load_jobs() == []
+        assert not (home / "data").exists()  # Lesen legt nichts an
+        write_history(home, [{"name": "x"}])
+        assert app.load_jobs() == [{"name": "x"}]
+    assert not list(helpers.history_path(home).parent.glob("*.defekt-*")) and not caplog.records
 
 
 def test_mutate_jobs_creates_the_data_folder(app, home, rt):
