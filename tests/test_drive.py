@@ -1,4 +1,7 @@
 """Tests der Google-Drive-Anbindung: Anmeldung (Token, Neuanmeldung) und Laden von Dateien. Ohne Browser, ohne Netz."""
+import json
+import logging
+
 import pytest
 from google.auth.exceptions import RefreshError, TransportError
 
@@ -44,16 +47,18 @@ class NewLogin:
 
 @pytest.fixture
 def login(monkeypatch, home):
-    """Steuert die Anmeldung. login(creds_cls, token=True, credentials=True) liefert (benutzte Pfade, conf-Ordner)."""
+    """Steuert die Anmeldung. login(creds_cls, token=True, credentials=True) liefert (benutzte Pfade, conf-Ordner).
+    token_text ist der Inhalt der vorhandenen token.json. Mit read_token=True liest das echte Credentials die Datei
+    (statt des Fakes creds_cls), so wie bei einer beschädigten token.json."""
     import google.oauth2.credentials as gc
     import google_auth_oauthlib.flow as gf
     import googleapiclient.discovery as gd
 
-    def setup(creds_cls, *, token=True, credentials=True):
+    def setup(creds_cls, *, token=True, credentials=True, token_text='{"alt": true}', read_token=False):
         conf = home / "conf"
         conf.mkdir(parents=True, exist_ok=True)
         if token:
-            (conf / "token.json").write_text('{"alt": true}')
+            (conf / "token.json").write_text(token_text)
         if credentials:
             (conf / "credentials.json").write_text("{}")
         seen = {}
@@ -71,7 +76,8 @@ def login(monkeypatch, home):
             seen["credentials_path"] = path
             return Flow()
 
-        monkeypatch.setattr(gc.Credentials, "from_authorized_user_file", staticmethod(load_token))
+        if not read_token:
+            monkeypatch.setattr(gc.Credentials, "from_authorized_user_file", staticmethod(load_token))
         monkeypatch.setattr(gf.InstalledAppFlow, "from_client_secrets_file", staticmethod(load_client))
         monkeypatch.setattr(gd, "build", lambda *args, **kwargs: "DIENST")
         return seen, conf
@@ -123,6 +129,41 @@ def test_a_network_error_is_not_mistaken_for_an_expired_login(app, login):
     with pytest.raises(TransportError):
         app.drive_service()
     assert "browser_flow" not in seen and (conf / "token.json").read_text() == '{"alt": true}'
+
+
+# ---------- Beschädigte und halb geschriebene token.json (Issue #112) ----------
+@pytest.mark.parametrize("content", ['{"token": "geheim-xyz", "refresh_tok', "", '{"token": "geheim-xyz"}'],
+                         ids=["truncated", "empty", "wrong-format"])
+def test_a_damaged_token_is_set_aside_and_a_new_browser_login_starts(app, login, caplog, content):
+    seen, conf = login(Valid, token_text=content, read_token=True)
+    with caplog.at_level(logging.WARNING):
+        assert app.drive_service() == "DIENST"
+    backups = list(conf.glob("token.defekt-*.json"))
+    assert len(backups) == 1 and backups[0].read_text() == content
+    assert seen["browser_flow"]
+    assert json.loads((conf / "token.json").read_text()) == {"neue_anmeldung": True}
+    assert "token.json" in caplog.text and backups[0].name in caplog.text and "Browser" in caplog.text
+    assert "geheim-xyz" not in caplog.text
+
+
+def test_a_damaged_token_without_credentials_file_still_explains_where_to_put_it(app, login):
+    _, conf = login(Valid, token_text="", read_token=True, credentials=False)
+    with pytest.raises(FileNotFoundError, match="credentials.json"):
+        app.drive_service()
+    assert len(list(conf.glob("token.defekt-*.json"))) == 1
+
+
+def test_a_failed_write_of_the_renewed_token_keeps_the_old_one(app, login, monkeypatch):
+    _, conf = login(Refreshable)
+
+    def disk_full(src, dst):
+        raise OSError("Platte voll")
+
+    monkeypatch.setattr(app.modules["history"].os, "replace", disk_full)
+    with pytest.raises(OSError, match="Platte voll"):
+        app.drive_service()
+    assert (conf / "token.json").read_text() == '{"alt": true}'
+    assert sorted(p.name for p in conf.iterdir()) == ["credentials.json", "token.json"]  # keine halbe .tmp-Datei
 
 
 # ---------- Dateien laden ----------
