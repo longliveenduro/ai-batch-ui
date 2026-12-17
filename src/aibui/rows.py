@@ -14,6 +14,13 @@ def pick(d: Any, *names: str, default: Any = 0) -> Any:
     return default
 
 
+def _row_error(error, text, finish):
+    """Fehler der Zeile, oder Hinweis auf die fehlende Antwort, wenn kein Text vorliegt."""
+    if error:
+        return error
+    return None if text else f"Keine Antwort (finishReason: {finish})"
+
+
 def parse_line(o, prompts) -> Row:
     """Eine Ergebniszeile des Batches (JSONL) in eine Tabellenzeile überführen."""
     resp = o.get("response") or {}
@@ -29,7 +36,7 @@ def parse_line(o, prompts) -> Row:
         model=pick(resp, "modelVersion", "model_version", default="unbekannt"),
         finish=reason,
         usage=usage,
-        error=o.get("error") or (None if text else f"Keine Antwort (finishReason: {reason})"),
+        error=_row_error(o.get("error"), text, reason),
         in_=pick(usage, "promptTokenCount", "prompt_token_count"),
         cached=pick(usage, "cachedContentTokenCount", "cached_content_token_count",
                     "totalCachedTokens", "total_cached_tokens"),
@@ -62,26 +69,29 @@ def interaction_text(d):
     """Antworttext einer Interaktion: der Text aller Schritte vom Typ model_output, in ihrer Reihenfolge. Bei Long
     Decode kommt mit jedem Teilschritt (Hop) ein weiterer Schritt dazu, output_text enthielte nur den letzten. Ohne
     Schritte (z. B. ältere SDK-Version) gilt output_text."""
-    parts = []
-    for step in d.get("steps") or []:
-        if step.get("type") == "model_output":
-            parts += [c.get("text", "") for c in step.get("content") or [] if c.get("type") == "text"]
-    text = "".join(parts)
-    if not text and not d.get("steps"):
-        text = d.get("output_text") or ""
-    return text
+    steps = d.get("steps")
+    if not steps:
+        return d.get("output_text") or ""
+    parts = [
+        c.get("text", "")
+        for step in steps if step.get("type") == "model_output"
+        for c in step.get("content") or () if c.get("type") == "text"
+    ]
+    return "".join(parts)
+
+
+def _error_text(err) -> str:
+    """Text eines einzelnen Fehlereintrags (dict mit message/code oder beliebiger Wert)."""
+    if isinstance(err, dict):
+        err = err.get("message") or err.get("code")
+    return str(err or "")
 
 
 def interaction_errors(d):
     """Fehlermeldungen einer Interaktion als ein Text: Fehlerliste der Interaktion und Fehler einzelner Schritte."""
-    found = list(d.get("errors") or []) + [s["error"] for s in d.get("steps") or [] if s.get("error")]
-    texts = []
-    for e in found:
-        e = e if isinstance(e, dict) else {"message": e}
-        text = str(e.get("message") or e.get("code") or "")
-        if text and text not in texts:
-            texts.append(text)
-    return "; ".join(texts)
+    found = list(d.get("errors") or ())
+    found.extend(s["error"] for s in d.get("steps") or () if s.get("error"))
+    return "; ".join(dict.fromkeys(filter(None, map(_error_text, found))))
 
 
 def parse_interaction(o, key, prompts) -> Row:
@@ -102,7 +112,7 @@ def parse_interaction(o, key, prompts) -> Row:
         model=d.get("model") or "unbekannt",
         finish=finish,
         usage=usage,
-        error=error or (None if text else f"Keine Antwort (finishReason: {finish})"),
+        error=_row_error(error, text, finish),
         in_=pick(usage, "total_input_tokens", "totalInputTokens"),
         cached=pick(usage, "total_cached_tokens", "totalCachedTokens"),
         think=pick(usage, "total_thought_tokens", "totalThoughtTokens"),

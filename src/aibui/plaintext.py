@@ -10,6 +10,7 @@ kennt Streamlit nicht und ist ohne Oberfläche testbar.
 """
 import re
 from functools import lru_cache
+from itertools import count, repeat
 
 from markdown_it import MarkdownIt
 from markdown_it.tree import SyntaxTreeNode
@@ -25,6 +26,7 @@ PARSER = MarkdownIt("commonmark", {"html": False}).enable(["table", "strikethrou
 # "kostet 5 $ und 6 $" oder "$20.000 und $30.000" Text. Ein Backslash davor (\$) schützt das Zeichen.
 MATH = re.compile(r"\$\$.+?\$\$|(?<![\\$])\$(?!\s)(?:[^$\n\\]|\\.)+?(?<!\s)\$(?![\d$])", re.S)
 MATH_SLOT = re.compile(f"{MATH_OPEN}(\\d+){MATH_CLOSE}")
+BREAKS = {"softbreak": " ", "hardbreak": "\n"}
 
 
 @lru_cache(maxsize=512)  # Die Ergebnisliste zeichnet sich bei jedem Rerun neu: gleiche Antworten nicht neu umwandeln.
@@ -54,39 +56,23 @@ def block_texts(nodes):
     return [t for t in texts if t]
 
 
-def block_text(node):
-    kind = node.type
-    if kind in ("fence", "code_block"):
-        return node.content.rstrip("\n")
-    if kind == "blockquote":
-        return "\n\n".join(block_texts(node.children))
-    if kind in ("bullet_list", "ordered_list"):
-        return list_text(node)
-    if kind == "table":
-        return table_text(node)
-    if kind == "hr":
-        return ""
-    if node.children and node.children[0].type == "inline":  # Absatz und Überschrift
-        return inline_text(node.children[0]).strip()
-    return node.content
+def _list_item_text(marker, item, gap):
+    """Ein Listenpunkt: erste Zeile mit Zeichen oder Nummer, Folgezeilen bündig eingerückt."""
+    lines = gap.join(block_texts(item.children)).split("\n")
+    pad = " " * (len(marker) + 1)
+    return "\n".join([f"{marker} {lines[0]}".rstrip(), *(pad + line if line else "" for line in lines[1:])])
 
 
 def list_text(node):
-    """Eine Liste: je Punkt das Zeichen oder die Nummer vorn, die Folgezeilen eingerückt. Eine lockere Liste (Leerzeilen
-    zwischen den Punkten) behält ihre Leerzeilen. markdown-it-py erkennt sie an den Absätzen, die nicht verborgen
-    sind."""
-    number = int(node.attrs.get("start", 1)) if node.type == "ordered_list" else None
+    """Eine Liste: je Punkt das Zeichen oder die Nummer vorn, die Folgezeilen eingerückt. Eine lockere Liste
+    (Leerzeilen zwischen den Punkten) behält ihre Leerzeilen. markdown-it-py erkennt sie an den Absätzen, die nicht
+    verborgen sind."""
     loose = any(not child.nester_tokens.opening.hidden for item in node.children for child in item.children
                 if child.type == "paragraph")
     gap = "\n\n" if loose else "\n"
-    items = []
-    for item in node.children:
-        marker = BULLET if number is None else f"{number}."
-        number = None if number is None else number + 1
-        lines = gap.join(block_texts(item.children)).split("\n")
-        pad = " " * (len(marker) + 1)
-        items.append("\n".join([f"{marker} {lines[0]}".rstrip(), *[pad + line if line else "" for line in lines[1:]]]))
-    return gap.join(items)
+    markers = (map("{}.".format, count(int(node.attrs.get("start", 1))))
+               if node.type == "ordered_list" else repeat(BULLET))
+    return gap.join(_list_item_text(marker, item, gap) for marker, item in zip(markers, node.children, strict=False))
 
 
 def table_text(node):
@@ -100,16 +86,33 @@ def table_text(node):
     return "\n".join(rows)
 
 
+BLOCK_RENDERERS = {
+    "fence": lambda n: n.content.rstrip("\n"),
+    "code_block": lambda n: n.content.rstrip("\n"),
+    "blockquote": lambda n: "\n\n".join(block_texts(n.children)),
+    "bullet_list": list_text,
+    "ordered_list": list_text,
+    "table": table_text,
+    "hr": lambda _n: "",
+}
+
+
+def block_text(node):
+    if render := BLOCK_RENDERERS.get(node.type):
+        return render(node)
+    if node.children and node.children[0].type == "inline":  # Absatz und Überschrift
+        return inline_text(node.children[0]).strip()
+    return node.content
+
+
 def inline_text(node):
     """Der Text einer Zeile samt Hervorhebungen, Code, Links und Bildern, ohne deren Zeichen."""
     parts = []
     for child in node.children:
         if child.type == "link":
             parts.append(link_text(child))
-        elif child.type == "softbreak":
-            parts.append(" ")
-        elif child.type == "hardbreak":
-            parts.append("\n")
+        elif child.type in BREAKS:
+            parts.append(BREAKS[child.type])
         elif child.children:  # Hervorhebung, Fettdruck, Durchgestrichenes, Bild (sein Alt-Text)
             parts.append(inline_text(child))
         else:  # Text und Code im Text

@@ -1,11 +1,11 @@
-"""Prüft die Code-Komplexität des Quelltexts (Issue #83, #92) mit radon und bricht den Build bei zu hohen Werten.
+"""Prüft die Code-Komplexität des Quelltexts (Issue #83, #92, #93) mit radon und bricht den Build bei zu hohen Werten.
 
 Grenzwerte:
 - Einzelner Block (Funktion, Methode, Klasse): höchstens 12 (Radon-Note C; bei 13 bricht der Build). Die Grenze folgt
   dem höchsten Wert im Code (heute 12, gemini.upload_file und starts.run_start) und wird nur gesenkt, nie angehoben;
   Note D beginnt erst bei 21.
 - Gesamtdurchschnitt über alle Blöcke in src/: höchstens 5 (Radon-Note A).
-- Moduldurchschnitt je Datei mit Blöcken: höchstens 10 (Radon-Note B).
+- Moduldurchschnitt je Datei mit Blöcken: höchstens 5 (Radon-Note A).
 - Maintainability Index (MI) je Datei in src/: mindestens 20 (Radon-Note A).
 """
 from radon.complexity import cc_rank, cc_visit
@@ -15,7 +15,7 @@ from helpers import ROOT, SOURCE_FILES
 
 MAX_BLOCK_CC = 12
 MAX_AVERAGE_CC = 5
-MAX_MODULE_AVERAGE_CC = 10
+MAX_MODULE_AVERAGE_CC = 5
 MIN_MI = 20
 
 
@@ -39,7 +39,7 @@ def test_no_block_exceeds_maximum_complexity():
 
 
 def test_average_complexity_stays_low():
-    """Gesamtdurchschnitt (Note A) und Moduldurchschnitt (Note B) bleiben innerhalb der Grenzen."""
+    """Gesamtdurchschnitt (Note A) und Moduldurchschnitt (Note A) bleiben innerhalb der Grenzen."""
     all_blocks = _source_blocks()
     flat = [b for _, blocks in all_blocks for b in blocks]
     assert flat

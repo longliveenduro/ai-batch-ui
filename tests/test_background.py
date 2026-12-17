@@ -269,6 +269,26 @@ def test_the_text_of_thought_steps_and_user_input_is_never_part_of_the_answer(ap
     assert parsed["text"] == "Antwort"  # „Frage“ (user_input) und der Denk-Schritt fehlen
 
 
+def test_interaction_errors_joins_unique_messages_and_falls_back_to_code(app):
+    data = {
+        "errors": [
+            {"code": "rate_limit", "message": "Zu viele Anfragen"},
+            {"code": "empty_msg", "message": ""},
+            {"code": "only_code"},
+            "Rohtext",
+            "",
+            None,
+        ],
+        "steps": [
+            {"error": {"message": "Zu viele Anfragen"}},  # doppelt: fällt weg
+            {"error": "Schrittfehler"},
+            {"error": 42},
+            {},
+        ],
+    }
+    assert app.interaction_errors(data) == "Zu viele Anfragen; empty_msg; only_code; Rohtext; Schrittfehler; 42"
+
+
 # ---------- Abbruch ----------
 def test_cancel_background_cancels_every_interaction(app):
     fake = FakeGemini()
