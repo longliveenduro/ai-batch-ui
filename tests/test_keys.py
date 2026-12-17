@@ -18,7 +18,7 @@ FIXED_KEYS = {
     "model_openai", "effort", "max_openai",
     "model_claude", "effort_claude", "max_claude", "cache_claude",
     "jobs_search", "sel",
-    "drive_pdfs", "reused_note", "name_note",
+    "starting", "drive_pdfs", "reused_note", "name_note",
 }
 
 # Die zusammengesetzten Schlüssel: Funktion -> (Argumente, Schlüssel). Der Name eines Eintrags steht hier wie bei Gemini
