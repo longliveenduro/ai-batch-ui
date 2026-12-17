@@ -3,7 +3,8 @@
 
 """Anzeige der Einträge und Ergebnisse. job_panel() läuft als Fragment (siehe Tab „Jobs und Ergebnisse“).
 model_field() zeichnet das Feld „Modell“ der Seitenleiste, show_costs() darunter die Infobox mit den Kosten des
-gewählten Modells, effort_field() das Feld „Denktiefe“ des Formulars. Das Symbol, das eine Antwort kopiert, steht in
+gewählten Modells, effort_field() das Feld „Denktiefe“ des Formulars, lock_tabs() sperrt die Tabs, solange ein Start
+läuft. Das Symbol, das eine Antwort kopiert, steht in
 copy_button.py, die Entscheidung nach einem Abruf in polling.py, der Markdown-Export in export.py."""
 import logging
 from datetime import datetime
@@ -38,6 +39,14 @@ log = logging.getLogger(__name__)
 
 MODEL_HELP = ("Die Liste nennt die aktuellen Modelle, das teuerste zuerst. Vorausgewählt ist das beste Modell des "
               "Anbieters (nicht unbedingt das teuerste). Ein anderer Name lässt sich eintippen. ")
+
+
+def lock_tabs(slot):
+    """Graut die Tab-Leiste aus und sperrt sie für die Maus (Issue #76). slot ist ein st.empty(), slot.empty() hebt die
+    Sperre auf. Ein Wechsel mitten im Start unterbräche das Hauptskript und ließe die Anfrage halb angelegt zurück.
+    st.tabs kennt kein disabled, darum wirkt das CSS über die Klasse, die der Schlüssel des Tabs erzeugt."""
+    slot.html(f"<style>.st-key-{keys.VIEW} button[role='tab'] "
+              "{ pointer-events: none; opacity: 0.4; cursor: not-allowed; }</style>")
 
 
 def model_field(provider, key, tooltip):

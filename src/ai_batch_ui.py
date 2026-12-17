@@ -69,7 +69,7 @@ from aibui.providers import (
 )
 from aibui.starts import NamingSettings, StartRequest, run_start
 from aibui.talk import entry_group, parse_conversation
-from aibui.views import effort_field, job_panel, model_field, show_costs
+from aibui.views import effort_field, job_panel, lock_tabs, model_field, show_costs
 
 st.set_page_config(page_title="AI Batch UI", layout="wide")
 
@@ -138,6 +138,12 @@ rt = runtime()
 
 tab_new, tab_jobs = st.tabs(TABS, key=keys.VIEW, on_change="rerun")  # .open sagt, welcher Tab offen ist
 on_jobs_tab = tab_jobs.open
+# Der Klick auf „starten“ setzt STARTING und lädt neu (Issue #76). Erst dieser Lauf zeichnet die Tabs ausgegraut und
+# führt den Start aus. Die Marke wird sofort gelöscht: Bricht ein Rerun diesen Lauf ab, startet nichts ein zweites Mal.
+starting = st.session_state.pop(keys.STARTING, False)
+tab_lock = st.empty()
+if starting:
+    lock_tabs(tab_lock)
 
 with tab_new:
     note = st.session_state.pop(keys.REUSED_NOTE, None)
@@ -223,12 +229,15 @@ with tab_new:
     # wäre grau, obwohl ein Aufruf möglich ist, und ein Klick darauf ginge je nach Timing durch oder verloren (Issue
     # #36). Der Klick übernimmt den Text zuerst und prüft ihn dann hier.
     start = st.button("Im Hintergrund starten" if bg else "Batch starten", type="primary", disabled=bool(problems))
-    if start and not prompts:
+    if (start or starting) and not prompts:
         st.error("Nicht gestartet: Es fehlt noch ein Prompt. Trage ihn im Feld „Prompts“ ein.")
-    elif start and unfinished:
+    elif (start or starting) and unfinished:
         st.error(f"Nicht gestartet: Unter „{TALK_NEW}“ fehlt noch dein neuer Prompt "
                  f"(Prompt {', '.join(map(str, unfinished))}).")
     elif start:
+        st.session_state[keys.STARTING] = True
+        st.rerun()  # der nächste Lauf sperrt die Tabs, bevor er etwas hochlädt
+    elif starting:
         log.info("Start: %s, %s, Modell %s, %d Prompt(s), %d Datei(en) und %d aus Drive, Denktiefe %s, max. %d "
                  "Ausgabe-Token", provider, "Hintergrund" if bg else "Batch", model, len(prompts), len(uploads),
                  len(drive_refs), think, int(max_out))
@@ -271,6 +280,7 @@ with tab_new:
             if status is not None:  # sonst bliebe „bitte den Tab nicht wechseln“ stehen, obwohl nichts mehr läuft
                 status.update(label=f"Fehlgeschlagen: {shown}", state="error")
             st.error(f"Start fehlgeschlagen bei „{shown}“: {error_text(e)} {log_hint()}")
+    tab_lock.empty()  # nach dem Start, auch nach einem Fehler: Die Tabs sind wieder frei, die Meldungen bleiben stehen
 
 with tab_jobs:
     all_jobs = load_jobs()

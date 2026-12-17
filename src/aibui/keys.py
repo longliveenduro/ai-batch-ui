@@ -36,6 +36,7 @@ JOBS_SEARCH = "jobs_search"
 SEL = "sel"
 
 # Was ein Lauf dem nächsten hinterlässt
+STARTING = "starting"  # Klick auf „starten“ (Issue #76): Der nächste Lauf sperrt die Tabs und führt den Start aus
 DRIVE_PDFS = "drive_pdfs"
 REUSED_NOTE = "reused_note"
 NAME_NOTE = "name_note"
