@@ -38,34 +38,27 @@ def gemini_client(api_key):
     return genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=GEMINI_TIMEOUT_MS))
 
 
-def upload_file(client, name, data):
-    """Datei in die Files API laden, mit dem MIME-Typ, den ihre Endung vorgibt (ValueError bei unbekanntem Typ, siehe
-    file_info()). Gleicher Inhalt: gleiche Datei, solange die Files API sie hält. Danach wartet sie, bis Google die
-    Datei verarbeitet hat, aber höchstens FILE_PROCESSING_SECONDS (dann RuntimeError, Issue #52): Ohne Frist hing der
-    Start endlos, wenn eine Datei bei Google im Status PROCESSING stehen blieb."""
-    _kind, mime = file_info(name)
-    key = content_key(data)
+def _reuse_file(client, name, key):
+    """Liefert eine bereits hochgeladene, aktive Datei zu key aus GEMINI_FILE_MAP, sonst None."""
     remembered = GEMINI_FILE_MAP.get(key)
-    if remembered:  # dieselbe Datei wiederverwenden: gleiche Datei-Referenz, solange die Files API sie hält (48 h)
-        try:
-            f = client.files.get(name=remembered)
-            if not f.state or f.state.name == "ACTIVE":
-                log.info("Gemini: „%s“ liegt schon bei Google (%s), wird wiederverwendet", name, remembered)
-                return f
-            log.info("Gemini: Die gemerkte Datei %s zu „%s“ hat den Status %s, sie wird neu hochgeladen",
-                     remembered, name, f.state.name)
-        except Exception as e:
-            log.info("Gemini: Die gemerkte Datei %s zu „%s“ ist nicht abrufbar (%s), sie wird neu hochgeladen",
-                     remembered, name, error_text(e))
-    log.info("Gemini: lade „%s“ hoch (%s, %s)", name, mime, size_text(len(data)))
-    started = time.monotonic()
-    f = client.files.upload(
-        file=io.BytesIO(data),
-        config=types.UploadFileConfig(mime_type=mime, display_name=name[:100]),
-    )
-    since = time.monotonic()
-    log.info("Gemini: „%s“ ist oben nach %.1f s (%s, Status %s)", name, since - started, f.name,
-             f.state.name if f.state else "ohne Angabe")
+    if not remembered:
+        return None
+    try:
+        f = client.files.get(name=remembered)
+        if not f.state or f.state.name == "ACTIVE":
+            log.info("Gemini: „%s“ liegt schon bei Google (%s), wird wiederverwendet", name, remembered)
+            return f
+        log.info("Gemini: Die gemerkte Datei %s zu „%s“ hat den Status %s, sie wird neu hochgeladen",
+                 remembered, name, f.state.name)
+    except Exception as e:
+        log.info("Gemini: Die gemerkte Datei %s zu „%s“ ist nicht abrufbar (%s), sie wird neu hochgeladen",
+                 remembered, name, error_text(e))
+    return None
+
+
+def _wait_until_active(client, name, f, since):
+    """Wartet nach dem Hochladen, bis die Datei nicht mehr PROCESSING ist, höchstens FILE_PROCESSING_SECONDS
+    (Issue #52). Bei Fristablauf oder einem anderen Endstatus als ACTIVE wird RuntimeError ausgelöst."""
     report = since + 30  # alle 30 s eine Zeile im Protokoll: Man sieht, dass die App noch wartet und worauf
     while f.state and f.state.name == "PROCESSING":
         now = time.monotonic()
@@ -84,6 +77,29 @@ def upload_file(client, name, data):
     if f.state and f.state.name != "ACTIVE":
         log.error("Gemini: „%s“ (%s) hat den Status %s", name, f.name, f.state.name)
         raise RuntimeError(f"Gemini konnte „{name}“ nicht verarbeiten (Status {f.state.name}).")
+    return f
+
+
+def upload_file(client, name, data):
+    """Datei in die Files API laden, mit dem MIME-Typ, den ihre Endung vorgibt (ValueError bei unbekanntem Typ, siehe
+    file_info()). Gleicher Inhalt: gleiche Datei, solange die Files API sie hält. Danach wartet sie, bis Google die
+    Datei verarbeitet hat, aber höchstens FILE_PROCESSING_SECONDS (dann RuntimeError, Issue #52): Ohne Frist hing der
+    Start endlos, wenn eine Datei bei Google im Status PROCESSING stehen blieb."""
+    _kind, mime = file_info(name)
+    key = content_key(data)
+    reused = _reuse_file(client, name, key)
+    if reused is not None:
+        return reused
+    log.info("Gemini: lade „%s“ hoch (%s, %s)", name, mime, size_text(len(data)))
+    started = time.monotonic()
+    f = client.files.upload(
+        file=io.BytesIO(data),
+        config=types.UploadFileConfig(mime_type=mime, display_name=name[:100]),
+    )
+    since = time.monotonic()
+    log.info("Gemini: „%s“ ist oben nach %.1f s (%s, Status %s)", name, since - started, f.name,
+             f.state.name if f.state else "ohne Angabe")
+    f = _wait_until_active(client, name, f, since)
     log.info("Gemini: „%s“ ist fertig (%s, %.1f s seit dem Hochladen)", name, f.name, time.monotonic() - since)
     GEMINI_FILE_MAP.put(key, f.name)
     return f
