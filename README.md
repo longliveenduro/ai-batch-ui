@@ -47,7 +47,7 @@ Ob ein *Modell* einen Typ annimmt, hängt vom Modell ab. Bei Fehlern zu einer Da
 ## Kosten sparen
 
 - **Prefix stabil halten:** Implizites Caching vergleicht den Anfang einer Anfrage mit früheren. Darum immer `[Systemanweisung] [Dateien in fester Reihenfolge] [Prompt]`, nichts Variables davor.
-- **Gemini:** Implizites Caching greift automatisch ab 4.096 Token, ist aber nicht garantiert und im Batch nicht dokumentiert. Explizites Caching kennen Carbon und Argon nicht. Im Hintergrund-Modus starten alle Prompts gleichzeitig, Treffer sind dort unwahrscheinlicher.
+- **Gemini:** Implizites Caching greift automatisch ab 4.096 Token, ist aber nicht garantiert und im Batch nicht dokumentiert. Explizites Caching kennt Carbon nicht. Im Hintergrund-Modus starten alle Prompts gleichzeitig, Treffer sind dort unwahrscheinlicher.
 - **Claude:** „Dateien im Prompt-Cache halten“ lohnt sich bei vielen Prompts mit denselben Dateien, wenn der Prefix die Mindestlänge des Modells erreicht (512 bis 4.096 Token).
 
 ## Konfiguration

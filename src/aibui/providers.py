@@ -320,8 +320,8 @@ _SPECS = (
         effort_key=keys.THINK,
         effort_default="high",
         effort_tooltip=("thinking_level der Gemini API. „Standard“ sendet nichts, dann gilt die Voreinstellung des "
-                        "Modells (medium bei Carbon und Argon, high bei Neon, Hydrogen und Helium). Eine Stufe, die "
-                        "das Modell nicht kennt, lehnt die API ab, der Fehler steht dann im Ergebnis."),
+                        "Modells (medium bei Carbon, high bei Neon, Hydrogen und Helium). Eine Stufe, die das "
+                        "Modell nicht kennt, lehnt die API ab, der Fehler steht dann im Ergebnis."),
         efforts=("minimal", "low", "medium", "high", "xhigh"),
         files_hint=_FILES_HINT_ALL,
         max_batch=MaxOut(key=keys.MAX_BATCH, cap=BATCH_MAX_OUT, default=BATCH_MAX_OUT,

@@ -54,13 +54,9 @@ class Model:
 
 
 # Preisstände, die mehrere Modelle teilen
-_PRICES_CARBON_ARGON = (  # Einführungspreis bis 30.11.2026, ab 01.12.2026 doppelt so hoch
-    Period((Tier(D("2"), D("10"), D("0.10")),)),
-    Period((Tier(D("4"), D("20"), D("0.20")),), since=date(2026, 12, 1)),
-)
 _PRICES_HELIUM_HYDROGEN = (Period((Tier(D("1.50"), D("7.50"), D("0.075")),)),)
 # Stufen der Denktiefe, die mehrere Modelle teilen, von der niedrigsten zur höchsten, ohne „Standard“
-_LEVELS_GEMINI_4 = ("low", "medium", "high")  # Carbon und Argon, höchste Stufe high
+_LEVELS_GEMINI_4 = ("low", "medium", "high")  # Carbon, höchste Stufe high
 _LEVELS_GEMINI_4_XHIGH = (*_LEVELS_GEMINI_4, "xhigh")  # Neon und Hydrogen
 _LEVELS_GEMINI_ALL = ("minimal", *_LEVELS_GEMINI_4_XHIGH)  # Helium
 _LEVELS_OPENAI_NO_NONE = ("low", "medium", "high", "xhigh", "max")  # die Modelle, die „none“ ablehnen
@@ -76,21 +72,22 @@ _LEVELS_CLAUDE_ALL = ("low", "medium", "high", "xhigh", "max")  # alle fünf Stu
 #
 # Denktiefen (efforts): Gemini: Googles Tabelle der Denkstufen je Modell (die Gemini-4-Modelle lehnen „minimal“ ab,
 # gemini-helium kennt alle fünf Stufen inkl. „minimal“).
-# OpenAI: reasoning.effort laut Modellseite. Zu gpt-6.2-astra und gpt-6.2-sol steht dort nur, dass „none“ abgelehnt
+# OpenAI: reasoning.effort laut Modellseite. Zu gpt-6.3-astra und gpt-6.2-sol steht dort nur, dass „none“ abgelehnt
 # wird. Die Liste folgt dem Migrationshinweis (statt „none“ oder „minimal“ nimm „low“) und den Beispielen der Doku,
 # „minimal“ fehlt deshalb. Claude: Die Seite zu Effort nennt für alle vier Modelle alle fünf Stufen.
 #
 # Bestes Modell (best=True, je Anbieter genau eines, Issue #45): Es ist im Feld „Modell“ vorausgewählt
 # (pricing.default_model()). Das ist nicht das teuerste: Die Liste ist nach Preis sortiert (Issue #11), und der Preis
-# sagt nichts über die Qualität (bei OpenAI kostet gpt-6-astra mehr als das bessere gpt-6.2-astra, bei Gemini 4 ist
+# sagt nichts über die Qualität (bei OpenAI kostet gpt-6-astra mehr als das bessere gpt-6.3-astra, bei Gemini 4 ist
 # bis 30.11.2026 Neon teurer als Carbon). Keine API nennt das beste Modell, es folgt der Selbstauskunft des Anbieters
 # (README, „Verifikationsstand und Quellen“). Kommt ein stärkeres Modell, wandert das Kennzeichen (docs/entwickeln.md,
 # „Rezepte“). Modelle aus conf/prices.toml tragen es nie.
 MODELS = (
     # Gemini 4: Der Preis gilt für das ganze 1-Mio.-Fenster, ohne Stufen nach der Länge des Prompts
-    Model(PROVIDER_GEMINI, "gemini-4-carbon", prices=_PRICES_CARBON_ARGON, efforts=_LEVELS_GEMINI_4,
-          best=True),  # Googles Modell für die schwersten Projekte, Neon liegt darunter
-    Model(PROVIDER_GEMINI, "gemini-4-argon", prices=_PRICES_CARBON_ARGON, efforts=_LEVELS_GEMINI_4),
+    Model(PROVIDER_GEMINI, "gemini-4-carbon", efforts=_LEVELS_GEMINI_4,
+          best=True,  # Googles Modell für die schwersten Projekte, Neon liegt darunter
+          prices=(Period((Tier(D("2"), D("10"), D("0.10")),)),  # Einführungspreis bis 30.11.2026, ab 01.12. doppelt
+                  Period((Tier(D("4"), D("20"), D("0.20")),), since=date(2026, 12, 1)))),
     Model(PROVIDER_GEMINI, "gemini-4-neon", efforts=_LEVELS_GEMINI_4_XHIGH,
           prices=(Period((Tier(D("3"), D("15"), D("0.15")),)),)),
     Model(PROVIDER_GEMINI, "gemini-helium", prices=_PRICES_HELIUM_HYDROGEN, efforts=_LEVELS_GEMINI_ALL),
@@ -101,7 +98,7 @@ MODELS = (
     Model(PROVIDER_OPENAI, "gpt-6-astra", efforts=_LEVELS_OPENAI_NO_NONE,
           prices=(Period((Tier(D("10"), D("50"), D("1"), up_to=272_000),
                           Tier(D("20"), D("75"), D("2")))),)),
-    Model(PROVIDER_OPENAI, "gpt-6.2-astra", efforts=_LEVELS_OPENAI_NO_NONE,
+    Model(PROVIDER_OPENAI, "gpt-6.3-astra", efforts=_LEVELS_OPENAI_NO_NONE,
           best=True,  # OpenAIs neues Frontier-Modell (laut OpenAI besser und billiger als gpt-6-astra)
           prices=(Period((Tier(D("8"), D("40"), D("0.40"), up_to=272_000),
                           Tier(D("16"), D("60"), D("0.80")))),)),

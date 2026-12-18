@@ -48,15 +48,16 @@ def test_every_model_the_list_offers_has_a_price(app):
             for name in names:
                 assert app.find_model(provider, name) == name
                 assert app.model_costs(provider, name, day)["rows"]
-    assert app.find_model(PROVIDER_GEMINI, "gemini-4-argon") == "gemini-4-argon"  # der Vorgänger von Carbon
 
 
 @pytest.mark.parametrize("provider, typed, expected", [
     (PROVIDER_GEMINI, "gemini-4-carbon", "gemini-4-carbon"),
     (PROVIDER_GEMINI, "  Gemini-4-Carbon ", "gemini-4-carbon"),  # Großschreibung und Leerzeichen zählen nicht
-    (PROVIDER_GEMINI, "models/gemini-4-argon", "gemini-4-argon"),  # so nennt die Gemini API ihre Modelle
+    (PROVIDER_GEMINI, "models/gemini-4-carbon", "gemini-4-carbon"),  # so nennt die Gemini API ihre Modelle
+    (PROVIDER_GEMINI, "models/gemini-4-argon", None),  # am 15.12.2026 abgeschaltet, steht nicht mehr in der Tabelle
     (PROVIDER_OPENAI, "gpt-6-astra-2026-09-01", "gpt-6-astra"),  # ein angehängter Stand zählt nicht
-    (PROVIDER_OPENAI, "gpt-6.2-astra-2026-11-01", "gpt-6.2-astra"),
+    (PROVIDER_OPENAI, "gpt-6.3-astra-2026-12-11", "gpt-6.3-astra"),
+    (PROVIDER_OPENAI, "gpt-6.2-astra", None),  # durch gpt-6.3-astra abgelöst
     (PROVIDER_OPENAI, "gpt-6.1-sol", None),  # steht nicht mehr in der Tabelle: Das 6.2er Modell löste es ab
     (PROVIDER_GEMINI, "models/gemini-4-neon", "gemini-4-neon"),
     (PROVIDER_GEMINI, "Gemini-4-Hydrogen", "gemini-4-hydrogen"),
@@ -98,11 +99,11 @@ def test_gemini_helium_has_the_batch_and_the_background_price_without_a_price_ch
 
 
 def test_the_price_change_applies_from_its_first_day(pricing):
-    last_day = pricing.model_costs(PROVIDER_GEMINI, "gemini-4-argon", date(2026, 11, 30))
+    last_day = pricing.model_costs(PROVIDER_GEMINI, "gemini-4-carbon", date(2026, 11, 30))
     assert last_day["rows"][0][1] == D("1") and last_day["later"][0][0] == CHANGE
-    first_day = pricing.model_costs(PROVIDER_GEMINI, "gemini-4-argon", CHANGE)
+    first_day = pricing.model_costs(PROVIDER_GEMINI, "gemini-4-carbon", CHANGE)
     assert first_day["rows"][0][1:] == (D("2"), D("10"), D("0.10")) and first_day["later"] == []
-    assert pricing.model_costs(PROVIDER_GEMINI, "gemini-4-argon", date(2027, 6, 1))["rows"][0][1] == D("2")
+    assert pricing.model_costs(PROVIDER_GEMINI, "gemini-4-carbon", date(2027, 6, 1))["rows"][0][1] == D("2")
 
 
 def test_without_a_date_the_costs_are_those_of_today(pricing, on_day):
@@ -244,9 +245,9 @@ def test_the_costs_follow_the_model_field(use_all, on_day):
     on_day(BEFORE)
     at = new_app()
     at.run()
-    at.selectbox(key="model_gemini").set_value("gemini-4-argon")
+    at.selectbox(key="model_gemini").set_value("gemini-4-neon")
     at.run()
-    assert not at.exception and "`gemini-4-argon`" in box(at) and len(stand_captions(at)) == 1
+    assert not at.exception and "`gemini-4-neon`" in box(at) and len(stand_captions(at)) == 1
     type_model(at, "model_gemini", "gemini-9-xenon")  # ein getippter Name, den die Tabelle nicht kennt
     assert not at.exception and "kein Preis hinterlegt" in box(at) and "`gemini-9-xenon`" in box(at)
     assert not stand_captions(at)  # ohne Preis gibt es keinen Stand
@@ -259,7 +260,7 @@ def test_the_sidebar_shows_the_batch_costs_of_the_openai_model(use_all, on_day):
     at.run()
     assert not at.exception
     text = box(at)
-    assert "`gpt-6.2-astra`" in text and "Hintergrund" not in text  # vorausgewählt: das beste Modell (Issue #45)
+    assert "`gpt-6.3-astra`" in text and "Hintergrund" not in text  # vorausgewählt: das beste Modell (Issue #45)
     assert "| Batch, Prompt bis 272.000 Token | 4,00 | 20,00 | 0,20 |" in text
     assert "| Batch, Prompt über 272.000 Token | 8,00 | 30,00 | 0,40 |" in text
     at.selectbox(key="model_openai").set_value("gpt-6-astra")  # das ältere und teurere Modell

@@ -93,7 +93,7 @@ def model_choices(provider, on=None):
 def default_model(provider, on=None):
     """Das vorausgewählte Modell des Anbieters (Issue #45): sein bestes Modell (best_model(), das Kennzeichen best in
     MODELS), nicht das teuerste. Es steht nicht unbedingt vorn in model_choices(), denn dort gilt der Preis (bei OpenAI
-    das ältere gpt-6-astra vor dem besseren gpt-6.2-astra, bei Gemini 4 bis 30.11.2026 Neon vor Carbon). Die
+    das ältere gpt-6-astra vor dem besseren gpt-6.3-astra, bei Gemini 4 bis 30.11.2026 Neon vor Carbon). Die
     Voreinstellung hängt deshalb nicht vom Tag ab. Nennt die Tabelle für den Anbieter kein bestes Modell, oder steht
     es nicht in der Liste, gilt der erste Eintrag der Liste. on wie bei model_choices(): Es bestimmt nur diesen
     Rückfall."""
