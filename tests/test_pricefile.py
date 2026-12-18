@@ -603,9 +603,9 @@ def test_added_models_join_the_selection_sorted_by_price_and_may_exceed_the_limi
     """) for name, output in [("xenon", 10), ("radon", 30), ("argon-pro", 1)]))
     names = pricing.model_choices(PROVIDER_GEMINI, BEFORE)
     # Radon mit 30 steht vorn, dann Neon mit 15. Bei gleichem Preis (10) gilt die Reihenfolge der Tabelle: Carbon und
-    # Argon (eingebaut) vor Xenon (aus der Datei). Dann Hydrogen mit 7,50 und das billigste neue Modell.
+    # Argon (eingebaut) vor Xenon (aus der Datei). Dann Helium und Hydrogen mit 7,50 und das billigste neue Modell.
     assert names == ["gemini-4-radon", "gemini-4-neon", "gemini-4-carbon", "gemini-4-argon", "gemini-4-xenon",
-                     "gemini-4-hydrogen", "gemini-4-argon-pro"]
+                     "gemini-helium", "gemini-4-hydrogen", "gemini-4-argon-pro"]
     assert len(names) > models.MAX_MODELS  # die Grenze gilt für MODELS, nicht für die Datei
     assert len(models.built_in()[PROVIDER_GEMINI]) <= models.MAX_MODELS
     # Radon ist das teuerste Modell und steht vorn, ändert aber die Voreinstellung nicht: Sie ist das beste Modell (#45)

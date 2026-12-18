@@ -116,8 +116,10 @@ def test_built_in_returns_a_new_dict_each_time(models):
 # ---------- Liste und Voreinstellung (Logik) ----------
 @pytest.mark.parametrize("provider, day, expected", [
     # Vor dem Preiswechsel ist Neon (3/15) teurer als Carbon und Argon (2/10), danach sind sie es (4/20)
-    (PROVIDER_GEMINI, BEFORE, ["gemini-4-neon", "gemini-4-carbon", "gemini-4-argon", "gemini-4-hydrogen"]),
-    (PROVIDER_GEMINI, CHANGE, ["gemini-4-carbon", "gemini-4-argon", "gemini-4-neon", "gemini-4-hydrogen"]),
+    (PROVIDER_GEMINI, BEFORE, ["gemini-4-neon", "gemini-4-carbon", "gemini-4-argon", "gemini-helium",
+                               "gemini-4-hydrogen"]),
+    (PROVIDER_GEMINI, CHANGE, ["gemini-4-carbon", "gemini-4-argon", "gemini-4-neon", "gemini-helium",
+                               "gemini-4-hydrogen"]),
     # gpt-6-astra (10/50) steht vor dem neueren gpt-6.2-astra (8/40): Die Reihenfolge folgt dem Preis, nicht dem Alter
     (PROVIDER_OPENAI, BEFORE, OPENAI_LIST),
     (PROVIDER_OPENAI, CHANGE, OPENAI_LIST),
@@ -147,6 +149,7 @@ def test_models_with_the_same_price_keep_the_order_of_the_table(pricing, models,
     assert pricing.model_choices(PROVIDER_GEMINI, BEFORE) == []  # ein Anbieter ohne Eintrag: leere Liste
     monkeypatch.undo()
     assert pricing.model_choices(PROVIDER_GEMINI, CHANGE)[:2] == ["gemini-4-carbon", "gemini-4-argon"]  # Gleichstand
+    assert pricing.model_choices(PROVIDER_GEMINI, CHANGE)[-2:] == ["gemini-helium", "gemini-4-hydrogen"]  # Gleichstand
 
 
 def test_the_list_follows_the_day_and_without_a_day_it_is_today(pricing, on_day):
