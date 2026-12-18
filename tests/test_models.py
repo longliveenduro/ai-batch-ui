@@ -19,6 +19,7 @@ from helpers import (
     PROVIDER_GEMINI,
     PROVIDER_OPENAI,
     TAB_JOBS,
+    batch_entry,
     click,
     model_field,
     new_app,
@@ -57,7 +58,8 @@ def test_every_entry_names_a_provider_and_a_clean_name_that_exists_only_once(mod
 
 def test_the_selection_shows_at_most_max_models_per_provider(models):
     for provider, by_name in models.built_in().items():
-        assert 1 <= len(by_name) <= models.MAX_MODELS, (
+        selectable = [name for name, model in by_name.items() if not model.retired]
+        assert 1 <= len(selectable) <= models.MAX_MODELS, (
             f"{provider}: Die Auswahl zeigt höchstens {models.MAX_MODELS} Modelle")
 
 
@@ -90,13 +92,27 @@ def test_every_provider_has_exactly_one_best_model(models):
     for provider, by_name in models.built_in().items():
         best = [name for name, model in by_name.items() if model.best]
         assert len(best) == 1, f"{provider}: Das Kennzeichen best trägt genau ein Modell, nicht {best}"
+        assert not by_name[best[0]].retired, f"{provider}: Das beste Modell {best[0]} muss auswählbar sein"
         assert models.best_model(provider) == best[0]
     assert models.best_model("Unbekannt") is None
 
 
+def test_retired_models_are_ignored_for_best_and_may_exceed_max_models(pricing, models, monkeypatch):
+    # OpenAI hat insgesamt 6 Einträge in MODELS (5 auswählbar, 1 retired=True): MAX_MODELS gilt nur für die Auswahl.
+    openai_all = models.built_in()[PROVIDER_OPENAI]
+    assert len(openai_all) > models.MAX_MODELS
+    assert sum(not m.retired for m in openai_all.values()) <= models.MAX_MODELS
+    patched = tuple(dataclasses.replace(m, retired=True) if m.provider == PROVIDER_OPENAI and m.best else m
+                    for m in models.MODELS)
+    monkeypatch.setattr(models, "MODELS", patched)
+    assert models.best_model(PROVIDER_OPENAI) is None
+    assert pricing.default_model(PROVIDER_OPENAI, BEFORE) == "gpt-6-astra"
+
+
 def test_the_entries_are_frozen_and_a_typo_in_a_field_name_is_an_error(models):
     model = models.MODELS[0]
-    for frozen, field, value in [(model, "best", False), (model.prices[0], "since", date(2030, 1, 1)),
+    for frozen, field, value in [(model, "best", False), (model, "retired", True),
+                                 (model.prices[0], "since", date(2030, 1, 1)),
                                  (model.prices[0].tiers[0], "output", D("1"))]:
         with pytest.raises(dataclasses.FrozenInstanceError):
             setattr(frozen, field, value)
@@ -104,6 +120,8 @@ def test_the_entries_are_frozen_and_a_typo_in_a_field_name_is_an_error(models):
         models.Model(model.provider, model.name, prise=model.prices)  # ein Tippfehler im Namen eines Felds
     with pytest.raises(TypeError):
         models.Model(model.provider, model.name, model.prices)  # die Preise nur mit Namen, nie nach Stelle
+    with pytest.raises(TypeError):
+        models.Model(model.provider, model.name, model.prices, True)  # retired nur mit Namen
 
 
 def test_built_in_returns_a_new_dict_each_time(models):
@@ -125,8 +143,10 @@ def test_built_in_returns_a_new_dict_each_time(models):
     (PROVIDER_CLAUDE, CHANGE, CLAUDE_LIST),
 ])
 def test_the_list_is_the_model_table_sorted_by_cost_from_high_to_low(pricing, models, provider, day, expected):
-    assert pricing.model_choices(provider, day) == expected
-    assert set(expected) == set(models.built_in()[provider])  # nichts fehlt, nichts kommt dazu
+    choices = pricing.model_choices(provider, day)
+    assert choices == expected
+    assert set(expected) == {name for name, m in models.built_in()[provider].items() if not m.retired}
+    assert "gemini-4-argon" not in choices and "gpt-6.2-astra" not in choices
 
 
 def test_the_costs_never_rise_along_the_list(pricing, models):
@@ -304,3 +324,21 @@ def test_a_model_the_table_no_longer_lists_stays_usable_from_the_history(use_all
     box = model_field(at)
     assert box.value == "gpt-6.1-sol" and box.options == pricing.model_choices(PROVIDER_OPENAI) + ["gpt-6.1-sol"]
     assert any("kein Preis hinterlegt" in i.value for i in at.sidebar.info)
+
+
+@ui
+def test_a_retired_model_from_the_history_is_appended_and_keeps_its_price_table(use_all, home, pricing, on_day):
+    on_day(CHANGE)
+    entry = batch_entry(model="gemini-4-argon")
+    write_history(home, [entry])
+    at = new_app(TAB_JOBS)
+    at.run()
+    at.button(key="reuse:" + entry["name"]).click()
+    at.run()
+    assert not at.exception and at.radio(key="provider").value == PROVIDER_GEMINI
+    box = model_field(at)
+    listed = pricing.model_choices(PROVIDER_GEMINI, CHANGE)
+    assert "gemini-4-argon" not in listed
+    assert box.value == "gemini-4-argon" and box.options == listed + ["gemini-4-argon"]
+    assert any("**Kosten in USD je 1 Mio. Token:** `gemini-4-argon`" in i.value for i in at.sidebar.info)
+    assert not any("kein Preis hinterlegt" in i.value for i in at.sidebar.info)

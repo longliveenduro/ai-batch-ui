@@ -411,7 +411,7 @@ def test_an_edit_of_the_file_applies_without_a_restart(home, pricing):
 def test_the_file_changes_only_the_prices_of_a_model_not_its_efforts_nor_its_rank(home, pricing, models, app):
     """Die Preisdatei bleibt eine reine Preisdatei (Issue #64): Sie ersetzt die Preise eines Modells der Tabelle, seine
     Denktiefen und das Kennzeichen „bestes Modell“ bleiben, wie sie sind, ebenso die Voreinstellung im Feld „Modell“."""
-    kept = {m.name: (m.efforts, m.best) for by_name in models.built_in().values() for m in by_name.values()}
+    kept = {m.name: (m.efforts, m.best, m.retired) for by_name in models.built_in().values() for m in by_name.values()}
     chosen = [("Claude", "claude-fable-5-2"), ("OpenAI", "gpt-6.3-astra"), ("Gemini", "gemini-4-neon")]
     write(home, "\n".join(
         entry_block(f'provider = "{provider}"\nmodel = "{name}"\ninput = 9\noutput = 90\ncache = 0.9')
@@ -422,7 +422,7 @@ def test_the_file_changes_only_the_prices_of_a_model_not_its_efforts_nor_its_ran
     for provider, name in chosen:
         # die Preise der Datei
         assert shape(book.table[provider][name]) == [(None, [(None, D("9"), D("90"), D("0.9"))])]
-    assert {m.name: (m.efforts, m.best) for by_name in book.table.values() for m in by_name.values()} == kept
+    assert {m.name: (m.efforts, m.best, m.retired) for by_name in book.table.values() for m in by_name.values()} == kept
     assert app.effort_levels("Claude", "claude-fable-5-2") == (["low", "medium", "high", "xhigh", "max"], True)
     assert [app.default_model(p) for p in ("Gemini", "OpenAI", "Claude")] == [
         "gemini-4-carbon", "gpt-6.3-astra", "claude-fable-5-2"]
@@ -608,7 +608,8 @@ def test_added_models_join_the_selection_sorted_by_price_and_may_exceed_the_limi
     assert names == ["gemini-4-radon", "gemini-4-neon", "gemini-4-carbon", "gemini-4-xenon",
                      "gemini-helium", "gemini-4-hydrogen", "gemini-4-argon-pro"]
     assert len(names) > models.MAX_MODELS  # die Grenze gilt für MODELS, nicht für die Datei
-    assert len(models.built_in()[PROVIDER_GEMINI]) <= models.MAX_MODELS
+    assert sum(not m.retired for m in models.built_in()[PROVIDER_GEMINI].values()) <= models.MAX_MODELS
+    assert "gemini-4-argon" not in names
     # Radon ist das teuerste Modell und steht vorn, ändert aber die Voreinstellung nicht: Sie ist das beste Modell (#45)
     assert pricing.default_model(PROVIDER_GEMINI, BEFORE) == "gemini-4-carbon" != names[0]
 
@@ -635,6 +636,23 @@ def test_prices_from_the_file_are_used_and_flagged(home, app):
     # Neon: 600.000 × 3 + 400.000 × 0,15 + 300.000 × 15 = 6,36 USD, als Batch 3,18
     other = app.run_costs(PROVIDER_GEMINI, "batch", "gemini-4-neon", CREATED_BEFORE, [row(**TOKENS)])
     assert other["total"] == D("3.18") and other["custom"] is False
+
+
+def test_file_can_override_retired_model_prices_without_showing_it_in_choices(home, app):
+    write(home, entry_block("""
+        provider = "Gemini"
+        model = "gemini-4-argon"
+        input = 10
+        output = 20
+        cache = 1
+    """))
+    assert "gemini-4-argon" not in app.model_choices(PROVIDER_GEMINI, BEFORE)
+    info = app.model_costs(PROVIDER_GEMINI, "gemini-4-argon", BEFORE)
+    assert info["custom"] is True and info["later"] == []
+    assert info["rows"][0] == ("Batch", D("5"), D("10"), D("0.5"))
+    # 600.000 × 10 + 400.000 × 1 + 300.000 × 20 = 12,40 USD, als Batch 6,20
+    costs = app.run_costs(PROVIDER_GEMINI, "batch", "gemini-4-argon", CREATED_BEFORE, [row(**TOKENS)])
+    assert costs["model"] == "gemini-4-argon" and costs["custom"] is True and costs["total"] == D("6.2")
 
 
 # ---------- Oberfläche ----------

@@ -46,11 +46,13 @@ FACTS = [
     (PROVIDER_GEMINI, "gemini-4-neon", ["low", "medium", "high", "xhigh"]),
     (PROVIDER_GEMINI, "gemini-helium", ["minimal", "low", "medium", "high", "xhigh"]),
     (PROVIDER_GEMINI, "gemini-4-hydrogen", ["low", "medium", "high", "xhigh"]),
+    (PROVIDER_GEMINI, "gemini-4-argon", ["low", "medium", "high"]),
     (PROVIDER_OPENAI, "gpt-6-astra", NO_NONE),
     (PROVIDER_OPENAI, "gpt-6.3-astra", NO_NONE),
     (PROVIDER_OPENAI, "gpt-6.2-sol", NO_NONE),
     (PROVIDER_OPENAI, "gpt-6.1-terra", ["none", *NO_NONE]),
     (PROVIDER_OPENAI, "gpt-6-luna", ["none", *NO_NONE]),
+    (PROVIDER_OPENAI, "gpt-6.2-astra", NO_NONE),
     (PROVIDER_CLAUDE, "claude-fable-5-2", ALL_FIVE),
     (PROVIDER_CLAUDE, "claude-opus-5-5", ALL_FIVE),
     (PROVIDER_CLAUDE, "claude-sonnet-5-5", ALL_FIVE),
@@ -205,8 +207,12 @@ def test_the_levels_follow_the_model_picked_in_the_sidebar(use_all, provider, mo
     at.run()
     at.radio(key="provider").set_value(provider)
     at.run()
-    model_field(at).set_value(model)
-    at.run()
+    box = model_field(at)
+    if model in box.options:
+        box.set_value(model)
+        at.run()
+    else:
+        type_model(at, MODEL_KEYS[provider], model)
     assert not at.exception and effort_box(at, provider).options == ["Standard", *levels]
 
 
@@ -388,6 +394,19 @@ def test_reuse_inputs_restores_xhigh_of_a_gemini_neon_entry_without_a_note(use_a
     at.run()
     assert not at.exception and at.selectbox(key="think").value == "xhigh" and not notes(at)
     assert at.selectbox(key="think").options == ["Standard", "low", "medium", "high", "xhigh"]
+
+
+@ui
+def test_reuse_inputs_of_a_retired_argon_entry_keeps_its_levels_and_warns_for_xhigh(use_all, home):
+    entry = batch_entry(think="xhigh", model="gemini-4-argon")
+    write_history(home, [entry])
+    at = new_app(TAB_JOBS)
+    at.run()
+    at.button(key="reuse:" + entry["name"]).click()
+    at.run()
+    assert not at.exception and at.selectbox(key="think").value == "xhigh"
+    assert at.selectbox(key="think").options == ["Standard", "low", "medium", "high", "xhigh"]
+    assert len(notes(at)) == 1 and "gemini-4-argon kennt laut Doku die Denktiefe „xhigh“ nicht" in notes(at)[0]
 
 
 @ui

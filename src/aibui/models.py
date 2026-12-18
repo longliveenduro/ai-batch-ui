@@ -8,7 +8,8 @@ MODELS (Stand: PRICES_AS_OF und EFFORTS_AS_OF, Quellen in der README, „Verifik
 ein Preis oder kommt ein Modell dazu, wird nur MODELS angepasst (docs/entwickeln.md, „Rezepte“). Aus demselben Grund
 kommt die Liste der Modelle aus der Tabelle und nicht aus der Modellliste der API: Die Modelllisten der Anbieter
 nennen keine Preise, eine Sortierung nach Kosten wäre damit nicht möglich, und keine nennt eine Rangfolge oder die
-Denktiefen je Modell.
+Denktiefen je Modell. Abgelöste oder abgeschaltete Modelle bleiben mit ``retired=True`` für die historische
+Kostenschätzung und Denktiefen in MODELS, erscheinen aber nicht in der Auswahl (Issue #141).
 
 Die Einträge sind unveränderliche Dataclasses (ein Tippfehler im Namen eines Felds ist schon beim Import ein
 TypeError). Die Datei conf/prices.toml (Issue #39, README, „Eigene Preise“) ändert nur die Preise eines Modells oder
@@ -51,12 +52,21 @@ class Model:
     prices: tuple[Period, ...] = field(kw_only=True)  # Preisstände: der erste gilt von jeher, danach nach Tag geordnet
     efforts: tuple[str, ...] = field(default=(), kw_only=True)  # Stufen der Denktiefe, niedrigste zuerst, ohne Standard
     best: bool = field(default=False, kw_only=True)  # das beste Modell des Anbieters (genau eines je Anbieter)
+    retired: bool = field(default=False, kw_only=True)  # abgelöst/abgeschaltet: nicht in der Auswahl (Issue #141)
 
 
 # Preisstände, die mehrere Modelle teilen
+_PRICES_CARBON_ARGON = (  # Einführungspreis bis 30.11.2026, ab 01.12.2026 doppelt so hoch
+    Period((Tier(D("2"), D("10"), D("0.10")),)),
+    Period((Tier(D("4"), D("20"), D("0.20")),), since=date(2026, 12, 1)),
+)
 _PRICES_HELIUM_HYDROGEN = (Period((Tier(D("1.50"), D("7.50"), D("0.075")),)),)
+_PRICES_OPENAI_FRONTIER = (
+    Period((Tier(D("8"), D("40"), D("0.40"), up_to=272_000),
+            Tier(D("16"), D("60"), D("0.80")))),
+)
 # Stufen der Denktiefe, die mehrere Modelle teilen, von der niedrigsten zur höchsten, ohne „Standard“
-_LEVELS_GEMINI_4 = ("low", "medium", "high")  # Carbon, höchste Stufe high
+_LEVELS_GEMINI_4 = ("low", "medium", "high")  # Carbon und Argon, höchste Stufe high
 _LEVELS_GEMINI_4_XHIGH = (*_LEVELS_GEMINI_4, "xhigh")  # Neon und Hydrogen
 _LEVELS_GEMINI_ALL = ("minimal", *_LEVELS_GEMINI_4_XHIGH)  # Helium
 _LEVELS_OPENAI_NO_NONE = ("low", "medium", "high", "xhigh", "max")  # die Modelle, die „none“ ablehnen
@@ -67,8 +77,10 @@ _LEVELS_CLAUDE_ALL = ("low", "medium", "high", "xhigh", "max")  # alle fünf Stu
 #
 # Preise: USD je 1 Mio. Token im Standardtarif, wie die Preisseite des Anbieters sie nennt, als Decimal (aus einem Text,
 # nie aus einer Fließkommazahl). Der Batch wird nicht eingetragen, er ergibt sich mit pricing.BATCH_FACTOR.
-# Die Tabelle ist auch die Liste der Modelle im Feld „Modell“ (pricing.model_choices()): höchstens MAX_MODELS je
-# Anbieter, die aktuellen. Bei gleichem Preis gilt die Reihenfolge hier, das neuere oder stärkere Modell steht zuerst.
+# Die Tabelle speist auch die Liste der Modelle im Feld „Modell“ (pricing.model_choices()): höchstens MAX_MODELS je
+# Anbieter zählen als auswählbar (retired=False). Abgelöste oder abgeschaltete Modelle (retired=True) belegen keinen
+# Platz in MAX_MODELS und tragen nie best=True, bleiben aber für historische Kostenschätzung und Denktiefen erhalten.
+# Bei gleichem Preis gilt die Reihenfolge hier, das neuere oder stärkere Modell steht zuerst.
 #
 # Denktiefen (efforts): Gemini: Googles Tabelle der Denkstufen je Modell (die Gemini-4-Modelle lehnen „minimal“ ab,
 # gemini-helium kennt alle fünf Stufen inkl. „minimal“).
@@ -84,24 +96,22 @@ _LEVELS_CLAUDE_ALL = ("low", "medium", "high", "xhigh", "max")  # alle fünf Stu
 # „Rezepte“). Modelle aus conf/prices.toml tragen es nie.
 MODELS = (
     # Gemini 4: Der Preis gilt für das ganze 1-Mio.-Fenster, ohne Stufen nach der Länge des Prompts
-    Model(PROVIDER_GEMINI, "gemini-4-carbon", efforts=_LEVELS_GEMINI_4,
-          best=True,  # Googles Modell für die schwersten Projekte, Neon liegt darunter
-          prices=(Period((Tier(D("2"), D("10"), D("0.10")),)),  # Einführungspreis bis 30.11.2026, ab 01.12. doppelt
-                  Period((Tier(D("4"), D("20"), D("0.20")),), since=date(2026, 12, 1)))),
+    Model(PROVIDER_GEMINI, "gemini-4-carbon", prices=_PRICES_CARBON_ARGON, efforts=_LEVELS_GEMINI_4,
+          best=True),  # Googles Modell für die schwersten Projekte, Neon liegt darunter
     Model(PROVIDER_GEMINI, "gemini-4-neon", efforts=_LEVELS_GEMINI_4_XHIGH,
           prices=(Period((Tier(D("3"), D("15"), D("0.15")),)),)),
     Model(PROVIDER_GEMINI, "gemini-helium", prices=_PRICES_HELIUM_HYDROGEN, efforts=_LEVELS_GEMINI_ALL),
     Model(PROVIDER_GEMINI, "gemini-4-hydrogen", prices=_PRICES_HELIUM_HYDROGEN, efforts=_LEVELS_GEMINI_4_XHIGH),
+    Model(PROVIDER_GEMINI, "gemini-4-argon", prices=_PRICES_CARBON_ARGON, efforts=_LEVELS_GEMINI_4,
+          retired=True),  # am 15.12.2026 abgeschaltet, bleibt für historische Kostenschätzung
 
     # OpenAI: ab 272.000 Eingabe-Token gilt für die ganze Anfrage die zweite Stufe: Eingabe und Cache das Doppelte,
     # Ausgabe das 1,5-fache
     Model(PROVIDER_OPENAI, "gpt-6-astra", efforts=_LEVELS_OPENAI_NO_NONE,
           prices=(Period((Tier(D("10"), D("50"), D("1"), up_to=272_000),
                           Tier(D("20"), D("75"), D("2")))),)),
-    Model(PROVIDER_OPENAI, "gpt-6.3-astra", efforts=_LEVELS_OPENAI_NO_NONE,
-          best=True,  # OpenAIs neues Frontier-Modell (laut OpenAI besser und billiger als gpt-6-astra)
-          prices=(Period((Tier(D("8"), D("40"), D("0.40"), up_to=272_000),
-                          Tier(D("16"), D("60"), D("0.80")))),)),
+    Model(PROVIDER_OPENAI, "gpt-6.3-astra", prices=_PRICES_OPENAI_FRONTIER, efforts=_LEVELS_OPENAI_NO_NONE,
+          best=True),  # OpenAIs neues Frontier-Modell (laut OpenAI besser und billiger als gpt-6-astra)
     Model(PROVIDER_OPENAI, "gpt-6.2-sol", efforts=_LEVELS_OPENAI_NO_NONE,
           prices=(Period((Tier(D("2"), D("10"), D("0.10"), up_to=272_000),
                           Tier(D("4"), D("15"), D("0.20")))),)),
@@ -111,6 +121,8 @@ MODELS = (
     Model(PROVIDER_OPENAI, "gpt-6-luna", efforts=_LEVELS_OPENAI_ALL,
           prices=(Period((Tier(D("0.10"), D("0.50"), D("0.01"), up_to=272_000),
                           Tier(D("0.20"), D("0.75"), D("0.02")))),)),
+    Model(PROVIDER_OPENAI, "gpt-6.2-astra", prices=_PRICES_OPENAI_FRONTIER, efforts=_LEVELS_OPENAI_NO_NONE,
+          retired=True),  # am 11.12.2026 von gpt-6.3-astra abgelöst, bleibt für historische Kostenschätzung
 
     Model(PROVIDER_CLAUDE, "claude-fable-5-2", efforts=_LEVELS_CLAUDE_ALL,
           best=True,  # Anthropics fähigstes allgemein verfügbares Modell
@@ -135,6 +147,7 @@ def built_in() -> dict[str, dict[str, Model]]:
 
 
 def best_model(provider: str) -> str | None:
-    """Name des besten Modells des Anbieters (best=True) oder None, wenn die Tabelle keines nennt. Nur die eingebaute
-    Tabelle zählt: Ein Modell aus conf/prices.toml ändert die Voreinstellung nie."""
-    return next((model.name for model in MODELS if model.provider == provider and model.best), None)
+    """Name des besten auswählbaren Modells des Anbieters (best=True und nicht retired) oder None, wenn die Tabelle
+    keines nennt. Nur die eingebaute Tabelle zählt: Ein Modell aus conf/prices.toml ändert die Voreinstellung nie."""
+    return next((model.name for model in MODELS if model.provider == provider and model.best and not model.retired),
+                None)

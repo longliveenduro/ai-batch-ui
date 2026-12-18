@@ -45,11 +45,11 @@ PriceBook = namedtuple("PriceBook", "table own problems")
 
 def current_prices():
     """Die geltende Preistabelle (Issue #39): die eingebaute Tabelle (models.built_in()), überlagert von der
-    Preisdatei. Ein Modell aus der Datei ersetzt alle Preisstände und Stufen des Modells (seine Denktiefen und das
-    Kennzeichen „bestes Modell“ bleiben), ein neuer Name kommt hinter die eingebauten Modelle, ohne Denktiefen (bei
-    gleichem Preis bestimmt diese Reihenfolge die der Auswahl). Die Datei wird bei jedem Aufruf gelesen: Ein geänderter
-    Preis gilt beim nächsten Rerun, die App braucht keinen Neustart. Wer in einer Schleife rechnet, ruft sie einmal auf
-    und reicht die Tabelle weiter."""
+    Preisdatei. Ein Modell aus der Datei ersetzt alle Preisstände und Stufen des Modells (seine Denktiefen sowie die
+    Kennzeichen „bestes Modell“ und retired bleiben unverändert), ein neuer Name kommt hinter die eingebauten Modelle,
+    ohne Denktiefen und mit retired=False (bei gleichem Preis bestimmt diese Reihenfolge die der Auswahl). Die Datei
+    wird bei jedem Aufruf gelesen: Ein geänderter Preis gilt beim nächsten Rerun, die App braucht keinen Neustart. Wer
+    in einer Schleife rechnet, ruft sie einmal auf und reicht die Tabelle weiter."""
     own, problems = read_price_file()
     table = built_in()
     for provider, by_name in own.items():
@@ -79,14 +79,17 @@ def _current(periods, on):
 
 
 def model_choices(provider, on=None):
-    """Modelle des Anbieters für die Auswahl im Feld „Modell“ (Issue #11): die Modelle der Tabelle, das teuerste
-    zuerst, also nach dem Ausgabepreis (erste Stufe, kurze Prompts) am Tag on (Voreinstellung: heute). Bei gleichem
-    Preis gilt die Reihenfolge der Tabelle. Weil sich Preise ändern, kann sich die Reihenfolge an einem Stichtag ändern
-    (bei Gemini 4 am 01.12.2026). Modelle aus conf/prices.toml gehören dazu (MAX_MODELS gilt nur für MODELS). Ein
-    Anbieter ohne Eintrag ergibt eine leere Liste. Vorausgewählt ist nicht unbedingt das erste: default_model()."""
+    """Modelle des Anbieters für die Auswahl im Feld „Modell“ (Issue #11): die auswählbaren Modelle der Tabelle
+    (retired=False), das teuerste zuerst, also nach dem Ausgabepreis (erste Stufe, kurze Prompts) am Tag on
+    (Voreinstellung: heute). Bei gleichem Preis gilt die Reihenfolge der Tabelle. Weil sich Preise ändern, kann sich die
+    Reihenfolge an einem Stichtag ändern (bei Gemini 4 am 01.12.2026). Modelle aus conf/prices.toml gehören dazu,
+    sofern sie nicht in MODELS mit retired=True markiert sind (MAX_MODELS gilt nur für auswählbare Modelle in MODELS).
+    find_model(), model_costs() und costs.run_costs() kennen weiterhin alle Modelle. Ein Anbieter ohne Eintrag ergibt
+    eine leere Liste. Vorausgewählt ist nicht unbedingt das erste: default_model()."""
     on = on or today()
     models = current_prices().table.get(provider, {})
-    return sorted(models, key=lambda name: _current(models[name].prices, on).tiers[0].output,
+    selectable = [name for name, model in models.items() if not model.retired]
+    return sorted(selectable, key=lambda name: _current(models[name].prices, on).tiers[0].output,
                   reverse=True)  # stabil bei Gleichstand
 
 
