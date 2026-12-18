@@ -39,12 +39,13 @@ EFFORT_KEYS = {PROVIDER_GEMINI: "think", PROVIDER_OPENAI: "effort", PROVIDER_CLA
 MODEL_KEYS = {PROVIDER_GEMINI: "model_gemini", PROVIDER_OPENAI: "model_openai", PROVIDER_CLAUDE: "model_claude"}
 NO_NONE = ["low", "medium", "high", "xhigh", "max"]
 ALL_FIVE = ["low", "medium", "high", "xhigh", "max"]
-# Die Stufen laut Modellseiten (Stand 29.11.2026). Bewusst nicht aus models.MODELS gelesen: Der Test hält fest, was
+# Die Stufen laut Modellseiten (Stand 18.12.2026). Bewusst nicht aus models.MODELS gelesen: Der Test hält fest, was
 # die Doku sagt. Eine Änderung der Tabelle fällt so auf und gehört hier bewusst nachgezogen.
 FACTS = [
     (PROVIDER_GEMINI, "gemini-4-carbon", ["low", "medium", "high"]),
     (PROVIDER_GEMINI, "gemini-4-argon", ["low", "medium", "high"]),
     (PROVIDER_GEMINI, "gemini-4-neon", ["low", "medium", "high", "xhigh"]),
+    (PROVIDER_GEMINI, "gemini-helium", ["minimal", "low", "medium", "high", "xhigh"]),
     (PROVIDER_GEMINI, "gemini-4-hydrogen", ["low", "medium", "high", "xhigh"]),
     (PROVIDER_OPENAI, "gpt-6-astra", NO_NONE),
     (PROVIDER_OPENAI, "gpt-6.2-astra", NO_NONE),
@@ -56,7 +57,7 @@ FACTS = [
     (PROVIDER_CLAUDE, "claude-sonnet-5-5", ALL_FIVE),
     (PROVIDER_CLAUDE, "claude-haiku-5-5", ALL_FIVE),
 ]
-ALL_LEVELS = {PROVIDER_GEMINI: ["low", "medium", "high", "xhigh"],
+ALL_LEVELS = {PROVIDER_GEMINI: ["minimal", "low", "medium", "high", "xhigh"],
               PROVIDER_OPENAI: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
               PROVIDER_CLAUDE: ALL_FIVE}
 
@@ -127,7 +128,7 @@ def test_the_choices_start_with_standard_and_keep_a_current_value_the_model_does
 def test_the_note_names_the_model_and_the_levels_it_knows(efforts):
     note = efforts.effort_note(PROVIDER_OPENAI, "gpt-6-astra", "none")
     assert "gpt-6-astra kennt laut Doku die Denktiefe „none“ nicht" in note
-    assert "bekannt: low, medium, high, xhigh, max" in note and "29.11.2026" in note
+    assert "bekannt: low, medium, high, xhigh, max" in note and "18.12.2026" in note
     assert efforts.effort_note(PROVIDER_OPENAI, "gpt-6-astra-2026-09-01", "none").startswith("gpt-6-astra kennt")
 
 
@@ -136,7 +137,9 @@ def test_there_is_no_note_for_standard_for_a_listed_level_or_for_a_model_without
     assert efforts.effort_note(PROVIDER_OPENAI, "gpt-6-astra", "low") is None
     assert efforts.effort_note(PROVIDER_OPENAI, "gpt-9-nova", "none") is None  # das Modell kennt die Tabelle nicht
     assert efforts.effort_note(PROVIDER_OPENAI, "gpt-9-nova", "ultra") is None
-    assert efforts.effort_note(PROVIDER_GEMINI, "gemini-4-carbon", "xhigh")  # nur Neon und Hydrogen kennen sie
+    assert efforts.effort_note(PROVIDER_GEMINI, "gemini-4-carbon", "xhigh")  # nur Neon, Hydrogen und Helium
+    assert efforts.effort_note(PROVIDER_GEMINI, "gemini-helium", "minimal") is None  # Helium kennt minimal
+    assert efforts.effort_note(PROVIDER_GEMINI, "gemini-4-hydrogen", "minimal")  # Hydrogen lehnt minimal ab
 
 
 # ---------- Abgleich mit dem Schema der SDKs und der Doku ----------

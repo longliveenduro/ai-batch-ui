@@ -74,7 +74,7 @@ Optional sind `from` (Preis gilt ab diesem Tag, der erste Preisstand hat keins) 
 
 ### Stand der Angaben
 
-Stand der Preise und der Modellliste: 21.11.2026 (`PRICES_AS_OF` in `src/aibui/models.py`). Stand der Denktiefen je Modell: 29.11.2026 (`EFFORTS_AS_OF`). Beides sind feste Tabellen und veralten, wenn ein Anbieter etwas ändert. Dann `MODELS` anpassen oder per `conf/prices.toml` überschreiben.
+Stand der Preise und der Modellliste: 18.12.2026 (`PRICES_AS_OF` in `src/aibui/models.py`). Stand der Denktiefen je Modell: 18.12.2026 (`EFFORTS_AS_OF`). Beides sind feste Tabellen und veralten, wenn ein Anbieter etwas ändert. Dann `MODELS` anpassen oder per `conf/prices.toml` überschreiben.
 
 ## Fehlersuche
 

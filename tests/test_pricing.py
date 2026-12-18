@@ -60,6 +60,9 @@ def test_every_model_the_list_offers_has_a_price(app):
     (PROVIDER_OPENAI, "gpt-6.1-sol", None),  # steht nicht mehr in der Tabelle: Das 6.2er Modell löste es ab
     (PROVIDER_GEMINI, "models/gemini-4-neon", "gemini-4-neon"),
     (PROVIDER_GEMINI, "Gemini-4-Hydrogen", "gemini-4-hydrogen"),
+    (PROVIDER_GEMINI, "gemini-helium", "gemini-helium"),
+    (PROVIDER_GEMINI, "models/gemini-helium", "gemini-helium"),
+    (PROVIDER_GEMINI, "Gemini-Helium", "gemini-helium"),
     (PROVIDER_CLAUDE, "claude-sonnet-5-5-20261001", "claude-sonnet-5-5"),
     (PROVIDER_OPENAI, "gpt-6-astra-pro", None),  # eine andere Fassung hat einen anderen Preis
     (PROVIDER_OPENAI, "gpt-6", None),
@@ -84,6 +87,14 @@ def test_gemini_has_the_batch_and_the_background_price_and_announces_the_price_c
                              ("Hintergrund (Long Decode)", D("2"), D("10"), D("0.10"))]
     assert costs["later"] == [(CHANGE, [("Batch", D("2"), D("10"), D("0.10")),
                                         ("Hintergrund (Long Decode)", D("4"), D("20"), D("0.20"))])]
+
+
+def test_gemini_helium_has_the_batch_and_the_background_price_without_a_price_change(pricing):
+    costs = pricing.model_costs(PROVIDER_GEMINI, "gemini-helium", CHANGE)
+    assert costs == {"model": "gemini-helium",
+                     "rows": [("Batch", D("0.75"), D("3.75"), D("0.0375")),
+                              ("Hintergrund (Long Decode)", D("1.50"), D("7.50"), D("0.075"))],
+                     "later": [], "custom": False}
 
 
 def test_the_price_change_applies_from_its_first_day(pricing):

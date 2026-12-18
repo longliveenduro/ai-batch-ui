@@ -20,8 +20,8 @@ from decimal import Decimal as D
 
 from .config import PROVIDER_CLAUDE, PROVIDER_GEMINI, PROVIDER_OPENAI
 
-PRICES_AS_OF = date(2026, 11, 21)  # Tag, an dem die Preise mit den Preisseiten der Anbieter abgeglichen wurden
-EFFORTS_AS_OF = date(2026, 11, 29)  # Tag, an dem die Denktiefen mit den Modellseiten der Anbieter abgeglichen wurden
+PRICES_AS_OF = date(2026, 12, 18)  # Tag, an dem die Preise mit den Preisseiten der Anbieter abgeglichen wurden
+EFFORTS_AS_OF = date(2026, 12, 18)  # Tag, an dem die Denktiefen mit den Modellseiten der Anbieter abgeglichen wurden
 MAX_MODELS = 5  # so viele Modelle zeigt die Auswahl je Anbieter höchstens: die aktuellen (ein Test prüft die Tabelle)
 
 
@@ -58,9 +58,11 @@ _PRICES_CARBON_ARGON = (  # Einführungspreis bis 30.11.2026, ab 01.12.2026 dopp
     Period((Tier(D("2"), D("10"), D("0.10")),)),
     Period((Tier(D("4"), D("20"), D("0.20")),), since=date(2026, 12, 1)),
 )
+_PRICES_HELIUM_HYDROGEN = (Period((Tier(D("1.50"), D("7.50"), D("0.075")),)),)
 # Stufen der Denktiefe, die mehrere Modelle teilen, von der niedrigsten zur höchsten, ohne „Standard“
 _LEVELS_GEMINI_4 = ("low", "medium", "high")  # Carbon und Argon, höchste Stufe high
 _LEVELS_GEMINI_4_XHIGH = (*_LEVELS_GEMINI_4, "xhigh")  # Neon und Hydrogen
+_LEVELS_GEMINI_ALL = ("minimal", *_LEVELS_GEMINI_4_XHIGH)  # Helium
 _LEVELS_OPENAI_NO_NONE = ("low", "medium", "high", "xhigh", "max")  # die Modelle, die „none“ ablehnen
 _LEVELS_OPENAI_ALL = ("none", *_LEVELS_OPENAI_NO_NONE)
 _LEVELS_CLAUDE_ALL = ("low", "medium", "high", "xhigh", "max")  # alle fünf Stufen kennen alle vier aktuellen Modelle
@@ -72,7 +74,8 @@ _LEVELS_CLAUDE_ALL = ("low", "medium", "high", "xhigh", "max")  # alle fünf Stu
 # Die Tabelle ist auch die Liste der Modelle im Feld „Modell“ (pricing.model_choices()): höchstens MAX_MODELS je
 # Anbieter, die aktuellen. Bei gleichem Preis gilt die Reihenfolge hier, das neuere oder stärkere Modell steht zuerst.
 #
-# Denktiefen (efforts): Gemini: Googles Tabelle der Denkstufen je Modell (die Gemini-4-Modelle lehnen „minimal“ ab).
+# Denktiefen (efforts): Gemini: Googles Tabelle der Denkstufen je Modell (die Gemini-4-Modelle lehnen „minimal“ ab,
+# gemini-helium kennt alle fünf Stufen inkl. „minimal“).
 # OpenAI: reasoning.effort laut Modellseite. Zu gpt-6.2-astra und gpt-6.2-sol steht dort nur, dass „none“ abgelehnt
 # wird. Die Liste folgt dem Migrationshinweis (statt „none“ oder „minimal“ nimm „low“) und den Beispielen der Doku,
 # „minimal“ fehlt deshalb. Claude: Die Seite zu Effort nennt für alle vier Modelle alle fünf Stufen.
@@ -90,8 +93,8 @@ MODELS = (
     Model(PROVIDER_GEMINI, "gemini-4-argon", prices=_PRICES_CARBON_ARGON, efforts=_LEVELS_GEMINI_4),
     Model(PROVIDER_GEMINI, "gemini-4-neon", efforts=_LEVELS_GEMINI_4_XHIGH,
           prices=(Period((Tier(D("3"), D("15"), D("0.15")),)),)),
-    Model(PROVIDER_GEMINI, "gemini-4-hydrogen", efforts=_LEVELS_GEMINI_4_XHIGH,
-          prices=(Period((Tier(D("1.50"), D("7.50"), D("0.075")),)),)),
+    Model(PROVIDER_GEMINI, "gemini-helium", prices=_PRICES_HELIUM_HYDROGEN, efforts=_LEVELS_GEMINI_ALL),
+    Model(PROVIDER_GEMINI, "gemini-4-hydrogen", prices=_PRICES_HELIUM_HYDROGEN, efforts=_LEVELS_GEMINI_4_XHIGH),
 
     # OpenAI: ab 272.000 Eingabe-Token gilt für die ganze Anfrage die zweite Stufe: Eingabe und Cache das Doppelte,
     # Ausgabe das 1,5-fache

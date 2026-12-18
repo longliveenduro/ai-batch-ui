@@ -97,6 +97,13 @@ def test_a_background_run_costs_the_standard_price_and_is_compared_with_the_batc
     assert costs["other"] == ("Als Batch", D("2.12"))
 
 
+def test_gemini_helium_run_costs_batch_and_background(app):
+    # 600.000 frisch × 1,50 + 400.000 Cache × 0,075 + 300.000 Ausgabe × 7,50 = 3,18 USD Standard, 1,59 USD Batch
+    costs = app.run_costs(PROVIDER_GEMINI, "batch", "gemini-helium", CREATED_AFTER, [row(**TOKENS)])
+    assert costs["model"] == "gemini-helium" and costs["total"] == D("1.59")
+    assert costs["other"] == ("Im Hintergrund-Modus", D("3.18"))
+
+
 def test_the_older_synchronous_mode_costs_the_standard_price_without_a_comparison(app):
     costs = app.run_costs(PROVIDER_GEMINI, "sync", "gemini-4-carbon", CREATED_BEFORE, [row(**TOKENS)])
     assert costs["total"] == D("4.24") and costs["phrase"] == "zum Standardpreis (älterer synchroner Lauf)"

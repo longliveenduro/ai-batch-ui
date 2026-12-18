@@ -304,7 +304,8 @@ _CLAUDE_HOUR, _CLAUDE_FIVE = (str(CLAUDE_CACHE_WRITE[ttl]).replace(".", ",") for
 # Dokumente, Text und Tabellen als input_file, Bilder gehen als input_image. Audio und Video kennt es dort nicht. Claude
 # liest Dokumente als document-Block und Bilder als image-Block, Audio und Video kennt es nicht. Gemini nimmt alle vier.
 # Die Denktiefen (Feld efforts, Issue #10 und #87) gelten für ein Modell, das die Modelltabelle nicht kennt: bei Gemini
-# alle Stufen der Gemini-4-Familie („minimal“ lehnt sie ab), bei OpenAI und Claude alle Stufen, die das SDK kennt.
+# alle fünf Stufen inkl. „minimal“ (gemini-helium; die älteren Gemini-4-Modelle lehnen „minimal“ ab), bei OpenAI und
+# Claude alle Stufen, die das SDK kennt.
 # Die Endzustände (Feld done) und die Funktionen (make_client bis parse_line, bei Claude auch cache_writes) kommen aus
 # dem Modul des Anbieters.
 _SPECS = (
@@ -319,9 +320,9 @@ _SPECS = (
         effort_key=keys.THINK,
         effort_default="high",
         effort_tooltip=("thinking_level der Gemini API. „Standard“ sendet nichts, dann gilt die Voreinstellung des "
-                        "Modells (medium bei Carbon und Argon, high bei Neon und Hydrogen). Eine Stufe, die das "
-                        "Modell nicht kennt, lehnt die API ab, der Fehler steht dann im Ergebnis."),
-        efforts=("low", "medium", "high", "xhigh"),
+                        "Modells (medium bei Carbon und Argon, high bei Neon, Hydrogen und Helium). Eine Stufe, die "
+                        "das Modell nicht kennt, lehnt die API ab, der Fehler steht dann im Ergebnis."),
+        efforts=("minimal", "low", "medium", "high", "xhigh"),
         files_hint=_FILES_HINT_ALL,
         max_batch=MaxOut(key=keys.MAX_BATCH, cap=BATCH_MAX_OUT, default=BATCH_MAX_OUT,
                          help=("Im Batch-Betrieb begrenzt die API die Ausgabe auf 32768 Token. Mehr geht im Modus "
