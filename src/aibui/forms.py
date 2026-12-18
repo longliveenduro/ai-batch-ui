@@ -7,6 +7,7 @@ from typing import Any, cast
 import streamlit as st
 
 from . import keys
+from .artifacts import remove_artifacts
 from .config import MIN_OUT, MODE_BATCH, MODE_BG, TABS, TALK_NEW
 from .history import mutate_jobs, runtime
 from .logs import error_text
@@ -51,6 +52,8 @@ def fill_form(j: Entry, raw, text):
         ss[field.key] = max(MIN_OUT, min(int(j["max_out"]), field.cap))
     if spec.cache:
         ss[spec.cache.key] = bool(j.get("cache"))
+    if spec.code:
+        ss[spec.code.key] = bool(j.get("code"))
     pdfs = j.get("pdf")
     note = text
     if mode == "sync":
@@ -76,10 +79,12 @@ def continue_conversation(j: Entry, turns):
 
 
 def delete_entry(name):
-    """Callback: Eintrag samt lokal gesicherter Ergebnisse aus dem Verlauf entfernen (beim Anbieter bleibt alles)."""
+    """Callback: Eintrag samt lokal gesicherter Ergebnisse und erzeugter Dateien aus dem Verlauf entfernen (beim
+    Anbieter bleibt alles)."""
     def change(jobs: list[Entry]):
         jobs[:] = [x for x in jobs if x["name"] != name]
     mutate_jobs(runtime().lock, change)
+    remove_artifacts(name)
     for key in (keys.result_key(name), keys.error_key(name), keys.error_count_key(name)):
         st.session_state.pop(key, None)
     st.session_state.pop(keys.SEL, None)

@@ -33,6 +33,7 @@ HISTORY = DATA_DIR / "batch_jobs.json"
 FILES_DB = DATA_DIR / "pdf_files.json"
 OPENAI_FILES_DB = DATA_DIR / "openai_files.json"  # Datei-Hash -> ID der Datei in der OpenAI Files API
 CLAUDE_FILES_DB = DATA_DIR / "claude_files.json"  # Datei-Hash -> ID der Datei in der Files API von Anthropic
+ARTIFACTS_DIR = DATA_DIR / "artifacts"  # vom Modell erzeugte Dateien (Issue #43), je Eintrag/Zeile/Datei ein Ordner
 LOG_DIR = DATA_DIR / "logs"  # Protokoll der App (Issue #52)
 LOG_FILE = LOG_DIR / "ai-batch-ui.log"  # dazu kommen ai-batch-ui.log.1 bis .3, die älteren Teile
 PROVIDER_GEMINI = "Gemini"
@@ -69,6 +70,10 @@ CLAUDE_MAX_OUT = 128_000   # größte max_tokens-Obergrenze der aktuellen Modell
 CLAUDE_FILE_TTL = 3 * 24 * 3600  # Dateien verfallen bei Anthropic nach 3 Tagen (erlaubt: 1 Stunde bis 90 Tage)
 CLAUDE_FILE_MIN_LEFT = 26 * 3600  # so lange muss eine gemerkte Datei noch leben (ein Batch läuft bis zu 24 Stunden)
 CLAUDE_CACHE_TTL = "1h"    # Lebensdauer der Cache-Marke: Ein Batch braucht oft länger als die 5 Minuten der Vorgabe
+# Werkzeug „Code-Ausführung“ (Issue #43): Claude führt Python und Bash in einer Sandbox ohne Internet aus und legt
+# Dateien in $OUTPUT_DIR ab, die die Files API ausliefert. Es braucht keinen Beta-Header und läuft auch im Batch. Die
+# Fassung 20250825 genügt (die neueren fügen Zustand über Anfragen hinweg und Werkzeugaufrufe aus der Sandbox hinzu).
+CLAUDE_CODE_TOOL = {"type": "code_execution_20250825", "name": "code_execution"}
 # Namen der Einträge: Ist das Feld „Name“ leer, erzeugt ein kleines, günstiges Gemini-Modell den Namen aus dem Prompt
 # (wie die Titel im Verlauf eines Chatbots). Modell und Denktiefe sind in der Seitenleiste änderbar.
 DEFAULT_NAME_MODEL = "gemini-3.5-flash-lite"  # das schnellste, günstigste Modell der Gemini-3.5-Familie

@@ -96,6 +96,14 @@ def test_new_row_sets_defaults_for_what_is_left_out(app):
         "in": 0, "cached": 0, "think": 0, "out": 0}
 
 
+def test_new_row_has_files_only_when_there_are_any(app):
+    assert "files" not in app.new_row(key="k", model="m", finish="STOP")
+    assert "files" not in app.new_row(key="k", model="m", finish="STOP", files=[])
+    files = [{"id": "file_1"}, {"id": "file_2", "error": "weg"}]
+    made = app.new_row(key="k", model="m", finish="STOP", files=files)
+    assert made["files"] == files and set(made) == app.Row.__required_keys__ | {"files"}  # Issue #43
+
+
 def test_new_row_writes_the_input_tokens_to_the_field_in(app):
     made = app.new_row(key="k", model="m", finish="STOP", in_=7, cached=3, think=2, out=5)
     assert (made["in"], made["cached"], made["think"], made["out"]) == (7, 3, 2, 5) and "in_" not in made
@@ -130,7 +138,7 @@ ARGS = dict(label="Lauf", model="gemini-4-carbon", names=["Buch 1.pdf", "Buch 2.
 ENTRY_KINDS = {
     "gemini": dict(name="batches/abc123", provider=PROVIDER_GEMINI),
     "openai": dict(name="batch_abc123", provider=PROVIDER_OPENAI),
-    "claude": dict(name="msgbatch_abc123", provider=PROVIDER_CLAUDE, cache=True),
+    "claude": dict(name="msgbatch_abc123", provider=PROVIDER_CLAUDE, cache=True, code=True),
     "background": dict(name="bg-20261130-101549-3f9a", provider=PROVIDER_GEMINI, mode="background",
                        interactions={"prompt-1": "v1_a", "prompt-2": "v1_b"}),
 }
@@ -140,7 +148,7 @@ COMMON_AFTER_NAME = ["label", "model", "pdf", "pdfs", "prompts", "system", "thin
 EXPECTED_ORDER = {
     "gemini": ["name", "provider", *COMMON_AFTER_NAME, "created"],
     "openai": ["name", "provider", *COMMON_AFTER_NAME, "created"],
-    "claude": ["name", "provider", *COMMON_AFTER_NAME, "cache", "created"],
+    "claude": ["name", "provider", *COMMON_AFTER_NAME, "cache", "code", "created"],
     "background": ["name", "provider", "mode", *COMMON_AFTER_NAME, "interactions", "created"],
 }
 
@@ -159,18 +167,21 @@ def test_the_four_kinds_of_entries_keep_their_fields_values_and_order(app, kind)
     assert type(entry) is dict and json.dumps(entry, ensure_ascii=False).startswith('{"name": ')
 
 
-def test_new_entry_writes_exactly_the_required_fields_plus_the_three_optional_ones_it_knows(app):
+def test_new_entry_writes_exactly_the_required_fields_plus_the_four_optional_ones_it_knows(app):
     written = set().union(*(set(build(app, kind)) for kind in ENTRY_KINDS))
-    assert written == app.Entry.__required_keys__ | {"mode", "cache", "interactions"}
+    assert written == app.Entry.__required_keys__ | {"mode", "cache", "code", "interactions"}
     for kind in ENTRY_KINDS:
         assert app.Entry.__required_keys__ <= set(build(app, kind)) <= set(app.Entry.__annotations__)
 
 
-def test_mode_cache_and_interactions_are_only_in_the_entry_when_given(app):
+def test_mode_cache_code_and_interactions_are_only_in_the_entry_when_given(app):
     plain = app.new_entry(**ARGS, name="batches/x", provider=PROVIDER_GEMINI)
-    assert not {"mode", "cache", "interactions"} & set(plain)
+    assert not {"mode", "cache", "code", "interactions"} & set(plain)
     assert build(app, "claude", cache=False)["cache"] is False  # auch False ist eine Angabe: Der Eintrag nennt sie
     assert build(app, "claude", cache=True)["cache"] is True
+    assert build(app, "claude", code=False)["code"] is False  # Code-Ausführung (Issue #43), wie der Cache
+    assert build(app, "claude", code=True)["code"] is True
+    assert "code" not in build(app, "claude", code=None)
 
 
 def test_an_entry_without_files_has_pdf_none_and_an_empty_list(app):

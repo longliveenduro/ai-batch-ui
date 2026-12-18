@@ -48,7 +48,7 @@ WAYS = {
     "openai": dict(provider=PROVIDER_OPENAI, background=False, fake=FakeOpenAI, kind="openai",
                    name=r"batch_fake000001", extras={}),
     "claude": dict(provider=PROVIDER_CLAUDE, background=False, fake=FakeClaude, kind="claude",
-                   name=r"msgbatch_fake000001", extras={"cache": False}),
+                   name=r"msgbatch_fake000001", extras={"cache": False, "code": False}),
 }
 
 

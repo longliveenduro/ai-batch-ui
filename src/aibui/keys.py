@@ -30,6 +30,7 @@ MODEL_CLAUDE = "model_claude"
 EFFORT_CLAUDE = "effort_claude"
 MAX_CLAUDE = "max_claude"
 CACHE_CLAUDE = "cache_claude"
+CODE_CLAUDE = "code_claude"
 
 # Tab „Jobs und Ergebnisse“
 JOBS_SEARCH = "jobs_search"
@@ -113,6 +114,11 @@ def history_key(name: str, row_key: str) -> str:
 
 def talk_key(name: str, row_key: str) -> str:
     return f"talk:{name}:{row_key}"
+
+
+def file_key(name: str, row_key: str, n: int) -> str:
+    """Knopf zum Herunterladen der n-ten erzeugten Datei einer Zeile (Issue #43)."""
+    return f"file:{name}:{row_key}:{n}"
 
 
 # Namensfeld je Art des Eintrags (label_kind eines Anbieters, bei Gemini auch mit dem Hintergrund-Modus)

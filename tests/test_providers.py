@@ -43,17 +43,18 @@ from helpers import (
 ui = pytest.mark.ui
 ORDER = [PROVIDER_GEMINI, PROVIDER_OPENAI, PROVIDER_CLAUDE]  # Reihenfolge der Auswahl in der Seitenleiste
 # Felder, die nur Anbieter mit dem Merkmal setzen: Der Hintergrund-Modus (samt Vergleichshinweis) hat nur Gemini, das
-# Cache-Kästchen und das Schreiben in den Cache nur Claude, Endungen, die er trotz passender Art ablehnt, nur Claude,
+# Cache-Kästchen, das Schreiben in den Cache und die Code-Ausführung nur Claude, Endungen, die er trotz passender Art
+# ablehnt, nur Claude,
 # eigene Zusätze zu Preisen und Kosten nur wo etwas anders ist, und die Namen erzeugt nur Gemini. Der Test
 # „…come_together“ prüft, dass die des Hintergrund-Modus zusammen gesetzt sind oder zusammen fehlen.
-OPTIONAL = {"max_background", "background_caption", "comparison_note", "batch_window", "cache", "cache_writes",
-            "costs_help", "costs_note", "excluded", "creates_names"}
+OPTIONAL = {"max_background", "background_caption", "comparison_note", "batch_window", "cache", "code",
+            "cache_writes", "costs_help", "costs_note", "excluded", "creates_names"}
 # Schlüssel der Oberfläche, die kein Anbieter belegen darf
 RESERVED = {"provider", "view", "sel", "label_", "jobs_search"}
 
 
 def text_fields(spec):
-    """Alle Textfelder eines Eintrags samt der verschachtelten (MaxOut, CacheField, ExcludedFiles): (Pfad, Wert)."""
+    """Alle Textfelder eines Eintrags samt der verschachtelten (MaxOut, CheckField, ExcludedFiles): (Pfad, Wert)."""
     for field in dataclasses.fields(spec):
         value = getattr(spec, field.name)
         if dataclasses.is_dataclass(value):
@@ -100,6 +101,7 @@ def test_the_optional_fields_come_together_or_not_at_all(app):
     # die Merkmale, die die README nennt: Hintergrund-Modus nur Gemini, Prompt-Cache und Cache-Schreiben nur Claude
     assert [n for n, s in app.PROVIDERS.items() if s.has_background] == [PROVIDER_GEMINI]
     assert [n for n, s in app.PROVIDERS.items() if s.cache] == [PROVIDER_CLAUDE]
+    assert [n for n, s in app.PROVIDERS.items() if s.code] == [PROVIDER_CLAUDE]  # erzeugte Dateien (Issue #43)
     assert [n for n, s in app.PROVIDERS.items() if s.cache_writes] == [PROVIDER_CLAUDE]
 
 
@@ -168,12 +170,13 @@ def test_form_keys_are_the_common_ones_followed_by_those_of_every_provider(app):
     # dieselben Schlüssel wie vor Schritt 1 (config.FORM_KEYS), nur aus der Beschreibung abgeleitet
     assert set(app.FORM_KEYS) == {
         "model_gemini", "model_openai", "model_claude", "mode", "system", "raw", "think", "effort", "effort_claude",
-        "max_batch", "max_bg", "max_openai", "max_claude", "cache_claude", "auto_name", "name_model", "name_think"}
+        "max_batch", "max_bg", "max_openai", "max_claude", "cache_claude", "code_claude", "auto_name", "name_model",
+        "name_think"}
 
 
 def test_form_keys_of_a_provider_list_every_field_it_shows(app):
     spec = app.PROVIDERS[PROVIDER_CLAUDE]
-    assert spec.form_keys() == ("model_claude", "effort_claude", "max_claude", "cache_claude")
+    assert spec.form_keys() == ("model_claude", "effort_claude", "max_claude", "cache_claude", "code_claude")
     assert app.PROVIDERS[PROVIDER_GEMINI].form_keys() == ("model_gemini", "think", "max_batch", "max_bg")
     assert app.PROVIDERS[PROVIDER_OPENAI].form_keys() == ("model_openai", "effort", "max_openai")
 
@@ -277,6 +280,10 @@ def test_every_widget_of_the_form_shows_what_the_description_of_its_provider_say
     if spec.cache:
         box = at.checkbox(key=spec.cache.key)
         assert (box.label, box.help) == (spec.cache.label, spec.cache.help)
+    assert [w.key for w in at.checkbox if w.key == "code_claude"] == (["code_claude"] if spec.code else [])
+    if spec.code:
+        box = at.checkbox(key=spec.code.key)
+        assert (box.label, box.help) == (spec.code.label, spec.code.help)
 
 
 @ui

@@ -1,4 +1,5 @@
-"""Claude (nur Batch, Message Batches API): Dateien hochladen, Batch starten, Ergebnisse lesen."""
+"""Claude (nur Batch, Message Batches API): Dateien hochladen, Batch starten, Ergebnisse lesen und die Dateien
+sichern, die Claude mit der Code-Ausführung erzeugt hat (Issue #43)."""
 import json
 import logging
 import re
@@ -7,11 +8,19 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
 from pathlib import PurePath
 
-from .config import CLAUDE_CACHE_TTL, CLAUDE_FILE_MIN_LEFT, CLAUDE_FILE_TTL, CLAUDE_FILES_DB, DATA_DIR
+from .artifacts import save_artifact, saved_artifact
+from .config import (
+    CLAUDE_CACHE_TTL,
+    CLAUDE_CODE_TOOL,
+    CLAUDE_FILE_MIN_LEFT,
+    CLAUDE_FILE_TTL,
+    CLAUDE_FILES_DB,
+    DATA_DIR,
+)
 from .filemap import FileMap, content_key
 from .files import PDF_MIME, file_info
 from .logs import error_text, size_text
-from .records import Entry, Row, keyed_prompts, new_row, token_count
+from .records import Entry, Row, RowFile, keyed_prompts, new_row, token_count
 from .rows import as_dict, pick, sort_rows
 
 log = logging.getLogger(__name__)
@@ -106,11 +115,11 @@ def claude_file_part(f):
     return {"type": kind, "source": {"type": "file", "file_id": f.id}}
 
 
-def claude_request(model, files, prompt, system, effort, max_out, cache=False):
+def claude_request(model, files, prompt, system, effort, max_out, cache=False, code=False):
     """Rumpf (params) einer Messages-Anfrage für einen Prompt. Die Dateien stehen ganz vorn, immer in derselben
     Reihenfolge: Sie bilden mit der Systemanweisung den Prefix, den alle Prompts teilen. Mit cache trägt die letzte
-    Datei die Marke für den Prompt-Cache (ohne Dateien gibt es nichts zu cachen). Ohne Denktiefe („Standard“)
-    entscheidet das Modell."""
+    Datei die Marke für den Prompt-Cache (ohne Dateien gibt es nichts zu cachen). Mit code bekommt Claude das Werkzeug
+    Code-Ausführung (Issue #43) und kann Dateien erzeugen. Ohne Denktiefe („Standard“) entscheidet das Modell."""
     parts = [claude_file_part(f) for f in files]
     if cache and parts:
         parts[-1]["cache_control"] = {"type": "ephemeral", "ttl": CLAUDE_CACHE_TTL}
@@ -120,15 +129,18 @@ def claude_request(model, files, prompt, system, effort, max_out, cache=False):
         params["system"] = system
     if effort != "Standard":
         params["output_config"] = {"effort": effort}
+    if code:
+        params["tools"] = [dict(CLAUDE_CODE_TOOL)]
     return params
 
 
-def start_claude_batch(client, model, files, prompts, system, effort, max_out, cache=False):
+def start_claude_batch(client, model, files, prompts, system, effort, max_out, cache=False, code=False):
     """Anfragen bauen (je Prompt eine), zur Kontrolle als JSONL ablegen und den Batch anlegen. Gibt (Batch-ID, Prompts
     je Schlüssel) zurück. Die Message Batches API kennt keinen Namen für den Batch, der Name bleibt lokal."""
     requests, keyed = [], keyed_prompts(prompts)
     for key, p in keyed.items():
-        requests.append({"custom_id": key, "params": claude_request(model, files, p, system, effort, max_out, cache)})
+        params = claude_request(model, files, p, system, effort, max_out, cache, code)
+        requests.append({"custom_id": key, "params": params})
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     path = DATA_DIR / f"requests_claude_{int(time.time())}.jsonl"
     path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in requests), "utf-8")
@@ -166,8 +178,31 @@ def claude_finish(kind: str | None, stop: str | None) -> str:
 
 
 def claude_text(message) -> str:
-    """Der Text einer Claude-Antwort: alle Textblöcke in der Reihenfolge der Antwort, ohne Denkblöcke."""
-    return "".join(b.get("text", "") for b in message.get("content") or [] if b.get("type") == "text")
+    """Der Text einer Claude-Antwort: alle Textblöcke in der Reihenfolge der Antwort, ohne Denkblöcke. Steht zwischen
+    zwei Textblöcken ein Werkzeugaufruf oder sein Ergebnis (server_tool_use, bash_code_execution_tool_result …, Issue
+    #43), trennt sie eine Leerzeile, sonst klebte „Ich erstelle die Datei.“ an „Fertig.“. Denkblöcke trennen nicht."""
+    texts, gap = [], ""
+    for b in message.get("content") or []:
+        kind = b.get("type") or ""
+        if kind == "text":
+            texts.append(gap + b.get("text", ""))
+            gap = ""
+        elif "tool" in kind and texts:
+            gap = "\n\n"
+    return "".join(texts)
+
+
+def claude_file_ids(message) -> list[str]:
+    """Die IDs der Dateien, die Claude mit der Code-Ausführung erzeugt hat (Issue #43), in der Reihenfolge der Antwort
+    und ohne doppelte. Jeder Aufruf der Sandbox meldet in seinem Ergebnis (bash_code_execution_tool_result, darin
+    bash_code_execution_result) einen Eintrag je Datei, die er in $OUTPUT_DIR ließ. Statt eines Ergebnisses kann ein
+    Fehler dastehen: Er hat keine Dateien, und seinen Text nennt die Antwort selbst."""
+    ids = []
+    for block in message.get("content") or []:
+        if block.get("type") == "bash_code_execution_tool_result":
+            outputs = (block.get("content") or {}).get("content") or []
+            ids += [out.get("file_id") for out in outputs]
+    return list(dict.fromkeys(filter(None, ids)))
 
 
 def claude_row_error(result, message, text: str, finish: str) -> str | None:
@@ -221,19 +256,46 @@ def parse_claude_line(o, prompts) -> Row:
         cached=cached,
         think=think,
         out=out,
+        files=[{"id": file_id} for file_id in claude_file_ids(message)],
     )
+
+
+def download_claude_file(client, entry_name: str, row_key: str, file_id: str) -> RowFile:
+    """Eine erzeugte Datei aus der Files API holen und lokal sichern (artifacts.py). Was schon gesichert ist, fasst der
+    Aufruf nicht an: Anthropic muss es nicht noch einmal liefern. Scheitert das Holen (Datei bei Anthropic gelöscht,
+    Netz, Platte), kommt statt der Datei ein Eintrag mit dem Grund zurück und der Fehler ins Protokoll: Die Antwort ist
+    mehr wert als ein Abbruch des ganzen Abrufs, und der nächste Abruf versucht es wieder."""
+    saved = saved_artifact(entry_name, row_key, file_id)
+    if saved:
+        return saved
+    try:
+        name = client.files.retrieve_metadata(file_id).filename
+        return save_artifact(entry_name, row_key, file_id, name, client.files.download(file_id).read())
+    except Exception as e:
+        log.warning("Claude: Die erzeugte Datei %s (%s) ließ sich nicht holen: %s", file_id, row_key, error_text(e))
+        return {"id": file_id, "error": error_text(e)}
+
+
+def save_claude_files(client, name: str, rows: list[Row]) -> None:
+    """Die erzeugten Dateien aller Zeilen sichern: Aus dem {"id": …} des Zeilenlesers wird je Datei das RowFile mit
+    Name, Pfad und Größe, oder mit dem Grund, warum es fehlt. name ist der Name des Eintrags (die Batch-ID)."""
+    for r in rows:
+        if "files" in r:
+            r["files"] = [download_claude_file(client, name, r["key"], f["id"]) for f in r["files"]]
 
 
 def fetch_claude_batch(client, j: Entry):
     """Stand eines Claude-Batches als (Status, Zeilen, Fehlertext, Modell). Erst wenn er endet (processing_status
     ended), werden die Ergebnisse geladen: Sie enthalten je Anfrage die Antwort, den Fehler oder den Hinweis auf Abbruch
     oder Ablauf. Die Message Batches API kennt keinen Fehler für den ganzen Batch, darum bleibt der Fehlertext leer. Das
-    Modell steht erst in den Antworten."""
+    Modell steht erst in den Antworten. Mit den Ergebnissen werden die erzeugten Dateien (Issue #43) in data/artifacts/
+    gesichert."""
     b = client.messages.batches.retrieve(j["name"])
     rows = None
     if b.processing_status == "ended":
         rows = sort_rows([parse_claude_line(as_dict(x), j["prompts"])
                           for x in client.messages.batches.results(j["name"])]) or None
+        save_claude_files(client, j["name"], rows or [])
     model = next((r["model"] for r in rows or [] if r["model"] != "unbekannt"), None)
     return b.processing_status, rows, None, model
 

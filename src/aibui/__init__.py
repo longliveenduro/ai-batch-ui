@@ -12,12 +12,13 @@ Ein Modul importiert nur Module, die in dieser Liste über ihm stehen. So bleibt
                    Dateien in data/: read_json(), write_json() und set_aside() (Issue #58 und #111)
     filemap        Zuordnung hochgeladener Dateien je Anbieter in data/ (Issue #58): Hash des Inhalts -> Datei-ID,
                    beschädigte Datei sichern, atomar schreiben
+    artifacts      Erzeugte Dateien eines Modells (Issue #43): in data/artifacts/ sichern, wiederfinden, löschen
     rows           Ergebniszeilen: Parser für Gemini, Sortierung
     drive          Google Drive
     gemini         Gemini: Client, Dateien hochladen, Batch starten, Ergebnisse lesen, abbrechen
     background     Gemini: Hintergrund-Modus (Interactions API, Long Decode), starten, abfragen, abbrechen
     openai_batch   OpenAI: Client, Dateien hochladen, Batch starten, Ergebnisse lesen, abbrechen
-    claude_batch   Claude: Client, Dateien hochladen, Batch starten, Ergebnisse lesen, abbrechen
+    claude_batch   Claude: Client, Dateien hochladen, Batch starten, Ergebnisse lesen, erzeugte Dateien holen, abbrechen
     providers      Anbieter: Beschreibung je Anbieter (PROVIDERS, Issue #62, #86 und #87), Client, Dateien prüfen und
                    hochladen, Betriebsart eines Eintrags, Status holen und sichern, abbrechen
     models         Modelltabelle (Issue #64): je Modell Anbieter, Preise, Denktiefen und Kennzeichen „bestes Modell“

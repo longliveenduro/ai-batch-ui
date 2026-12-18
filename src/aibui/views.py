@@ -12,13 +12,14 @@ from datetime import datetime
 import streamlit as st
 
 from . import keys
+from .artifacts import artifact_file
 from .config import MAX_POLL_ERRORS, POLL_SECONDS, TALK_NEW
 from .copy_button import copy_button
 from .costs import costs_note, no_price_text, row_cost_text, run_cost_text, run_costs
 from .efforts import STANDARD, effort_choices, effort_note
 from .export import results_markdown
 from .forms import continue_conversation
-from .logs import error_text
+from .logs import error_text, size_text
 from .models import EFFORTS_AS_OF
 from .naming import file_stem
 from .polling import is_fatal, poll_outcome
@@ -32,7 +33,7 @@ from .pricing import (
     model_costs,
 )
 from .providers import batch_info, cancel_batch, entry_mode, entry_provider, entry_spec, is_done, refresh
-from .records import Entry, Row
+from .records import Entry, Row, RowFile
 from .talk import conversation_text, entry_group, history_turns, parse_conversation, short_prompt
 
 log = logging.getLogger(__name__)
@@ -199,9 +200,30 @@ def _row_caption(r: Row, fin, costs):
             + (f", Dauer {secs} s" if secs is not None else ""))
 
 
+def _missing_file_text(f: RowFile) -> str:
+    """Die Warnung für eine erzeugte Datei, die sich nicht sichern ließ oder nicht mehr da ist: mit dem Grund, wenn
+    das Holen scheiterte."""
+    reason = f.get("error") or "Sie fehlt in data/artifacts/."
+    return (f"Die erzeugte Datei „{f.get('name') or f['id']}“ ist nicht verfügbar: {reason} "
+            "„Status prüfen / Ergebnisse laden“ versucht es erneut.")
+
+
+def _show_files(j: Entry, r: Row):
+    """Unter der Antwort: die Dateien, die das Modell erzeugt hat (Issue #43), je Datei ein Knopf zum Herunterladen. Die
+    Datei wird erst beim Klick gelesen, sonst läge sie bei jedem Lauf im Speicher."""
+    for n, f in enumerate(r.get("files") or []):
+        path = artifact_file(f)
+        if path:
+            st.download_button(f"{path.name} herunterladen ({size_text(path.stat().st_size).replace('.', ',')})",
+                               path.read_bytes, file_name=path.name, on_click="ignore",
+                               key=keys.file_key(j["name"], r["key"], n))
+        else:
+            st.warning(_missing_file_text(f))
+
+
 def _show_row(j: Entry, rows: list[Row], r: Row, costs, spec, mode):
-    """Der Inhalt einer Zeile im Aufklappfeld: Prompt auf Wunsch, Kopierknopf, Antwort oder Fehler, Hinweis zum Ende,
-    Token und Kosten, Rohdaten der Nutzung, Werkzeuge zum Gespräch."""
+    """Der Inhalt einer Zeile im Aufklappfeld: Prompt auf Wunsch, Kopierknopf, Antwort oder Fehler, erzeugte Dateien,
+    Hinweis zum Ende, Token und Kosten, Rohdaten der Nutzung, Werkzeuge zum Gespräch."""
     with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
         show_full = st.toggle("Prompt im Wortlaut", key=keys.prompt_key(j["name"], r["key"]),
                               help="Zeigt den vollständigen Prompt, so wie er gesendet wurde.")
@@ -213,6 +235,7 @@ def _show_row(j: Entry, rows: list[Row], r: Row, costs, spec, mode):
         st.markdown(r["text"])
     else:
         st.error(str(r["error"]))
+    _show_files(j, r)
     fin = r.get("finish")
     _finish_notes(fin, spec, mode)
     st.caption(_row_caption(r, fin, costs))
