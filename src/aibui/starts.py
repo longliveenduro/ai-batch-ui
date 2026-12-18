@@ -108,13 +108,9 @@ def _flag(field, value: bool) -> bool | None:
     return value if field else None
 
 
-def run_start(client, rt, request: StartRequest, progress: Callable[[str], None]) -> StartResult:
-    """Die Anfrage starten und ihren Eintrag vorn im Verlauf speichern. Vor jedem Schritt, der dauern kann, ruft sie
-    progress(text) auf (die Schritte stehen oben im Kopf des Moduls). client ist der Client des Anbieters, rt die
-    Laufzeit mit der Sperre rt.lock für den Verlauf. Ein Fehler kommt unverändert beim Aufrufer an."""
-    spec = PROVIDERS[request.provider]
-    if request.background and not spec.has_background:
-        raise ValueError(f"Den Modus „Hintergrund“ gibt es nur bei {background_providers()}.")
+def _upload_files(client, request: StartRequest, progress: Callable[[str], None]):
+    """Lädt optional Drive-PDFs, entfernt inhaltliche Duplikate und lädt alle Dateien zum Anbieter hoch. Gibt
+    (Dateinamen, hochgeladene Objekte) zurück."""
     files = list(request.uploads)
     if request.drive_refs:
         progress("Lade PDFs aus Google Drive …")
@@ -124,12 +120,27 @@ def run_start(client, rt, request: StartRequest, progress: Callable[[str], None]
     for k, (name, data) in enumerate(unique, 1):
         progress(f"Lade Datei {k} von {len(unique)} zu {request.provider} hoch …")
         uploaded.append(upload_to_provider(request.provider, client, name, data))
+    return names, uploaded
+
+
+def _resolve_label(request: StartRequest, progress: Callable[[str], None]):
+    """Bestimmt den Namen des Eintrags (eingetippt, automatisch per Modell oder Standardname)."""
     naming = request.naming
     if naming.auto and not request.label.strip():
         progress("Erzeuge den Namen …")
-    title, generated, name_error = choose_label(request.label, label_kind(request.provider, request.background),
-                                                request.prompts, naming.get_client, naming.model, naming.think,
-                                                naming.auto)
+    return choose_label(request.label, label_kind(request.provider, request.background), request.prompts,
+                        naming.get_client, naming.model, naming.think, naming.auto)
+
+
+def run_start(client, rt, request: StartRequest, progress: Callable[[str], None]) -> StartResult:
+    """Die Anfrage starten und ihren Eintrag vorn im Verlauf speichern. Vor jedem Schritt, der dauern kann, ruft sie
+    progress(text) auf (die Schritte stehen oben im Kopf des Moduls). client ist der Client des Anbieters, rt die
+    Laufzeit mit der Sperre rt.lock für den Verlauf. Ein Fehler kommt unverändert beim Aufrufer an."""
+    spec = PROVIDERS[request.provider]
+    if request.background and not spec.has_background:
+        raise ValueError(f"Den Modus „Hintergrund“ gibt es nur bei {background_providers()}.")
+    names, uploaded = _upload_files(client, request, progress)
+    title, generated, name_error = _resolve_label(request, progress)
     progress("Starte …")
     launched = start_at_provider(client, request, uploaded, title)
     entry = new_entry(name=launched.name, provider=request.provider, label=title, model=request.model, names=names,
