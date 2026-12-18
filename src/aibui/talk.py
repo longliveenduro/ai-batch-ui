@@ -30,30 +30,44 @@ def conversation_text(turns, new_prompt=""):
     return "\n".join(lines + ["", TALK_END, "", TALK_NEW, new_prompt])
 
 
-def parse_conversation(text):
-    """Gegenstück zu conversation_text(): ([(Prompt, Antwort), …], neuer Prompt), wenn text einen Gesprächsverlauf
-    enthält, sonst ([], text). Ist der Aufbau durcheinander (z. B. von Hand bearbeitet), gilt text als gewöhnlicher
-    Prompt."""
-    after = {"begin": ("mine",), "mine": ("yours",), "yours": ("mine", "end"), "end": ("new",)}
-    turns, prompt, state, pos, end = [], "", None, 0, None
-    for m in TALK_MARK.finditer(text):
+_AFTER = {"begin": ("mine",), "mine": ("yours",), "yours": ("mine", "end")}
+
+
+def _read_turns(text, marks, pos):
+    """Liest hinter der Marke „begin“ abwechselnd Prompt („mine“) und Antwort („yours“) bis „end“. Gibt (Runden,
+    Position hinter „end“) zurück oder None, wenn die Reihenfolge nicht stimmt oder „end“ fehlt."""
+    turns, prompt, state = [], "", "begin"
+    for m in marks:
         kind, chunk = m.lastgroup, text[pos:m.start()].strip()
-        if state is None:
-            if kind != "begin":  # vor dem Beginn steht nur die Einleitung
-                continue
-        elif kind not in after.get(state, ()):
-            return [], text
+        if not kind or kind not in _AFTER[state]:
+            return None
         if state == "mine":
             prompt = chunk
         elif state == "yours":
             turns.append((prompt, chunk))
         state, pos = kind, m.end()
         if kind == "end":
-            end = pos
-        elif kind == "new":
-            return turns, text[pos:].strip()
-    if turns and end is not None:  # Marke für den neuen Prompt gelöscht: der Rest zählt als neuer Prompt
+            return turns, pos
+    return None
+
+
+def parse_conversation(text):
+    """Gegenstück zu conversation_text(): ([(Prompt, Antwort), …], neuer Prompt), wenn text einen Gesprächsverlauf
+    enthält, sonst ([], text). Ist der Aufbau durcheinander (z. B. von Hand bearbeitet), gilt text als gewöhnlicher
+    Prompt."""
+    marks = TALK_MARK.finditer(text)
+    begin = next((m for m in marks if m.lastgroup == "begin"), None)
+    if begin is None:
+        return [], text
+    parsed = _read_turns(text, marks, begin.end())
+    if parsed is None:
+        return [], text
+    turns, end = parsed
+    following = next(marks, None)
+    if following is None:  # Marke für den neuen Prompt gelöscht: der Rest zählt als neuer Prompt
         return turns, text[end:].strip()
+    if following.lastgroup == "new":
+        return turns, text[following.end():].strip()
     return [], text
 
 

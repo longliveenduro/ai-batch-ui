@@ -330,14 +330,9 @@ def _show_job_status(j: Entry, info, polling, stopped):
         st.error(info["error"])
 
 
-def job_panel(client, j: Entry, polling):
-    """Status und Ergebnisse. Mit polling=True prüft das Fragment alle POLL_SECONDS Sekunden neu."""
-    if st.toggle("Gesendete Anfrage im Detail", key=keys.detail_key(j["name"]),
-                 help=("Dateien, Systemanweisung und jeden Prompt im Wortlaut, "
-                       "auch solange noch keine Ergebnisse da sind.")):
-        request_details(j)
-    if entry_mode(j) == "sync":
-        return legacy_sync_panel(j)
+def _job_actions(client, j: Entry) -> bool:
+    """Knöpfe „Status prüfen“ und „Batch/Läufe abbrechen“ samt Hinweis bei fehlendem API-Key. Gibt zurück, ob manuell
+    geprüft werden soll."""
     name = j["name"]
     cancel_label = "Läufe abbrechen" if entry_mode(j) == "background" else "Batch abbrechen"
     if client is None:  # der API-Key des Anbieters dieses Eintrags fehlt
@@ -346,10 +341,29 @@ def job_panel(client, j: Entry, polling):
     b1, b2, _ = st.columns([1, 1, 3])
     manual = b1.button("Status prüfen / Ergebnisse laden", key=keys.check_key(name), disabled=client is None)
     _cancel_button(b2, client, j, cancel_label)
+    return manual
+
+
+def _should_stop_polling(j: Entry, info, polling, stopped) -> bool:
+    """Ob die automatische Prüfung jetzt endet (fertig beim Anbieter oder nach zu vielen Fehlern aufgegeben)."""
+    if not polling:
+        return False
+    return bool(info and is_done(j, info["state"])) or stopped
+
+
+def job_panel(client, j: Entry, polling):
+    """Status und Ergebnisse. Mit polling=True prüft das Fragment alle POLL_SECONDS Sekunden neu."""
+    if st.toggle("Gesendete Anfrage im Detail", key=keys.detail_key(j["name"]),
+                 help=("Dateien, Systemanweisung und jeden Prompt im Wortlaut, "
+                       "auch solange noch keine Ergebnisse da sind.")):
+        request_details(j)
+    if entry_mode(j) == "sync":
+        return legacy_sync_panel(j)
+    manual = _job_actions(client, j)
     _poll_entry(client, j, manual or polling)
     info = batch_info(j)
-    stopped = st.session_state.get(keys.error_count_key(name), 0) >= MAX_POLL_ERRORS
-    if polling and ((info and is_done(j, info["state"])) or stopped):
+    stopped = st.session_state.get(keys.error_count_key(j["name"]), 0) >= MAX_POLL_ERRORS
+    if _should_stop_polling(j, info, polling, stopped):
         st.rerun()  # fertig oder aufgegeben: ein kompletter Rerun beendet die automatische Prüfung
     _show_job_status(j, info, polling, stopped)
     if info:
