@@ -74,6 +74,11 @@ CLAUDE_CACHE_TTL = "1h"    # Lebensdauer der Cache-Marke: Ein Batch braucht oft 
 # Dateien in $OUTPUT_DIR ab, die die Files API ausliefert. Es braucht keinen Beta-Header und läuft auch im Batch. Die
 # Fassung 20250825 genügt (die neueren fügen Zustand über Anfragen hinweg und Werkzeugaufrufe aus der Sandbox hinzu).
 CLAUDE_CODE_TOOL = {"type": "code_execution_20250825", "name": "code_execution"}
+# Werkzeug „Code-Ausführung“ bei Gemini (Issue #124): Das Modell führt Python in einer Sandbox aus und liefert Diagramme
+# (nur Matplotlib) als Bild in der Antwort. Der Batch (generateContent) und der Hintergrund-Modus (Interactions API)
+# nennen es verschieden. Ob die Batch API das Werkzeug annimmt, nennt die Doku nicht (am echten Dienst zu prüfen).
+GEMINI_CODE_TOOL = {"code_execution": {}}
+GEMINI_INTERACTION_CODE_TOOL = {"type": "code_execution"}
 # Namen der Einträge: Ist das Feld „Name“ leer, erzeugt ein kleines, günstiges Gemini-Modell den Namen aus dem Prompt
 # (wie die Titel im Verlauf eines Chatbots). Modell und Denktiefe sind in der Seitenleiste änderbar.
 DEFAULT_NAME_MODEL = "gemini-3.5-flash-lite"  # das schnellste, günstigste Modell der Gemini-3.5-Familie

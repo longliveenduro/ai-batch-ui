@@ -46,9 +46,9 @@ class NamingSettings:
 class StartRequest:
     """Eine Anfrage, wie die Oberfläche sie aus ihren Widgets sammelt. uploads sind die hochgeladenen Dateien als (Name,
     Inhalt), drive_refs die Drive-Dateien (IDs), die nach ihnen geladen werden. background ist der Modus „Hintergrund“
-    (nur Gemini). think ist die Denktiefe des Anbieters („Standard“ sendet nichts), cache und code (Code-Ausführung,
-    Issue #43) gelten nur bei Claude. label ist der eingetippte Name, leer heißt: erzeugen oder Standardname (siehe
-    NamingSettings)."""
+    (nur Gemini). think ist die Denktiefe des Anbieters („Standard“ sendet nichts), cache gilt nur bei Claude, code
+    (Code-Ausführung, Issue #43 und #124) bei Claude und Gemini. label ist der eingetippte Name, leer heißt: erzeugen
+    oder Standardname (siehe NamingSettings)."""
     provider: str
     model: str
     prompts: Sequence[str]
@@ -98,7 +98,7 @@ def start_at_provider(client, request, files, title) -> Launched:
     führen (Claude kennt keinen)."""
     if request.background:
         return Launched(*start_background(client, request.model, files, request.prompts, request.system, request.think,
-                                          request.max_out))
+                                          request.max_out, request.code))
     return Launched(*PROVIDERS[request.provider].start(client, request, files, title))
 
 

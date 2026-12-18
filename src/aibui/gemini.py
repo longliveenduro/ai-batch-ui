@@ -3,17 +3,25 @@ import io
 import json
 import logging
 import time
+from functools import partial
 from typing import Any
 
 from google import genai
 from google.genai import types
 
-from .config import DATA_DIR, FILE_POLL_SECONDS, FILE_PROCESSING_SECONDS, FILES_DB, GEMINI_TIMEOUT_MS
+from .config import (
+    DATA_DIR,
+    FILE_POLL_SECONDS,
+    FILE_PROCESSING_SECONDS,
+    FILES_DB,
+    GEMINI_CODE_TOOL,
+    GEMINI_TIMEOUT_MS,
+)
 from .filemap import FileMap, content_key
 from .files import file_info, file_mime
 from .logs import error_text, size_text
 from .records import Entry, keyed_prompts
-from .rows import parse_results
+from .rows import parse_line, parse_results
 
 log = logging.getLogger(__name__)
 
@@ -86,7 +94,9 @@ def batch_part(f):
     return {"file_data": {"mime_type": file_mime(f), "file_uri": f.uri}}
 
 
-def start_batch(client, model, files, prompts, system, think, max_out, label):
+def start_batch(client, model, files, prompts, system, think, max_out, label, code=False):
+    """Anfragen bauen (je Prompt eine), zur Kontrolle als JSONL ablegen und den Batch anlegen. Mit code bekommt jede
+    Anfrage das Werkzeug Code-Ausführung (Issue #124): Gemini kann dann Diagramme als Bild liefern."""
     gen: dict[str, Any] = {"max_output_tokens": int(max_out)}
     if think != "Standard":
         gen["thinking_config"] = {"thinking_level": think}
@@ -98,6 +108,8 @@ def start_batch(client, model, files, prompts, system, think, max_out, label):
         req = {"contents": [{"role": "user", "parts": parts}], "generation_config": gen}
         if system:
             req["system_instruction"] = {"parts": [{"text": system}]}
+        if code:
+            req["tools"] = [dict(GEMINI_CODE_TOOL)]
         lines.append(json.dumps({"key": key, "request": req}, ensure_ascii=False))
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     path = DATA_DIR / f"requests_{int(time.time())}.jsonl"
@@ -111,11 +123,13 @@ def start_batch(client, model, files, prompts, system, think, max_out, label):
 
 def fetch_gemini_batch(client, j: Entry):
     """Stand eines Gemini-Batches als (Status, Zeilen, Fehlertext, Modell), wie bei OpenAI und Claude. Erst wenn er
-    erfolgreich endet, werden die Ergebnisse aus der Ausgabedatei geladen."""
+    erfolgreich endet, werden die Ergebnisse aus der Ausgabedatei geladen. Dabei sichert parse_line() die Bilder der
+    Code-Ausführung (Issue #124) unter dem Namen des Eintrags in data/artifacts/."""
     job = client.batches.get(name=j["name"])
     state, rows = job.state.name, None
     if state == "JOB_STATE_SUCCEEDED" and job.dest and job.dest.file_name:
-        rows = parse_results(client.files.download(file=job.dest.file_name), j["prompts"])
+        rows = parse_results(client.files.download(file=job.dest.file_name), j["prompts"],
+                             partial(parse_line, entry_name=j["name"]))
     return state, rows, (str(job.error) if job.error else None), job.model
 
 

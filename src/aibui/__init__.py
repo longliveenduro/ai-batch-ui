@@ -13,6 +13,7 @@ Ein Modul importiert nur Module, die in dieser Liste über ihm stehen. So bleibt
     filemap        Zuordnung hochgeladener Dateien je Anbieter in data/ (Issue #58): Hash des Inhalts -> Datei-ID,
                    beschädigte Datei sichern, atomar schreiben
     artifacts      Erzeugte Dateien eines Modells (Issue #43): in data/artifacts/ sichern, wiederfinden, löschen
+    gemini_images  Bilder aus Antworten von Gemini (Issue #124): Code-Ausführung, Base64 -> data/artifacts/
     rows           Ergebniszeilen: Parser für Gemini, Sortierung
     drive          Google Drive
     gemini         Gemini: Client, Dateien hochladen, Batch starten, Ergebnisse lesen, abbrechen

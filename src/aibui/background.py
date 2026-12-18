@@ -8,7 +8,7 @@ import time
 import uuid
 from datetime import datetime
 
-from .config import BG_RUNNING
+from .config import BG_RUNNING, GEMINI_INTERACTION_CODE_TOOL
 from .files import file_mime, mime_kind
 from .logs import error_text
 from .records import Entry, Row, keyed_prompts
@@ -35,9 +35,10 @@ def input_part(f):
     return {"type": mime_kind(mime), "uri": f.uri, "mime_type": mime}
 
 
-def interaction_request(model, files, prompt, system, think, max_out):
+def interaction_request(model, files, prompt, system, think, max_out, code=False):
     """Anfrage für client.interactions.create(). Die Dateien stehen ganz vorn, immer in derselben Reihenfolge (gleicher
-    Prefix fürs Caching), dann der Prompt. background=True verlangt store=True (das ist auch der Standard)."""
+    Prefix fürs Caching), dann der Prompt. background=True verlangt store=True (das ist auch der Standard). Mit code
+    bekommt die Interaktion das Werkzeug Code-Ausführung (Issue #124)."""
     config = {"max_output_tokens": int(max_out)}
     if think != "Standard":
         config["thinking_level"] = think
@@ -50,6 +51,8 @@ def interaction_request(model, files, prompt, system, think, max_out):
     }
     if system:
         request["system_instruction"] = system
+    if code:
+        request["tools"] = [dict(GEMINI_INTERACTION_CODE_TOOL)]
     return request
 
 
@@ -79,8 +82,8 @@ def cancel_interactions(client, ids):
     return errors
 
 
-def start_background(client, model, files, prompts, system, think,
-                     max_out) -> tuple[str, dict[str, str], dict[str, str]]:
+def start_background(client, model, files, prompts, system, think, max_out,
+                     code=False) -> tuple[str, dict[str, str], dict[str, str]]:
     """Jeden Prompt als Hintergrund-Interaktion starten (alle gleichzeitig). Gibt wie die Starts der Batches zurück, was
     der Eintrag braucht: (Name des Eintrags, Prompts je Schlüssel, Interaktions-ID je Schlüssel). Den Eintrag baut und
     speichert run_start() in starts.py. Scheitert einer, werden die schon gestarteten wieder abgebrochen, damit nichts
@@ -88,7 +91,8 @@ def start_background(client, model, files, prompts, system, think,
     keyed, started = keyed_prompts(prompts), {}
     try:
         for key, prompt in keyed.items():
-            created = create_interaction(client, interaction_request(model, files, prompt, system, think, max_out))
+            request = interaction_request(model, files, prompt, system, think, max_out, code)
+            created = create_interaction(client, request)
             started[key] = created.id
             log.info("Gemini: Hintergrund-Lauf %d von %d gestartet: %s", len(started), len(keyed), created.id)
     except Exception as e:
@@ -134,6 +138,12 @@ def api_model_of(rows):
     return next((r["model"] for r in rows if r["model"] != "unbekannt"), None)
 
 
+def settled_rows(known: list[Row] | None) -> dict[str, Row]:
+    """Die beendeten Zeilen einer früheren Abfrage nach Schlüssel: Sie werden nicht erneut geladen. Ausnahme ist eine
+    Zeile mit einem Bild, das sich nicht sichern ließ (Issue #124): Sie fehlt hier, der nächste Abruf holt sie neu."""
+    return {r["key"]: r for r in known or [] if not any("error" in f for f in r.get("files") or [])}
+
+
 def fetch_background(client, j: Entry, known: list[Row] | None = None):
     """Stand eines Hintergrund-Eintrags als (state, rows, error, api_model), wie bei den Batches. Je Prompt wird die
     Interaktion abgefragt. Zeilen aus known (frühere Abfrage) sind beendet und werden nicht erneut geladen. Zeilen
@@ -141,7 +151,7 @@ def fetch_background(client, j: Entry, known: list[Row] | None = None):
     (einzelne Fehler stehen in den Zeilen), cancelled (alle abgebrochen) oder failed (alle fehlgeschlagen)."""
     # Hintergrund-Einträge haben interactions immer (new_entry() schreibt es), darum der Zugriff ohne .get()
     interactions = j["interactions"]  # pyright: ignore[reportTypedDictNotRequiredAccess]
-    rows, running = {r["key"]: r for r in known or []}, False
+    rows, running = settled_rows(known), False
     for key, interaction_id in interactions.items():
         if key in rows:
             continue
@@ -149,7 +159,7 @@ def fetch_background(client, j: Entry, known: list[Row] | None = None):
         if d.get("status") in BG_RUNNING:
             running = True
         else:
-            rows[key] = parse_interaction(d, key, j["prompts"])
+            rows[key] = parse_interaction(d, key, j["prompts"], j["name"])
     ordered = [rows[k] for k in interactions if k in rows]
     state, error = background_state(running, ordered)
     return state, ordered, error, api_model_of(ordered)
