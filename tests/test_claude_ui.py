@@ -10,7 +10,7 @@ import re
 import pytest
 
 import helpers
-from fakes import claude_errored
+from fakes import ClaudeError, claude_errored
 from helpers import (
     PROVIDER_CLAUDE,
     PROVIDER_GEMINI,
@@ -35,10 +35,28 @@ from helpers import (
 ui = pytest.mark.ui
 PDF = "application/pdf"
 CACHE = {"type": "ephemeral", "ttl": "1h"}
+CODE_TOOL = {"type": "code_execution_20250825", "name": "code_execution"}  # Issue #43
+FILE_X, FILE_Y = ("Umsatz.xlsx", b"PK" * 1024), ("Bericht.pdf", b"%PDF-1.7")  # erzeugte Dateien: 2 KB und 8 Byte
 
 
 def requests(*keys):
     return [{"custom_id": k, "params": {}} for k in keys]
+
+
+def file_buttons(at):
+    """Die Knöpfe zum Herunterladen erzeugter Dateien (nicht „Ergebnisse als Markdown“)."""
+    return [b.proto.label for b in at.get("download_button") if "herunterladen" in b.proto.label]
+
+
+def generated_files_batch(use_claude, home, **fake_args):
+    """Ein Claude-Batch mit Code-Ausführung im Verlauf, dessen erste Antwort zwei erzeugte Dateien nennt: Gibt (Eintrag,
+    Ersatzdienst) zurück. Die erste Ausführung der Oberfläche holt das Ergebnis."""
+    entry = claude_entry(code=True, prompts={"prompt-1": "Mach Dateien", "prompt-2": "Nur Text"})
+    write_history(home, [entry])
+    fake = use_claude(answers={"prompt-1": {"text": "Fertig.", "files": ["file_x", "file_y"]}},
+                      generated={"file_x": FILE_X, "file_y": FILE_Y}, **fake_args)
+    fake.batch_requests = requests("prompt-1", "prompt-2")
+    return entry, fake
 
 
 # ---------- Oberfläche: Anbieter und Formular ----------
@@ -275,6 +293,154 @@ def test_without_the_prompt_cache_option_no_request_carries_a_marker(use_claude,
     at.run()  # beide Tabs werden gezeichnet: Die Zeile des Eintrags im Jobs-Tab nennt den Cache nur, wenn er an war
     assert any("Batch (Claude)" in c for c in captions(at))
     assert not any("Batch (Claude)" in c and "Prompt-Cache" in c for c in captions(at))
+
+
+# ---------- Oberfläche: Code-Ausführung und erzeugte Dateien (Issue #43) ----------
+@ui
+def test_only_the_claude_form_shows_the_code_execution_option(use_gemini, use_openai, use_claude):
+    use_gemini(), use_openai(), use_claude()
+    at = new_app()
+    at.run()
+    assert not [c for c in at.checkbox if c.key == "code_claude"]
+    at.radio(key="provider").set_value(PROVIDER_OPENAI)
+    at.run()
+    assert not [c for c in at.checkbox if c.key == "code_claude"]
+    at.radio(key="provider").set_value(PROVIDER_CLAUDE)
+    at.run()
+    assert not at.exception and [c.label for c in at.checkbox if c.key == "code_claude"] == [
+        "Dateien erzeugen lassen (Code-Ausführung)"]
+    assert at.checkbox(key="code_claude").value is False  # die Code-Ausführung kostet extra: eine bewusste Entscheidung
+
+
+@ui
+def test_the_code_execution_option_gives_every_request_the_tool_and_is_stored_in_the_entry(use_claude, home):
+    fake = use_claude()
+    at = new_claude_app()
+    at.run()
+    at.checkbox(key="code_claude").set_value(True)
+    set_prompts(at, "Erster Prompt\n---\nZweiter Prompt")
+    click(at, "Batch starten")
+    assert not at.exception and not at.error
+    assert [r["params"]["tools"] for r in fake.batch_requests] == [[CODE_TOOL], [CODE_TOOL]]
+    assert read_history(home)[0]["code"] is True
+    at.run()
+    assert any("Batch (Claude)" in c and "Code-Ausführung" in c for c in captions(at))
+
+
+@ui
+def test_without_the_code_execution_option_no_request_carries_a_tool(use_claude, home):
+    fake = use_claude()
+    at = new_claude_app()
+    at.run()
+    set_prompts(at, "Erster Prompt\n---\nZweiter Prompt")
+    click(at, "Batch starten")
+    assert "tools" not in json.dumps(fake.batch_requests)
+    assert read_history(home)[0]["code"] is False
+    at.run()
+    assert any("Batch (Claude)" in c for c in captions(at))
+    assert not any("Batch (Claude)" in c and "Code-Ausführung" in c for c in captions(at))
+
+
+@ui
+def test_an_ended_claude_batch_offers_every_generated_file_for_download(use_claude, home):
+    entry, fake = generated_files_batch(use_claude, home)
+    at = new_claude_app(TAB_JOBS)
+    at.run()
+    at.run()
+    assert not at.exception and not [w for w in at.warning if "nicht verfügbar" in w.value]
+    assert file_buttons(at) == ["Umsatz.xlsx herunterladen (2 KB)", "Bericht.pdf herunterladen (8 B)"]
+    folder = home / "data" / "artifacts" / entry["name"]
+    assert (folder / "prompt-1" / "file_x" / "Umsatz.xlsx").read_bytes() == FILE_X[1]
+    assert (folder / "prompt-1" / "file_y" / "Bericht.pdf").read_bytes() == FILE_Y[1]
+    rows = read_history(home)[0]["rows"]  # die Pfade stehen im Verlauf, relativ zu data/
+    assert [f["path"] for f in rows[0]["files"]] == [f"artifacts/{entry['name']}/prompt-1/file_{k}/{n}"
+                                                    for k, (n, _) in (("x", FILE_X), ("y", FILE_Y))]
+    assert "files" not in rows[1] and any("Ich erzeuge die Datei." in m for m in markdown(at))
+    assert fake.download_calls == ["file_x", "file_y"]
+
+
+@ui
+def test_the_saved_files_stay_available_without_asking_anthropic_again(use_claude, home):
+    entry, fake = generated_files_batch(use_claude, home)
+    at = new_claude_app(TAB_JOBS)
+    at.run()
+    at.run()
+    fake.gone.update({"file_x", "file_y"})  # bei Anthropic weg
+    click(at, "Status prüfen / Ergebnisse laden")
+    assert not at.exception and len(file_buttons(at)) == 2 and fake.download_calls == ["file_x", "file_y"]
+
+
+@ui
+def test_a_generated_file_that_could_not_be_fetched_is_a_warning_and_the_check_button_tries_again(use_claude, home):
+    entry, fake = generated_files_batch(use_claude, home, download_error=ClaudeError(500, "Server kaputt"))
+    at = new_claude_app(TAB_JOBS)
+    at.run()
+    at.run()
+    assert not at.exception and file_buttons(at) == []
+    warnings = [w.value for w in at.warning if "nicht verfügbar" in w.value]
+    assert len(warnings) == 2 and all("Server kaputt" in w and "Status prüfen" in w for w in warnings)
+    assert any("file_x" in w for w in warnings)  # ohne Namen nennt die Warnung die ID
+    assert read_history(home)[0]["rows"][0]["text"].endswith("Fertig.")  # die Antwort ist trotzdem gesichert
+    fake.download_error = None
+    click(at, "Status prüfen / Ergebnisse laden")
+    assert not at.exception
+    assert file_buttons(at) == ["Umsatz.xlsx herunterladen (2 KB)", "Bericht.pdf herunterladen (8 B)"]
+    assert not [w for w in at.warning if "nicht verfügbar" in w.value]
+    assert all("error" not in f for f in read_history(home)[0]["rows"][0]["files"])
+
+
+@ui
+def test_a_file_that_was_deleted_from_data_is_shown_as_missing(use_claude, home):
+    entry, fake = generated_files_batch(use_claude, home)
+    at = new_claude_app(TAB_JOBS)
+    at.run()
+    at.run()
+    (home / "data" / read_history(home)[0]["rows"][0]["files"][0]["path"]).unlink()
+    at.run()
+    assert file_buttons(at) == ["Bericht.pdf herunterladen (8 B)"]
+    [warning] = [w.value for w in at.warning if "nicht verfügbar" in w.value]
+    assert "Umsatz.xlsx" in warning and "fehlt in data/artifacts/" in warning
+
+
+@ui
+def test_deleting_an_entry_removes_its_generated_files_too(use_claude, home):
+    entry, _ = generated_files_batch(use_claude, home)
+    at = new_claude_app(TAB_JOBS)
+    at.run()
+    at.run()
+    folder = home / "data" / "artifacts" / entry["name"]
+    assert folder.is_dir()
+    at.button(key="del:" + entry["name"]).click()
+    at.run()
+    assert read_history(home) == [] and not folder.exists() and not at.exception
+
+
+@ui
+def test_reuse_inputs_of_a_claude_entry_restores_the_code_execution_option(use_claude, use_gemini, home):
+    entry = claude_entry(code=True)
+    write_history(home, [entry])
+    use_claude(), use_gemini()
+    at = new_app(TAB_JOBS)
+    at.run()
+    at.button(key="reuse:" + entry["name"]).click()
+    at.run()
+    assert not at.exception and at.session_state["view"] == TAB_NEW
+    assert at.checkbox(key="code_claude").value is True
+
+
+@ui
+def test_reuse_inputs_of_a_claude_entry_without_the_code_field_turns_the_option_off(use_claude, use_gemini, home):
+    entry = claude_entry()  # Einträge von vor Issue #43 haben das Feld nicht
+    write_history(home, [entry])
+    use_claude(), use_gemini()
+    at = new_claude_app(TAB_NEW)
+    at.session_state["code_claude"] = True
+    at.run()
+    at.session_state["view"] = TAB_JOBS
+    at.run()
+    at.button(key="reuse:" + entry["name"]).click()
+    at.run()
+    assert not at.exception and at.checkbox(key="code_claude").value is False
 
 
 # ---------- Oberfläche: Namensvergabe ----------

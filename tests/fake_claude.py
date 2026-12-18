@@ -23,15 +23,32 @@ class ClaudeError(Exception):
         self.status_code = status_code
 
 
+def code_execution_blocks(file_ids):
+    """Was die Code-Ausführung in eine Antwort schreibt (Issue #43): ein Satz vor dem Aufruf, der Aufruf der Sandbox
+    (server_tool_use) und sein Ergebnis mit einem Eintrag je Datei, die er in $OUTPUT_DIR ließ
+    (bash_code_execution_tool_result). Die Form folgt der Doku von Anthropic und dem Schema des SDK."""
+    return [
+        {"type": "text", "text": "Ich erzeuge die Datei."},
+        {"type": "server_tool_use", "id": "srvtoolu_fake", "name": "bash_code_execution",
+         "input": {"command": "python make.py && cp out.* $OUTPUT_DIR/"}},
+        {"type": "bash_code_execution_tool_result", "tool_use_id": "srvtoolu_fake",
+         "content": {"type": "bash_code_execution_result", "stdout": "ok\n", "stderr": "", "return_code": 0,
+                     "content": [{"type": "bash_code_execution_output", "file_id": file_id} for file_id in file_ids]}},
+    ]
+
+
 def make_claude_message(text="Antwort", *, stop_reason="end_turn", input_tokens=100, cache_read=0, cache_creation=0,
-                        thinking=10, output=25, model="claude-sonnet-5-5", refusal=None):
+                        thinking=10, output=25, model="claude-sonnet-5-5", refusal=None, files=()):
     """Antwort (Message) einer Anfrage im Claude-Batch, wie sie in den Ergebnissen steckt. output zählt wie bei Claude
     die Denk-Token mit, thinking sagt, wie viele davon. input_tokens zählt wie dort nur die Token ohne Cache. refusal
-    ({"category": …, "explanation": …}) macht daraus eine abgelehnte Antwort. Gültig nach dem Schema des SDK
-    (anthropic.types.Message), das prüft ein Test."""
+    ({"category": …, "explanation": …}) macht daraus eine abgelehnte Antwort. files (Datei-IDs) sind Dateien, die Claude
+    mit der Code-Ausführung erzeugt hat: Sie stehen als Aufruf der Sandbox samt Ergebnis vor dem Text. Gültig nach dem
+    Schema des SDK (anthropic.types.Message), das prüft ein Test."""
     content = [{"type": "thinking", "thinking": "Überlegung", "signature": "sig-fake"}]
     if refusal is not None:
         stop_reason, text = "refusal", ""
+    if files:
+        content += code_execution_blocks(files)
     if text:
         content.append({"type": "text", "text": text})
     return {
@@ -72,6 +89,16 @@ class _ClaudeFiles:
         })
         p.stored[obj.id] = obj
         return obj
+
+    def download(self, file_id):
+        """Wie files.download des SDK: etwas mit read(), das den Inhalt liefert. Nur erzeugte Dateien (generated)."""
+        p = self.p
+        p.download_calls.append(file_id)
+        if p.download_error:
+            raise p.download_error
+        if file_id in p.gone or file_id not in p.generated:
+            raise ClaudeError(404, "File not found")
+        return SimpleNamespace(read=lambda: p.generated[file_id][1])
 
     def retrieve_metadata(self, file_id):
         p = self.p
@@ -139,12 +166,16 @@ class FakeClaude:
     answers: {Schlüssel: Argumente für make_claude_message} für einzelne Antworten (z. B. abgeschnittene).
     gone, expiry: IDs hochgeladener Dateien, die bei Anthropic fehlen (404), und abweichende Ablaufzeiten
             ({ID: datetime}).
+    generated: {Datei-ID: (Name, Inhalt)} der Dateien, die Claude mit der Code-Ausführung erzeugt hat (Issue #43). Sie
+            lassen sich mit files.retrieve_metadata und files.download holen. download_error: Fehler von files.download.
+    download_calls: die IDs, die files.download geholt hat.
     uploads, upload_names, upload_mimes: Inhalt, Name und MIME-Typ jeder hochgeladenen Datei.
     batch_requests: die Anfragen des zuletzt angelegten Batches ([{"custom_id": …, "params": …}]).
     """
 
     def __init__(self, *, batch_status="ended", get_error=None, create_error=None, upload_error=None,
-                 results_error=None, batch_text=None, batch_cached=0, failing=None, answers=None):
+                 results_error=None, batch_text=None, batch_cached=0, failing=None, answers=None, generated=None,
+                 download_error=None):
         self.batch_status = batch_status
         self.get_error, self.create_error = get_error, create_error
         self.upload_error, self.results_error = upload_error, results_error
@@ -156,6 +187,12 @@ class FakeClaude:
         self.created_batches, self.cancelled, self.results_calls = [], [], []
         self.gone, self.expiry = set(), {}
         self.get_calls = 0
+        self.generated, self.download_error, self.download_calls = dict(generated or {}), download_error, []
+        for file_id, (name, data) in self.generated.items():
+            self.stored[file_id] = FileMetadata.model_validate({
+                "id": file_id, "type": "file", "filename": name, "mime_type": "application/octet-stream",
+                "size_bytes": len(data), "created_at": "2026-11-18T10:20:00Z", "downloadable": True,
+                "expires_at": None})
         self.files = _ClaudeFiles(self)
         self.messages = SimpleNamespace(batches=_ClaudeBatches(self))  # client.messages.batches.create(…) usw.
 
@@ -208,6 +245,11 @@ def jsonl_response(lines):
     """Antwort der Ergebnis-Abfrage eines Batches: eine JSON-Zeile je Ergebnis."""
     body = "\n".join(json.dumps(line, ensure_ascii=False) for line in lines).encode("utf-8")
     return _http().Response(200, content=body, headers={"content-type": "application/x-jsonl"})
+
+
+def bytes_response(data):
+    """Antwort von files.download (Issue #43): der Inhalt einer Datei."""
+    return _http().Response(200, content=data, headers={"content-type": "application/octet-stream"})
 
 
 def batch_json(batch_id="msgbatch_x", status="in_progress", **counts):

@@ -11,6 +11,18 @@ aibui aus.
 from datetime import datetime
 from typing import Any, NotRequired, TypedDict, cast
 
+
+class RowFile(TypedDict):
+    """Eine Datei, die das Modell erzeugt hat (Issue #43, bei Claude die Code-Ausführung). Der Zeilenleser kennt nur die
+    ID, den Rest füllt das Sichern in artifacts.py. Scheitert das Herunterladen, steht statt name, path und size der
+    Grund (error)."""
+    id: str  # Kennung der Datei beim Anbieter (Files API)
+    name: NotRequired[str]  # Dateiname laut Anbieter
+    path: NotRequired[str]  # gesichert unter data/, mit / geschrieben: artifacts/<Eintrag>/<Zeile>/<ID>/<Name>
+    size: NotRequired[int]  # Größe in Byte
+    error: NotRequired[str]  # warum das Herunterladen scheiterte
+
+
 # Funktionale Schreibweise, weil „in“ ein reserviertes Wort ist: Die Klassenschreibweise lässt es nicht zu.
 Row = TypedDict("Row", {
     "key": str,
@@ -25,6 +37,7 @@ Row = TypedDict("Row", {
     "think": int,
     "out": int,
     "secs": NotRequired[int],  # nur in Zeilen älterer synchroner Einträge
+    "files": NotRequired[list[RowFile]],  # nur wenn das Modell Dateien erzeugt hat (Issue #43)
 })
 
 
@@ -46,6 +59,7 @@ class Entry(TypedDict):
     mode: NotRequired[str]
     interactions: NotRequired[dict[str, str]]
     cache: NotRequired[bool]
+    code: NotRequired[bool]  # Code-Ausführung an (nur Claude, Issue #43)
     # kommen später dazu: Beschreibung ändern, Endzustand sichern
     description: NotRequired[str]
     state: NotRequired[str]
@@ -59,13 +73,16 @@ class Entry(TypedDict):
 
 def new_row(*, key: str, model: str, finish: str, prompt: str = "", text: str = "",
             usage: dict[str, Any] | None = None, error: str | dict[str, Any] | None = None, in_: int = 0,
-            cached: int = 0, think: int = 0, out: int = 0) -> Row:
+            cached: int = 0, think: int = 0, out: int = 0, files: list[RowFile] | None = None) -> Row:
     """Eine Ergebniszeile. Alle Angaben sind benannt, ein falsch geschriebener Name ist ein TypeError. in_ ist das Feld
     „in“ (Eingabe-Token), denn das Wort ist in Python reserviert. Ohne Angabe sind die Texte leer, die Token 0, usage
-    leer und error None."""
-    return {"key": key, "prompt": prompt, "text": text, "model": model, "finish": finish,
-            "usage": {} if usage is None else usage, "error": error, "in": in_, "cached": cached, "think": think,
-            "out": out}
+    leer und error None. files steht nur in der Zeile, wenn es Dateien gibt (Issue #43), sonst fehlt das Feld."""
+    row: dict[str, Any] = {"key": key, "prompt": prompt, "text": text, "model": model, "finish": finish,
+                           "usage": {} if usage is None else usage, "error": error, "in": in_, "cached": cached,
+                           "think": think, "out": out}
+    if files:
+        row["files"] = files
+    return cast(Row, row)
 
 
 def keyed_prompts(prompts: list[str]) -> dict[str, str]:
@@ -85,11 +102,11 @@ def token_count(source: Any, name: str) -> int:
 
 def new_entry(*, name: str, provider: str, label: str, model: str, names: list[str], prompts: dict[str, str],
               system: str, think: str, max_out: int, mode: str | None = None,
-              interactions: dict[str, str] | None = None, cache: bool | None = None,
+              interactions: dict[str, str] | None = None, cache: bool | None = None, code: bool | None = None,
               created: str | None = None) -> Entry:
     """Ein neuer Verlaufseintrag ohne Endzustand (state, rows, error und api_model kommen später). names sind die Namen
     aller angehängten Dateien in der Reihenfolge der Anfrage: pdf (durch Komma getrennt, ohne Dateien None) und pdfs
-    heißen aus der Zeit, als nur PDFs möglich waren, noch so. mode, interactions und cache stehen nur im
+    heißen aus der Zeit, als nur PDFs möglich waren, noch so. mode, interactions, cache und code stehen nur im
     Eintrag, wenn sie angegeben sind, auch cache=False. created ist ohne Angabe der Zeitpunkt jetzt, auf die Sekunde."""
     # Die Reihenfolge der Felder ist die der früheren Literale: So sieht data/batch_jobs.json unverändert aus. Der
     # Eintrag wächst darum Schritt für Schritt, ein Literal mit bedingten Feldern kennt der Typprüfer nicht.
@@ -100,6 +117,8 @@ def new_entry(*, name: str, provider: str, label: str, model: str, names: list[s
               "prompts": prompts, "system": system, "think": think, "max_out": int(max_out)}
     if cache is not None:
         entry["cache"] = cache
+    if code is not None:
+        entry["code"] = code
     if interactions is not None:
         entry["interactions"] = interactions
     entry["created"] = created or datetime.now().isoformat(timespec="seconds")

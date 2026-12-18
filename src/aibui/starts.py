@@ -46,8 +46,9 @@ class NamingSettings:
 class StartRequest:
     """Eine Anfrage, wie die Oberfläche sie aus ihren Widgets sammelt. uploads sind die hochgeladenen Dateien als (Name,
     Inhalt), drive_refs die Drive-Dateien (IDs), die nach ihnen geladen werden. background ist der Modus „Hintergrund“
-    (nur Gemini). think ist die Denktiefe des Anbieters („Standard“ sendet nichts), cache gilt nur bei Claude. label
-    ist der eingetippte Name, leer heißt: erzeugen oder Standardname (siehe NamingSettings)."""
+    (nur Gemini). think ist die Denktiefe des Anbieters („Standard“ sendet nichts), cache und code (Code-Ausführung,
+    Issue #43) gelten nur bei Claude. label ist der eingetippte Name, leer heißt: erzeugen oder Standardname (siehe
+    NamingSettings)."""
     provider: str
     model: str
     prompts: Sequence[str]
@@ -58,6 +59,7 @@ class StartRequest:
     drive_refs: Sequence[str] = ()
     system: str = ""
     cache: bool = False
+    code: bool = False
     label: str = ""
     naming: NamingSettings = NamingSettings()
 
@@ -100,6 +102,12 @@ def start_at_provider(client, request, files, title) -> Launched:
     return Launched(*PROVIDERS[request.provider].start(client, request, files, title))
 
 
+def _flag(field, value: bool) -> bool | None:
+    """Der Wert eines Kästchens für den Eintrag: nur wenn der Anbieter das Kästchen hat, sonst None (dann nennt der
+    Eintrag es nicht)."""
+    return value if field else None
+
+
 def run_start(client, rt, request: StartRequest, progress: Callable[[str], None]) -> StartResult:
     """Die Anfrage starten und ihren Eintrag vorn im Verlauf speichern. Vor jedem Schritt, der dauern kann, ruft sie
     progress(text) auf (die Schritte stehen oben im Kopf des Moduls). client ist der Client des Anbieters, rt die
@@ -127,7 +135,7 @@ def run_start(client, rt, request: StartRequest, progress: Callable[[str], None]
     entry = new_entry(name=launched.name, provider=request.provider, label=title, model=request.model, names=names,
                       prompts=launched.keyed, system=request.system, think=request.think, max_out=request.max_out,
                       mode="background" if request.background else None, interactions=launched.interactions,
-                      cache=request.cache if spec.cache else None)
+                      cache=_flag(spec.cache, request.cache), code=_flag(spec.code, request.code))
     mutate_jobs(rt.lock, lambda jobs: jobs.insert(0, entry))
     if launched.interactions is not None:  # Hintergrund-Modus: wie früher das Protokoll von start_background()
         log.info("Gemini: Eintrag %s mit %d Hintergrund-Lauf/-Läufen gespeichert", entry["name"],

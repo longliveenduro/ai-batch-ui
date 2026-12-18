@@ -28,7 +28,7 @@ Beim ersten Start legt die App `conf/` (Zugangsdaten, geheim) und `data/` (erzeu
 
 **Seitenleiste:** Anbieter, API-Keys, Modell (Liste aus `MODELS`, eigener Name eintippbar), Infobox mit den Preisen.
 
-**Neue Anfrage:** Modus (nur Gemini), Dateien (auch PDFs aus Google Drive), Systemanweisung, Prompts, Denktiefe („Standard“ sendet nichts, sonst die Stufen des Modells, eigener Wert eintippbar) und max. Ausgabe-Token (Gemini-Batch bis 32.768, Gemini-Hintergrund bis 1.048.576, OpenAI und Claude bis 128.000, Denk-Token zählen mit). Nur bei Claude gibt es „Dateien im Prompt-Cache halten“ (Cache-Schreiben kostet das Doppelte des Eingabepreises, Lesen nur einen Bruchteil). Ein leerer Name wird mit Gemini aus dem Prompt erzeugt.
+**Neue Anfrage:** Modus (nur Gemini), Dateien (auch PDFs aus Google Drive), Systemanweisung, Prompts, Denktiefe („Standard“ sendet nichts, sonst die Stufen des Modells, eigener Wert eintippbar) und max. Ausgabe-Token (Gemini-Batch bis 32.768, Gemini-Hintergrund bis 1.048.576, OpenAI und Claude bis 128.000, Denk-Token zählen mit). Nur bei Claude gibt es „Dateien im Prompt-Cache halten“ (Cache-Schreiben kostet das Doppelte des Eingabepreises, Lesen nur einen Bruchteil) und „Dateien erzeugen lassen (Code-Ausführung)“: Claude erzeugt in einer Sandbox PDF, Excel, PowerPoint, Word oder Diagramme, die App sichert sie lokal und bietet sie unter der Antwort zum Download an (die Rechenzeit der Sandbox kostet extra und steht nicht in der Schätzung). Ein leerer Name wird mit Gemini aus dem Prompt erzeugt.
 
 **Jobs und Ergebnisse:** Suche, Verlauf, alle 10 Sekunden automatische Statusprüfung. Je Lauf: geschätzte Kosten (keine Abrechnung), Download als Markdown, je Antwort Warnungen (`MAX_TOKENS`: Limit erreicht, Antwort abgeschnitten) und Kopieren als reiner Text, dazu „Eingaben übernehmen“ und „Gespräch fortsetzen“ (sendet Prompt und Antwort als Text in einer Nutzernachricht mit). Löschen entfernt nur den lokalen Eintrag.
 
@@ -53,7 +53,7 @@ Ob ein *Modell* einen Typ annimmt, hängt vom Modell ab. Bei Fehlern zu einer Da
 ## Konfiguration
 
 - **Keys:** Seitenleiste oder `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` als Vorbelegung, nie gespeichert.
-- **Ordner:** `AI_BATCH_UI_HOME` legt fest, wo `conf/` und `data/` liegen (Voreinstellung: Ordner über `src/`). In `data/` liegen der Verlauf `batch_jobs.json`, gesendete Anfragen (`requests_*.jsonl`) und das Protokoll `logs/ai-batch-ui.log`.
+- **Ordner:** `AI_BATCH_UI_HOME` legt fest, wo `conf/` und `data/` liegen (Voreinstellung: Ordner über `src/`). In `data/` liegen der Verlauf `batch_jobs.json`, gesendete Anfragen (`requests_*.jsonl`), erzeugte Dateien (`artifacts/`) und das Protokoll `logs/ai-batch-ui.log`.
 - **Google Drive** (optional): In der Cloud Console die Drive API aktivieren, eine Google Auth Platform anlegen (bei „External“ sich als Test user eintragen), den Scope `drive.readonly` freigeben und einen Client „Desktop-App“ erzeugen. Dessen JSON gehört nach `conf/credentials.json`, beim ersten Zugriff öffnet sich der Browser zur Freigabe. Im Status „Testing“ läuft sie nach 7 Tagen ab, die App meldet sich dann neu an. Maßgeblich ist der [Drive-Python-Quickstart](https://developers.google.com/workspace/drive/api/quickstart/python).
 
 ### Eigene Preise (`conf/prices.toml`)
@@ -88,10 +88,10 @@ Stand der Preise und der Modellliste: 21.11.2026 (`PRICES_AS_OF` in `src/aibui/m
 
 ## Einschränkungen
 
-OpenAI und Claude gibt es nur im Batch, den früheren Modus „Synchron“ nicht mehr (Issue #17, ältere Einträge bleiben les- und löschbar). Preise, Modellliste und Denktiefen stehen fest in `MODELS`, keine API nennt sie so, dass die App sie ohne Raten lesen könnte. Die Kosten sind eine Schätzung (bei OpenAI fehlt das Cache-Schreiben). Ein Tab-Wechsel während des Starts bricht ihn ab, und nicht zwei Instanzen im selben Ordner starten. Namen entstehen immer mit Gemini, Drive liefert nur PDFs und Google-Dokumente. Ideen und offene Punkte stehen als [Issues auf GitHub](https://github.com/longliveenduro/ai-batch-ui/issues).
+OpenAI und Claude gibt es nur im Batch, den früheren Modus „Synchron“ nicht mehr (Issue #17, ältere Einträge bleiben les- und löschbar). Preise, Modellliste und Denktiefen stehen fest in `MODELS`, keine API nennt sie so, dass die App sie ohne Raten lesen könnte. Die Kosten sind eine Schätzung (bei OpenAI fehlt das Cache-Schreiben). Ein Tab-Wechsel während des Starts bricht ihn ab, und nicht zwei Instanzen im selben Ordner starten. Namen entstehen immer mit Gemini, Drive liefert nur PDFs und Google-Dokumente. Erzeugte Dateien gibt es nur bei Claude (bei OpenAI verfällt der Container nach 20 Minuten, Gemini liefert nur Bilder). Ideen und offene Punkte stehen als [Issues auf GitHub](https://github.com/longliveenduro/ai-batch-ui/issues).
 
 ## Verifikationsstand und Quellen
 
 Die Tests (über 1.000) laufen gegen Ersatzdienste und bestätigen die Logik, nicht das Verhalten der echten Dienste. Gegen die echte Gemini-API beobachtet wurden nur Batches (19.10.2026 mit Argon, 12.11.2026 mit Carbon). **Nur simuliert geprüft:** Hintergrund-Modus, OpenAI, Claude, Drive und Kostenschätzung.
 
-Quellen: [Gemini Batch](https://ai.google.dev/gemini-api/docs/batch-api), [Gemini Long Decode](https://ai.google.dev/gemini-api/docs/long-decode), [Gemini Preise](https://aistudio.google.com/docs/pricing), [OpenAI Batch](https://developers.openai.com/api/docs/guides/batch), [Claude Batch](https://platform.claude.com/docs/en/build-with-claude/batch-processing).
+Quellen: [Gemini Batch](https://ai.google.dev/gemini-api/docs/batch-api), [Gemini Long Decode](https://ai.google.dev/gemini-api/docs/long-decode), [Gemini Preise](https://aistudio.google.com/docs/pricing), [OpenAI Batch](https://developers.openai.com/api/docs/guides/batch), [Claude Batch](https://platform.claude.com/docs/en/build-with-claude/batch-processing), [Claude Code-Ausführung](https://platform.claude.com/docs/en/agents-and-tools/tool-use/code-execution-tool).

@@ -221,6 +221,10 @@ with tab_new:
     if spec.cache:
         st.session_state.setdefault(spec.cache.key, False)
         cache = st.checkbox(spec.cache.label, key=spec.cache.key, help=spec.cache.help)
+    code = False
+    if spec.code:
+        st.session_state.setdefault(spec.code.key, False)
+        code = st.checkbox(spec.code.label, key=spec.code.key, help=spec.code.help)
     caption = (spec.background_caption if bg else None) or spec.batch_caption
     st.caption(caption.format(n=len(prompts)))
 
@@ -254,7 +258,7 @@ with tab_new:
                 request = StartRequest(
                     provider=provider, background=bg, model=model, uploads=[(f.name, f.getvalue()) for f in uploads],
                     drive_refs=drive_refs, prompts=prompts, system=system.strip(), think=think, max_out=max_out,
-                    cache=cache, label=label,
+                    cache=cache, code=code, label=label,
                     naming=NamingSettings(auto=naming_on, get_client=naming_client, model=name_model, think=name_think))
                 entry, generated, name_error = run_start(client, rt, request, progress)
                 status.update(label="Gestartet", state="complete")
@@ -312,7 +316,8 @@ with tab_jobs:
         st.caption(f"{j['name']}, {kind_txt}, gesendet: Modell {j['model']}, "
                    f"Denktiefe {j.get('think', 'unbekannt')}, max. {j.get('max_out', '?')} Ausgabe-Token, "
                    f"Dateien: {j['pdf'] or 'keine'}, {len(j['prompts'])} Prompt(s)"
-                   + (", Prompt-Cache (1 Stunde)" if j.get("cache") else ""))
+                   + (", Prompt-Cache (1 Stunde)" if j.get("cache") else "")
+                   + (", Code-Ausführung" if j.get("code") else ""))
         if mode_j == "sync":
             running = False  # ältere synchrone Einträge: nichts läuft mehr, nichts ist abzufragen
         else:
@@ -323,7 +328,7 @@ with tab_jobs:
         a1.button("Eingaben übernehmen", on_click=reuse_inputs, args=(j,), key=keys.reuse_key(j["name"]),
                   help="Übernimmt Prompts und Einstellungen ins Formular „Neue Anfrage“.")
         with a2.popover("Eintrag löschen", disabled=running):
-            st.write("Entfernt den Eintrag samt lokal gesicherter Ergebnisse aus dem Verlauf. "
+            st.write("Entfernt den Eintrag samt lokal gesicherter Ergebnisse und erzeugter Dateien aus dem Verlauf. "
                      "Beim Anbieter bleibt alles unverändert.")
             st.button("Ja, endgültig löschen", on_click=delete_entry, args=(j["name"],), key=keys.delete_key(j["name"]))
         with a3.popover("Name und Beschreibung"):

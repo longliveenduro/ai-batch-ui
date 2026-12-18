@@ -16,7 +16,7 @@ FIXED_KEYS = {
     "auto_name", "name_model", "name_think",
     "model_gemini", "think", "max_batch", "max_bg",
     "model_openai", "effort", "max_openai",
-    "model_claude", "effort_claude", "max_claude", "cache_claude",
+    "model_claude", "effort_claude", "max_claude", "cache_claude", "code_claude",
     "jobs_search", "sel",
     "starting", "drive_pdfs", "reused_note", "name_note",
 }
@@ -41,6 +41,7 @@ COMPOSITE_KEYS = {
     "copy_key": (("batches/abc", "prompt-1"), "copy:batches/abc:prompt-1"),
     "history_key": (("batches/abc", "prompt-1"), "hist:batches/abc:prompt-1"),
     "talk_key": (("batches/abc", "prompt-1"), "talk:batches/abc:prompt-1"),
+    "file_key": (("batches/abc", "prompt-1", 0), "file:batches/abc:prompt-1:0"),
     "label_key": (("background-gemini",), "label_background-gemini"),
 }
 

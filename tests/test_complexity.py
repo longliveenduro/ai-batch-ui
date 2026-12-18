@@ -2,7 +2,7 @@
 
 Grenzwerte:
 - Einzelner Block (Funktion, Methode, Klasse): höchstens 12 (Radon-Note C; bei 13 bricht der Build). Die Grenze folgt
-  dem höchsten Wert im Code (heute 12, gemini.upload_file und starts.run_start) und wird nur gesenkt, nie angehoben;
+  dem höchsten Wert im Code (heute 12, gemini.upload_file) und wird nur gesenkt, nie angehoben;
   Note D beginnt erst bei 21.
 - Gesamtdurchschnitt über alle Blöcke in src/: höchstens 5 (Radon-Note A).
 - Moduldurchschnitt je Datei mit Blöcken: höchstens 5 (Radon-Note A).

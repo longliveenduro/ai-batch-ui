@@ -199,8 +199,9 @@ class MaxOut:
 
 
 @dataclass(frozen=True, kw_only=True)
-class CacheField:
-    """Das Kästchen für den Prompt-Cache (nur Claude): Schlüssel, Beschriftung und Hilfetext."""
+class CheckField:
+    """Ein Kästchen des Formulars (bei Claude der Prompt-Cache und die Code-Ausführung): Schlüssel, Beschriftung und
+    Hilfetext."""
     key: str
     label: str
     help: str
@@ -251,7 +252,8 @@ class Provider:
     background_caption: str | None = None  # Zeile unter dem Formular im Hintergrund-Modus ({n} wie oben)
     comparison_note: str | None = None  # Zusatz in costs_note() zum Vergleich Batch gegen Hintergrund (nur mit diesem)
     batch_window: str | None = None  # Dauer des Batches in „Mit … läuft nur der Batch-Modus“ (nur ohne Hintergrund)
-    cache: CacheField | None = None  # Kästchen für den Prompt-Cache, None: der Anbieter hat keines
+    cache: CheckField | None = None  # Kästchen für den Prompt-Cache, None: der Anbieter hat keines
+    code: CheckField | None = None  # Kästchen für die Code-Ausführung (erzeugte Dateien, Issue #43), None: keines
     cache_writes: Callable[..., Any] | None = None  # (usage) -> (Token, Token mal Preisfaktor) fürs Cache-Schreiben
     costs_help: str | None = None  # Zusatz des Anbieters im Tooltip unter der Kosten-Infobox (pricing.costs_help())
     costs_note: str | None = None  # Zusatz des Anbieters im Tooltip der geschätzten Kosten (costs.costs_note())
@@ -269,14 +271,15 @@ class Provider:
 
     def form_keys(self) -> tuple[str, ...]:
         """Die Schlüssel aller Formularfelder dieses Anbieters (daraus entsteht FORM_KEYS in forms.py)."""
-        fields = (self.max_batch, self.max_background, self.cache)
+        fields = (self.max_batch, self.max_background, self.cache, self.code)
         return (self.model_key, self.effort_key, *(f.key for f in fields if f))
 
 
 # Die Starts der Batches (Feld start): Sie rufen die Funktionen der Anbieter mit dem, was die StartRequest (starts.py)
 # trägt. Die Funktionen haben je Anbieter eine eigene Parameterliste (Gemini und OpenAI führen den Namen des Eintrags
-# beim Batch, Claude kennt keinen, dafür die Cache-Marke), darum steht diese Zuordnung hier einmal und nicht mehr in
-# einem Zweig je Anbieter. Ein neuer Anbieter schreibt seine Startfunktion gleich in dieser Form und braucht keine.
+# beim Batch, Claude kennt keinen, dafür die Cache-Marke und die Code-Ausführung), darum steht diese Zuordnung hier
+# einmal und nicht mehr in einem Zweig je Anbieter. Ein neuer Anbieter schreibt seine Startfunktion gleich in dieser
+# Form und braucht keine.
 def _start_gemini(client, request, files, title):
     job, keyed = start_batch(client, request.model, files, request.prompts, request.system, request.think,
                              request.max_out, title)
@@ -290,7 +293,7 @@ def _start_openai(client, request, files, title):
 
 def _start_claude(client, request, files, title):
     return start_claude_batch(client, request.model, files, request.prompts, request.system, request.think,
-                              request.max_out, request.cache)
+                              request.max_out, request.cache, request.code)
 
 
 # Hinweis für Gemini und OpenAI gleich: Was die App an Dateien nennt, wenn keine angehängt ist
@@ -388,7 +391,7 @@ _SPECS = (
         max_batch=MaxOut(key=keys.MAX_CLAUDE, cap=CLAUDE_MAX_OUT, default=32768,
                          help=("max_tokens. Denk-Token zählen zum Limit. Das Maximum hängt vom Modell ab (bei den "
                                "aktuellen Modellen bis 128.000).")),
-        cache=CacheField(key=keys.CACHE_CLAUDE,
+        cache=CheckField(key=keys.CACHE_CLAUDE,
                          label="Dateien im Prompt-Cache halten (1 Stunde)",
                          help=("Markiert die Dateien (samt Systemanweisung davor) für den Prompt-Cache von Claude. "
                                "Schreiben in den Cache kostet das Doppelte des Eingabepreises, Lesen nur einen "
@@ -397,6 +400,14 @@ _SPECS = (
                                "(Anthropic nennt 30 bis 98 %). Bei einem einzelnen Prompt kostet es nur mehr. Ohne "
                                "Dateien gibt es nichts zu cachen, und kürzere Präfixe als je nach Modell 512 bis "
                                "4.096 Token cacht Claude nicht.")),
+        code=CheckField(key=keys.CODE_CLAUDE,
+                        label="Dateien erzeugen lassen (Code-Ausführung)",
+                        help=("Gibt Claude das Werkzeug „Code-Ausführung“: Es führt Python in einer Sandbox ohne "
+                              "Internet aus und kann so PDF, Excel, PowerPoint, Word und Diagramme erzeugen. Die App "
+                              "lädt die Dateien beim Abruf nach data/artifacts/ und bietet sie unter der Antwort zum "
+                              "Herunterladen an. Nenne im Prompt, welche Datei entstehen soll. Die Rechenzeit der "
+                              "Sandbox kommt zu den Kosten dazu (Anthropic gibt monatlich freie Stunden) und steht "
+                              "nicht in der Schätzung. Der Batch kann länger dauern.")),
         cache_writes=claude_cache_writes,
         batch_window="Ergebnis meist innerhalb einer Stunde, spätestens nach 24 Stunden",
         batch_caption=("{n} Prompt(s) erkannt. Die Message Batches API von Anthropic kostet 50 % des "
@@ -405,9 +416,10 @@ _SPECS = (
                        "Claude cacht sie nur, wenn du das Kästchen „Dateien im Prompt-Cache halten“ anschaltest. "
                        "Treffer siehst du unter „Jobs und Ergebnisse“."),
         costs_help=("Einen Cache-Treffer gibt es nur mit dem Kästchen „Dateien im Prompt-Cache halten“. Das Schreiben "
-                    "in den Cache kostet extra und steht hier nicht."),
+                    "in den Cache kostet extra und steht hier nicht. Die Rechenzeit der Code-Ausführung auch nicht."),
         costs_note=(f"Das Schreiben in den Cache ist eingerechnet: das {_CLAUDE_HOUR}-fache des Eingabepreises bei "
-                    f"einer Stunde Lebensdauer, das {_CLAUDE_FIVE}-fache bei fünf Minuten."),
+                    f"einer Stunde Lebensdauer, das {_CLAUDE_FIVE}-fache bei fünf Minuten. Die Rechenzeit der "
+                    "Code-Ausführung ist nicht eingerechnet."),
     ),
 )
 
