@@ -92,6 +92,6 @@ OpenAI und Claude gibt es nur im Batch, den früheren Modus „Synchron“ nicht
 
 ## Verifikationsstand und Quellen
 
-Die Tests (über 1.000) laufen gegen Ersatzdienste und bestätigen die Logik, nicht das Verhalten der echten Dienste. Gegen die echte Gemini-API beobachtet wurden nur Batches (19.10.2026 mit Argon, 12.11.2026 mit Carbon). **Nur simuliert geprüft:** Hintergrund-Modus, OpenAI, Claude, Drive, Kostenschätzung und die Code-Ausführung von Gemini (ob die Batch API das Werkzeug annimmt, ist offen).
+Die Tests (über 1.000) laufen gegen Ersatzdienste und bestätigen die Logik, nicht das Verhalten der echten Dienste. Gegen die echte Gemini-API beobachtet wurden Batches (19.10.2026 mit Argon, 12.11.2026 mit Carbon) sowie die Code-Ausführung im Batch- und Hintergrund-Modus (18.12.2026 mit Hydrogen: beide führen Python aus und liefern PNG-Bilder). **Nur simuliert geprüft:** Long Decode über 65.536 Token, OpenAI, Claude, Drive und Kostenschätzung.
 
 Quellen: [Gemini Batch](https://ai.google.dev/gemini-api/docs/batch-api), [Gemini Long Decode](https://ai.google.dev/gemini-api/docs/long-decode), [Gemini Preise](https://aistudio.google.com/docs/pricing), [OpenAI Batch](https://developers.openai.com/api/docs/guides/batch), [Claude Batch](https://platform.claude.com/docs/en/build-with-claude/batch-processing), [Gemini Code-Ausführung](https://ai.google.dev/gemini-api/docs/code-execution), [Claude Code-Ausführung](https://platform.claude.com/docs/en/agents-and-tools/tool-use/code-execution-tool).
