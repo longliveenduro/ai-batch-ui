@@ -347,12 +347,12 @@ _SPECS = (
         code=CheckField(key=keys.CODE_GEMINI,
                         label="Bilder erzeugen lassen (Code-Ausführung)",
                         help=("Gibt Gemini das Werkzeug „Code-Ausführung“: Es führt Python in einer Sandbox aus "
-                              "und kann so Diagramme (nur mit Matplotlib) als Bild liefern. Nur Bilder: Office- und "
-                              "PDF-Dateien erzeugt Gemini so nicht. Die App sichert die Bilder nach data/artifacts/ "
-                              "und bietet sie unter der Antwort zum Herunterladen an. Nenne im Prompt, welches Bild "
-                              "entstehen soll. Laut Google kostet das Werkzeug nichts extra, Code und Ergebnis "
-                              "zählen aber als Token. Ob die Batch API das Werkzeug annimmt, nennt die Doku nicht: "
-                              "Lehnt sie es ab, steht der Fehler im Ergebnis, dann hilft der Modus „Hintergrund“.")),
+                              "und kann so Diagramme (nur mit Matplotlib) als Bild liefern (funktioniert im Batch- "
+                              "und Hintergrund-Modus). Nur Bilder: Office- und PDF-Dateien erzeugt Gemini so nicht. "
+                              "Die App sichert die Bilder nach data/artifacts/ und bietet sie unter der Antwort zum "
+                              "Herunterladen an. Bitte Gemini im Prompt ausdrücklich, den Code auszuführen und das "
+                              "Bild zu liefern (sonst antwortet es mitunter nur mit Beispielcode). Laut Google kostet "
+                              "das Werkzeug nichts extra, Code und Ergebnis zählen aber als Token.")),
         costs_help=("Der Hintergrund-Modus (Long Decode) kostet den Standardpreis und berechnet die Eingabe bei jedem "
                     "Schritt von 64K Token erneut, meist als Cache."),
     ),

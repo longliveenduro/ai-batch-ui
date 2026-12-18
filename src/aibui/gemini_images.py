@@ -39,9 +39,10 @@ def batch_images(parts: Iterable[dict[str, Any]]) -> list[tuple[str, str]]:
 
 
 def _step_contents(step: dict[str, Any]) -> Iterable[dict[str, Any]]:
-    """Die Inhalte eines Schritts, in denen ein Bild stehen kann: bei model_output der Antwortinhalt, bei
-    code_execution_result das Ergebnis, wenn es eine Liste von Inhalten ist (sonst ist es ein Text). Der Schritt
-    user_input zählt nicht, er gibt nur die Eingabe wieder."""
+    """Die Inhalte eines Schritts, in denen ein Bild stehen kann: bei model_output der Antwortinhalt (dort kommen die
+    Bilder am echten Dienst, Issue #131), bei code_execution_result das Ergebnis, falls es eine Liste von Inhalten ist
+    (defensiv nach SDK-Schema; am echten Dienst ist result dort ein Text bzw. leer). Der Schritt user_input zählt nicht,
+    er gibt nur die Eingabe wieder."""
     kind = step.get("type")
     if kind == "model_output":
         return step.get("content") or ()
@@ -50,8 +51,8 @@ def _step_contents(step: dict[str, Any]) -> Iterable[dict[str, Any]]:
 
 
 def interaction_images(steps: Iterable[dict[str, Any]]) -> list[tuple[str, str]]:
-    """Die Bilder in den Schritten einer Interaktion: Inhalte vom Typ image in der Antwort (model_output) und im
-    Ergebnis der Code-Ausführung (code_execution_result)."""
+    """Die Bilder in den Schritten einer Interaktion: Inhalte vom Typ image in model_output (am echten Dienst der
+    übliche Ort, Issue #131) sowie defensiv in einer Inhaltsliste von code_execution_result."""
     found = (_image_of(c) for s in steps for c in _step_contents(s) if c.get("type") == "image")
     return [image for image in found if image]
 
@@ -86,7 +87,8 @@ def _save_image(entry_name: str, row_key: str, n: int, mime: str, encoded: str) 
 
 def save_images(entry_name: str, row_key: str, images: list[tuple[str, str]]) -> list[RowFile]:
     """Die Bilder einer Zeile sichern und als RowFile liefern, in der Reihenfolge der Antwort (Namen bild-1.png,
-    bild-2.png …, gezählt über alle Bilder der Zeile). Dasselbe Bild mehrfach in einer Antwort zählt einmal."""
+    bild-2.png …, gezählt über alle Bilder der Zeile). Dasselbe Bild mehrfach in einer Antwort zählt einmal (am echten
+    Dienst liefert Gemini z. B. bei savefig() und show() dasselbe Bild doppelt, Issue #131)."""
     files: dict[str, RowFile] = {}
     for n, (mime, encoded) in enumerate(images, 1):
         saved = _save_image(entry_name, row_key, n, mime, encoded)

@@ -1,7 +1,7 @@
-"""Tests der Bilder, die Gemini mit der Code-Ausführung erzeugt (Issue #124): das Werkzeug in der Anfrage (Batch und
-Hintergrund), die Bilder im Ergebnis erkennen und sichern, und dass die Base64-Daten nirgends im Verlauf oder im
+"""Tests der Bilder, die Gemini mit der Code-Ausführung erzeugt (Issue #124, #131): das Werkzeug in der Anfrage (Batch
+und Hintergrund), die Bilder im Ergebnis erkennen und sichern, und dass die Base64-Daten nirgends im Verlauf oder im
 Protokoll landen. Das Sichern selbst steht in tests/test_artifacts.py, die Fakes sind nach dem Schema des SDK gültig.
-Gegen die echte Gemini-API laufen diese Tests nicht: Ob die Batch API das Werkzeug annimmt, ist offen (README,
+Am echten Dienst (gemini-4-hydrogen) am 18.12.2026 im Batch- und Hintergrund-Modus bestätigt (Issue #131; README,
 „Verifikationsstand“)."""
 import base64
 import json
@@ -171,6 +171,74 @@ def test_a_row_with_a_failed_image_is_fetched_again_and_the_others_stay(app):
     plain = {"key": "prompt-3"}
     assert set(app.settled_rows([good, bad, plain])) == {"prompt-1", "prompt-3"}
     assert app.settled_rows(None) == {}
+
+
+def test_real_batch_shape_deduplicates_images_and_joins_split_text(app, home):
+    """Nach den echten Rohdaten aus Issue #131 (gemini-4-hydrogen, Batch): savefig() + show() liefern zwei identische
+    inlineData-PNGs, codeExecutionResult hat kein output, und die Antwort kann mitten im Satz auf zwei text-Parts
+    geteilt sein."""
+    parts = [
+        {"executableCode": {"language": "PYTHON", "code": "plt.savefig('d.png')\nplt.show()", "id": "call_1"},
+         "thoughtSignature": "sig-1"},
+        {"codeExecutionResult": {"outcome": "OUTCOME_OK", "id": "call_1"}},
+        {"inlineData": {"mimeType": "image/png", "data": B64_PNG}},
+        {"inlineData": {"mimeType": "image/png", "data": B64_PNG}},
+        {"text": "Hier ist das Diagramm (andere"},
+        {"text": " Farben möglich).", "thoughtSignature": "sig-2"},
+    ]
+    row = app.parse_line(answer(parts), {"prompt-1": "Zeichne"}, entry_name=ENTRY)
+    assert [f["name"] for f in row["files"]] == ["bild-1.png"]
+    assert row["text"] == "Hier ist das Diagramm (andere Farben möglich)."
+    assert B64_PNG not in json.dumps(row)
+    assert (home / "data" / row["files"][0]["path"]).read_bytes() == PNG
+
+
+def test_real_background_shape_reads_model_output_images_once_and_ignores_top_level_output_image(app, home):
+    """Nach den echten Rohdaten aus Issue #131 (gemini-4-hydrogen, Hintergrund): Bilder stehen als image-Inhalt im
+    model_output-Schritt, code_execution_result.result ist leer, und output_image steht zusätzlich auf oberster Ebene.
+    savefig() + show() erzeugen zwei identische Bilder, die per Hash auf eines reduziert werden."""
+    payload = {
+        "id": "v1_real_shape_131",
+        "status": "completed",
+        "model": "gemini-4-hydrogen",
+        "created": "2026-12-18T19:30:44Z",
+        "updated": "2026-12-18T19:30:44Z",
+        "output_image": {"type": "image", "mime_type": "image/png", "data": B64_PNG},
+        "output_text": "Hier ist das erzeugte Liniendiagramm.",
+        "steps": [
+            {"type": "user_input", "content": [{"type": "text", "text": "Zeichne"}]},
+            {"type": "thought", "signature": "sig-1"},
+            {"type": "code_execution_call", "id": "call_1",
+             "arguments": {"language": "python", "code": "plt.savefig('d.png')\nplt.show()"}},
+            {"type": "code_execution_result", "call_id": "call_1", "result": "", "is_error": False},
+            {"type": "model_output", "content": [
+                {"type": "image", "mime_type": "image/png", "data": B64_PNG},
+                {"type": "image", "mime_type": "image/png", "data": B64_PNG},
+            ]},
+            {"type": "thought", "signature": "sig-2"},
+            {"type": "model_output", "content": [{"type": "text", "text": "Hier ist das erzeugte Liniendiagramm."}]},
+        ],
+        "usage": {
+            "total_input_tokens": 256,
+            "total_cached_tokens": 0,
+            "total_output_tokens": 137,
+            "total_thought_tokens": 152,
+            "total_tool_use_tokens": 2908,
+            "total_tokens": 3453,
+        },
+    }
+    interaction = interactions.Interaction.model_validate(payload)
+    row = app.parse_interaction(interaction, "prompt-1", {"prompt-1": "Zeichne"}, entry_name="bg-131")
+    assert [f["name"] for f in row["files"]] == ["bild-1.png"]
+    assert row["text"] == "Hier ist das erzeugte Liniendiagramm."
+    assert B64_PNG not in json.dumps(row)
+    assert (home / "data" / row["files"][0]["path"]).read_bytes() == PNG
+
+
+def test_gemini_code_help_reflects_verified_batch_and_background_support(app):
+    help_text = app.PROVIDERS[PROVIDER_GEMINI].code.help
+    assert "Batch" in help_text and "Hintergrund" in help_text
+    assert "offen" not in help_text and "nennt die Doku nicht" not in help_text
 
 
 # ---------- Oberfläche ----------
