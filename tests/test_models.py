@@ -30,12 +30,12 @@ from helpers import (
 
 ui = pytest.mark.ui
 BEFORE, CHANGE = date(2026, 11, 20), date(2026, 12, 1)  # Tag vor dem Preiswechsel bei Gemini 4 und sein erster Tag
-OPENAI_LIST = ["gpt-6-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"]
+OPENAI_LIST = ["gpt-6-astra", "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"]
 CLAUDE_LIST = ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
 KEYS = {PROVIDER_GEMINI: "model_gemini", PROVIDER_OPENAI: "model_openai", PROVIDER_CLAUDE: "model_claude"}
-# Die besten Modelle laut Issue #45 (Stand 26.11.2026). Bewusst nicht aus models.MODELS gelesen: Der Test hält fest,
+# Die besten Modelle laut Issue #45 (Stand 18.12.2026). Bewusst nicht aus models.MODELS gelesen: Der Test hält fest,
 # was das Issue verlangt. Eine Änderung des Kennzeichens fällt so auf und gehört hier bewusst nachgezogen.
-BEST = {PROVIDER_GEMINI: "gemini-4-carbon", PROVIDER_OPENAI: "gpt-6.2-astra", PROVIDER_CLAUDE: "claude-fable-5-2"}
+BEST = {PROVIDER_GEMINI: "gemini-4-carbon", PROVIDER_OPENAI: "gpt-6.3-astra", PROVIDER_CLAUDE: "claude-fable-5-2"}
 # womit ihre Namen beginnen
 PREFIXES = {PROVIDER_GEMINI: "gemini-", PROVIDER_OPENAI: "gpt-", PROVIDER_CLAUDE: "claude-"}
 
@@ -115,12 +115,10 @@ def test_built_in_returns_a_new_dict_each_time(models):
 
 # ---------- Liste und Voreinstellung (Logik) ----------
 @pytest.mark.parametrize("provider, day, expected", [
-    # Vor dem Preiswechsel ist Neon (3/15) teurer als Carbon und Argon (2/10), danach sind sie es (4/20)
-    (PROVIDER_GEMINI, BEFORE, ["gemini-4-neon", "gemini-4-carbon", "gemini-4-argon", "gemini-helium",
-                               "gemini-4-hydrogen"]),
-    (PROVIDER_GEMINI, CHANGE, ["gemini-4-carbon", "gemini-4-argon", "gemini-4-neon", "gemini-helium",
-                               "gemini-4-hydrogen"]),
-    # gpt-6-astra (10/50) steht vor dem neueren gpt-6.2-astra (8/40): Die Reihenfolge folgt dem Preis, nicht dem Alter
+    # Vor dem Preiswechsel ist Neon (3/15) teurer als Carbon (2/10), danach ist Carbon es (4/20)
+    (PROVIDER_GEMINI, BEFORE, ["gemini-4-neon", "gemini-4-carbon", "gemini-helium", "gemini-4-hydrogen"]),
+    (PROVIDER_GEMINI, CHANGE, ["gemini-4-carbon", "gemini-4-neon", "gemini-helium", "gemini-4-hydrogen"]),
+    # gpt-6-astra (10/50) steht vor dem neueren gpt-6.3-astra (8/40): Die Reihenfolge folgt dem Preis, nicht dem Alter
     (PROVIDER_OPENAI, BEFORE, OPENAI_LIST),
     (PROVIDER_OPENAI, CHANGE, OPENAI_LIST),
     (PROVIDER_CLAUDE, BEFORE, CLAUDE_LIST),
@@ -148,7 +146,6 @@ def test_models_with_the_same_price_keep_the_order_of_the_table(pricing, models,
     assert pricing.model_choices("X", BEFORE) == ["teuer", "zweites", "erstes", "billig"]  # nicht nach dem Alphabet
     assert pricing.model_choices(PROVIDER_GEMINI, BEFORE) == []  # ein Anbieter ohne Eintrag: leere Liste
     monkeypatch.undo()
-    assert pricing.model_choices(PROVIDER_GEMINI, CHANGE)[:2] == ["gemini-4-carbon", "gemini-4-argon"]  # Gleichstand
     assert pricing.model_choices(PROVIDER_GEMINI, CHANGE)[-2:] == ["gemini-helium", "gemini-4-hydrogen"]  # Gleichstand
 
 
@@ -162,12 +159,12 @@ def test_the_list_follows_the_day_and_without_a_day_it_is_today(pricing, on_day)
 def test_the_default_is_the_best_model_of_the_provider_not_the_most_expensive_one(pricing, models):
     """Issue #45: Vorausgewählt ist das qualitativ beste Modell. Die Liste bleibt nach Preis sortiert (Issue #11), das
     beste steht deshalb nicht immer vorn: vor dem Preiswechsel ist Neon teurer als Carbon, und bei OpenAI kostet das
-    ältere gpt-6-astra mehr als das bessere gpt-6.2-astra. Das hängt nicht vom Tag ab."""
+    ältere gpt-6-astra mehr als das bessere gpt-6.3-astra. Das hängt nicht vom Tag ab."""
     for day in (BEFORE, CHANGE, date(2027, 6, 1)):
         for provider in models.built_in():
             assert pricing.default_model(provider, day) == BEST[provider], f"{provider} am {day}"
     assert pricing.model_choices(PROVIDER_GEMINI, BEFORE)[0] == "gemini-4-neon"  # teurer als Carbon, nicht das beste
-    assert pricing.model_choices(PROVIDER_OPENAI, BEFORE)[0] == "gpt-6-astra"  # teurer als gpt-6.2-astra, aber älter
+    assert pricing.model_choices(PROVIDER_OPENAI, BEFORE)[0] == "gpt-6-astra"  # teurer als gpt-6.3-astra, aber älter
     assert pricing.model_choices(PROVIDER_GEMINI, CHANGE)[0] == "gemini-4-carbon"  # hier fallen beide zusammen
     assert pricing.model_choices(PROVIDER_CLAUDE, BEFORE)[0] == "claude-fable-5-2"
 

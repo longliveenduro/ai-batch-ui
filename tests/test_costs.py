@@ -134,6 +134,16 @@ def test_an_openai_batch_has_tiers_and_no_comparison(app):
         assert app.run_costs(PROVIDER_OPENAI, "batch", "gpt-6-astra", CREATED_BEFORE, [long])["total"] == expected
 
 
+def test_gpt_6_3_astra_batch_uses_the_lower_frontier_tiers(app):
+    short = row(**{"in": 100_000, "cached": 40_000, "think": 10_000, "out": 5_000})
+    # 60.000 × 8 + 40.000 × 0,40 + 15.000 × 40 = 1,096 USD, als Batch 0,548
+    costs = app.run_costs(PROVIDER_OPENAI, "batch", "gpt-6.3-astra", CREATED_AFTER, [short])
+    assert costs["model"] == "gpt-6.3-astra" and costs["total"] == D("0.548") and costs["other"] is None
+    for tokens, expected in [(272_000, D("1.088")), (272_001, D("2.176008"))]:  # 272.000 × 8 / 2, 272.001 × 16 / 2
+        long = row(**{"in": tokens, "cached": 0, "think": 0, "out": 0})
+        assert app.run_costs(PROVIDER_OPENAI, "batch", "gpt-6.3-astra", CREATED_AFTER, [long])["total"] == expected
+
+
 def test_a_claude_batch_includes_writing_to_the_cache(app, claude_row):
     # 10.000 neu, 80.000 aus dem Cache, 5.000 in den Cache geschrieben, 30.000 Ausgabe (12.000 davon Denken).
     # Das Schreiben mit einer Stunde Lebensdauer kostet das Doppelte der Eingabe: 10.000 × 2 + 5.000 × 2 × 2

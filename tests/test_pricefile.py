@@ -387,8 +387,9 @@ def test_a_model_from_the_file_replaces_the_whole_entry_of_the_model(home, prici
     costs = pricing.model_costs(PROVIDER_GEMINI, "gemini-4-carbon", BEFORE)
     assert costs["later"] == [] and costs["custom"] is True  # der Preiswechsel gehört zum alten Eintrag und ist weg
     assert costs["rows"][0] == ("Batch", D("5"), D("10"), D("0.5"))
-    assert pricing.model_costs(PROVIDER_GEMINI, "gemini-4-argon", BEFORE)["custom"] is False
-    assert pricing.model_costs(PROVIDER_GEMINI, "gemini-4-argon", BEFORE)["later"]  # der Nachbar behält seinen
+    assert pricing.model_costs(PROVIDER_GEMINI, "gemini-4-neon", BEFORE)["custom"] is False
+    assert pricing.model_costs(PROVIDER_GEMINI, "gemini-4-neon", BEFORE)["rows"][0] == (
+        "Batch", D("1.50"), D("7.50"), D("0.075"))  # der Nachbar bleibt unverändert
 
 
 def test_an_edit_of_the_file_applies_without_a_restart(home, pricing):
@@ -411,20 +412,20 @@ def test_the_file_changes_only_the_prices_of_a_model_not_its_efforts_nor_its_ran
     """Die Preisdatei bleibt eine reine Preisdatei (Issue #64): Sie ersetzt die Preise eines Modells der Tabelle, seine
     Denktiefen und das Kennzeichen „bestes Modell“ bleiben, wie sie sind, ebenso die Voreinstellung im Feld „Modell“."""
     kept = {m.name: (m.efforts, m.best) for by_name in models.built_in().values() for m in by_name.values()}
-    chosen = [("Claude", "claude-fable-5-2"), ("OpenAI", "gpt-6.2-astra"), ("Gemini", "gemini-4-neon")]
+    chosen = [("Claude", "claude-fable-5-2"), ("OpenAI", "gpt-6.3-astra"), ("Gemini", "gemini-4-neon")]
     write(home, "\n".join(
         entry_block(f'provider = "{provider}"\nmodel = "{name}"\ninput = 9\noutput = 90\ncache = 0.9')
         for provider, name in chosen))
     book = pricing.current_prices()
     assert book.problems == []
-    assert book.own == {"Claude": {"claude-fable-5-2"}, "OpenAI": {"gpt-6.2-astra"}, "Gemini": {"gemini-4-neon"}}
+    assert book.own == {"Claude": {"claude-fable-5-2"}, "OpenAI": {"gpt-6.3-astra"}, "Gemini": {"gemini-4-neon"}}
     for provider, name in chosen:
         # die Preise der Datei
         assert shape(book.table[provider][name]) == [(None, [(None, D("9"), D("90"), D("0.9"))])]
     assert {m.name: (m.efforts, m.best) for by_name in book.table.values() for m in by_name.values()} == kept
     assert app.effort_levels("Claude", "claude-fable-5-2") == (["low", "medium", "high", "xhigh", "max"], True)
     assert [app.default_model(p) for p in ("Gemini", "OpenAI", "Claude")] == [
-        "gemini-4-carbon", "gpt-6.2-astra", "claude-fable-5-2"]
+        "gemini-4-carbon", "gpt-6.3-astra", "claude-fable-5-2"]
 
 
 def test_a_model_only_the_file_knows_has_no_efforts_and_is_never_the_default(home, pricing, app):
@@ -602,9 +603,9 @@ def test_added_models_join_the_selection_sorted_by_price_and_may_exceed_the_limi
         cache = 0.1
     """) for name, output in [("xenon", 10), ("radon", 30), ("argon-pro", 1)]))
     names = pricing.model_choices(PROVIDER_GEMINI, BEFORE)
-    # Radon mit 30 steht vorn, dann Neon mit 15. Bei gleichem Preis (10) gilt die Reihenfolge der Tabelle: Carbon und
-    # Argon (eingebaut) vor Xenon (aus der Datei). Dann Helium und Hydrogen mit 7,50 und das billigste neue Modell.
-    assert names == ["gemini-4-radon", "gemini-4-neon", "gemini-4-carbon", "gemini-4-argon", "gemini-4-xenon",
+    # Radon mit 30 steht vorn, dann Neon mit 15. Bei gleichem Preis (10) gilt die Reihenfolge der Tabelle: Carbon
+    # (eingebaut) vor Xenon (aus der Datei). Dann Helium und Hydrogen mit 7,50 und das billigste neue Modell.
+    assert names == ["gemini-4-radon", "gemini-4-neon", "gemini-4-carbon", "gemini-4-xenon",
                      "gemini-helium", "gemini-4-hydrogen", "gemini-4-argon-pro"]
     assert len(names) > models.MAX_MODELS  # die Grenze gilt für MODELS, nicht für die Datei
     assert len(models.built_in()[PROVIDER_GEMINI]) <= models.MAX_MODELS
@@ -631,8 +632,9 @@ def test_prices_from_the_file_are_used_and_flagged(home, app):
     # 600.000 × 10 + 400.000 × 1 + 300.000 × 20 = 12,40 USD, als Batch 6,20
     costs = app.run_costs(PROVIDER_GEMINI, "batch", "gemini-4-carbon", CREATED_BEFORE, [row(**TOKENS)])
     assert costs["total"] == D("6.2") and costs["custom"] is True and costs["other"][1] == D("12.4")
-    other = app.run_costs(PROVIDER_GEMINI, "batch", "gemini-4-argon", CREATED_BEFORE, [row(**TOKENS)])
-    assert other["total"] == D("2.12") and other["custom"] is False
+    # Neon: 600.000 × 3 + 400.000 × 0,15 + 300.000 × 15 = 6,36 USD, als Batch 3,18
+    other = app.run_costs(PROVIDER_GEMINI, "batch", "gemini-4-neon", CREATED_BEFORE, [row(**TOKENS)])
+    assert other["total"] == D("3.18") and other["custom"] is False
 
 
 # ---------- Oberfläche ----------

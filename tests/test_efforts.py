@@ -43,12 +43,11 @@ ALL_FIVE = ["low", "medium", "high", "xhigh", "max"]
 # die Doku sagt. Eine Änderung der Tabelle fällt so auf und gehört hier bewusst nachgezogen.
 FACTS = [
     (PROVIDER_GEMINI, "gemini-4-carbon", ["low", "medium", "high"]),
-    (PROVIDER_GEMINI, "gemini-4-argon", ["low", "medium", "high"]),
     (PROVIDER_GEMINI, "gemini-4-neon", ["low", "medium", "high", "xhigh"]),
     (PROVIDER_GEMINI, "gemini-helium", ["minimal", "low", "medium", "high", "xhigh"]),
     (PROVIDER_GEMINI, "gemini-4-hydrogen", ["low", "medium", "high", "xhigh"]),
     (PROVIDER_OPENAI, "gpt-6-astra", NO_NONE),
-    (PROVIDER_OPENAI, "gpt-6.2-astra", NO_NONE),
+    (PROVIDER_OPENAI, "gpt-6.3-astra", NO_NONE),
     (PROVIDER_OPENAI, "gpt-6.2-sol", NO_NONE),
     (PROVIDER_OPENAI, "gpt-6.1-terra", ["none", *NO_NONE]),
     (PROVIDER_OPENAI, "gpt-6-luna", ["none", *NO_NONE]),
@@ -183,7 +182,7 @@ def test_the_date_of_the_table_is_named_with_its_constant_in_the_readme(efforts)
 @ui
 @pytest.mark.parametrize("provider, expected", [
     (PROVIDER_GEMINI, ["Standard", "low", "medium", "high"]),  # gemini-4-carbon
-    (PROVIDER_OPENAI, ["Standard", *NO_NONE]),  # gpt-6.2-astra lehnt „none“ ab
+    (PROVIDER_OPENAI, ["Standard", *NO_NONE]),  # gpt-6.3-astra lehnt „none“ ab
     (PROVIDER_CLAUDE, ["Standard", *ALL_FIVE]),  # claude-fable-5-2
 ])
 def test_every_provider_offers_the_levels_of_its_preselected_model(use_all, provider, expected):
