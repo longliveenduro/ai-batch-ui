@@ -38,16 +38,32 @@ class InteractionsError(Exception):
         self.status_code = status_code
 
 
+def image_content(mime, data):
+    """Ein Bild als Inhalt einer Interaktion: (MIME-Typ, Base64) -> {"type": "image", …}."""
+    return {"type": "image", "data": data, "mime_type": mime}
+
+
 def make_interaction(text="Antwort", *, status="completed", interaction_id="v1_fake000001", model="gemini-4-carbon",
-                     input_tokens=100, cached=0, thoughts=10, output=5, hops=1, errors=None):
+                     input_tokens=100, cached=0, thoughts=10, output=5, hops=1, errors=None, images=None,
+                     code_images=None, text_after=None):
     """Echte SDK-Interaktion (google.genai.interactions.Interaction), wie interactions.get sie liefert. Bei Long Decode
     kommt je Teilschritt (hops) ein model_output-Schritt dazu, der Text wird darauf verteilt. Ohne Text (None oder "")
-    gibt es nur Denk-Schritte. Gültig nach dem Schema des SDK, das prüft ein Test."""
+    gibt es nur Denk-Schritte. Mit code_images (Liste von (MIME-Typ, Base64)) ruft das Modell die Code-Ausführung auf,
+    deren Ergebnis die Bilder trägt, mit images (gleiche Form) steht ein weiterer model_output-Schritt mit Bildern
+    da, text_after ist der Text danach. Gültig nach dem Schema des SDK, das prüft ein Test."""
     pieces = [text] if hops == 1 else [f"{text} (Teil {n})" for n in range(1, hops + 1)]
     steps = [{"type": "user_input", "content": [{"type": "text", "text": "Frage"}]},
              {"type": "thought", "signature": "sig"}]
     if text:
         steps += [{"type": "model_output", "content": [{"type": "text", "text": piece}]} for piece in pieces]
+    if code_images is not None:
+        steps += [{"type": "code_execution_call", "id": "call_1", "arguments": {"code": "plt.plot([1, 2])"}},
+                  {"type": "code_execution_result", "call_id": "call_1",
+                   "result": [image_content(*image) for image in code_images]}]
+    if images is not None:
+        steps.append({"type": "model_output", "content": [image_content(*image) for image in images]})
+    if text_after:
+        steps.append({"type": "model_output", "content": [{"type": "text", "text": text_after}]})
     payload = {"id": interaction_id, "status": status, "model": model, "created": "2026-11-12T22:00:00Z",
                "updated": "2026-11-12T22:10:00Z", "steps": steps,
                "usage": {"total_input_tokens": input_tokens, "total_cached_tokens": cached,
@@ -107,9 +123,9 @@ class _Files:
         lines = []
         for req in p.batch_requests:
             key = req["key"]
+            parts = p.batch_parts.get(key) or [{"text": p.batch_text or f"Batch-Antwort {key}"}]
             lines.append(json.dumps({"key": key, "response": {
-                "candidates": [{"content": {"parts": [{"text": p.batch_text or f"Batch-Antwort {key}"}]},
-                                "finishReason": "STOP"}],
+                "candidates": [{"content": {"parts": parts}, "finishReason": "STOP"}],
                 "usageMetadata": {"promptTokenCount": 100, "cachedContentTokenCount": p.batch_cached,
                                   "thoughtsTokenCount": 10, "candidatesTokenCount": 5},
                 "modelVersion": "gemini-4-carbon"}}))
@@ -195,7 +211,8 @@ class FakeGemini:
     """Ersatz für google.genai.Client.
 
     batch_state / get_error: Zustand bzw. Fehler von batches.get. create_error: Fehler von batches.create.
-    batch_cached: Cache-Token in Batch-Ergebnissen.
+    batch_cached: Cache-Token in Batch-Ergebnissen. batch_parts: {Schlüssel: Teile der Antwort} statt des Textteils
+            (z. B. mit inlineData für ein Bild der Code-Ausführung).
     upload_state / get_states: Dateizustände der Files API (z. B. "PROCESSING", Exception für „abgelaufen“).
     upload_error: Fehler von files.upload (Dateien und JSONL-Datei), z. B. ReadTimeout.
     uploads / upload_mimes: Inhalt und MIME-Typ jeder hochgeladenen Datei. files.get meldet den MIME-Typ wieder.
@@ -210,11 +227,12 @@ class FakeGemini:
     def __init__(self, *, batch_state="JOB_STATE_SUCCEEDED", get_error=None, batch_cached=0, batch_text=None,
                  upload_state=None, get_states=None, create_error=None, interaction_results=None,
                  interaction_create_errors=None, interaction_cancel_error=None, name_text="Name aus dem Prompt",
-                 name_error=None, upload_error=None):
+                 name_error=None, upload_error=None, batch_parts=None):
         self.batch_state = batch_state
         self.get_error = get_error
         self.batch_cached = batch_cached
         self.batch_text = batch_text
+        self.batch_parts = dict(batch_parts or {})
         self.upload_state = upload_state
         self.upload_error = upload_error
         self.get_states = list(get_states or [])

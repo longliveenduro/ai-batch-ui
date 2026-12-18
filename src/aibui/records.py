@@ -13,10 +13,11 @@ from typing import Any, NotRequired, TypedDict, cast
 
 
 class RowFile(TypedDict):
-    """Eine Datei, die das Modell erzeugt hat (Issue #43, bei Claude die Code-Ausführung). Der Zeilenleser kennt nur die
-    ID, den Rest füllt das Sichern in artifacts.py. Scheitert das Herunterladen, steht statt name, path und size der
+    """Eine Datei, die das Modell erzeugt hat (Issue #43 und #124: Code-Ausführung bei Claude und Gemini). Bei Claude
+    kennt der Zeilenleser nur die ID, den Rest füllt das Sichern in artifacts.py, bei Gemini sichert der Zeilenleser
+    das Bild selbst (gemini_images.py). Scheitert das Herunterladen oder Sichern, steht statt name, path und size der
     Grund (error)."""
-    id: str  # Kennung der Datei beim Anbieter (Files API)
+    id: str  # Kennung der Datei beim Anbieter (Files API), bei Gemini ein Hash des Inhalts
     name: NotRequired[str]  # Dateiname laut Anbieter
     path: NotRequired[str]  # gesichert unter data/, mit / geschrieben: artifacts/<Eintrag>/<Zeile>/<ID>/<Name>
     size: NotRequired[int]  # Größe in Byte
@@ -59,7 +60,7 @@ class Entry(TypedDict):
     mode: NotRequired[str]
     interactions: NotRequired[dict[str, str]]
     cache: NotRequired[bool]
-    code: NotRequired[bool]  # Code-Ausführung an (nur Claude, Issue #43)
+    code: NotRequired[bool]  # Code-Ausführung an (Claude und Gemini, Issue #43 und #124)
     # kommen später dazu: Beschreibung ändern, Endzustand sichern
     description: NotRequired[str]
     state: NotRequired[str]

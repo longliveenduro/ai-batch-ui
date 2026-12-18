@@ -40,10 +40,10 @@ DEFAULT_LABEL = r"{kind}-\d{{8}}-\d{{4}}"  # Standardname: Art und Zeitpunkt, z.
 # Die vier Wege: Anbieter, Ersatzdienst, Name des Eintrags (als Muster) und was der Eintrag sonst noch trägt
 WAYS = {
     "gemini-batch": dict(provider=PROVIDER_GEMINI, background=False, fake=FakeGemini, kind="gemini",
-                         name=r"batches/fake000001", extras={}),
+                         name=r"batches/fake000001", extras={"code": False}),
     "gemini-background": dict(provider=PROVIDER_GEMINI, background=True, fake=FakeGemini, kind="background-gemini",
                               name=r"bg-\d{8}-\d{6}-[0-9a-f]{4}",
-                              extras={"mode": "background",
+                              extras={"mode": "background", "code": False,
                                       "interactions": {"prompt-1": "v1_fake000001", "prompt-2": "v1_fake000002"}}),
     "openai": dict(provider=PROVIDER_OPENAI, background=False, fake=FakeOpenAI, kind="openai",
                    name=r"batch_fake000001", extras={}),

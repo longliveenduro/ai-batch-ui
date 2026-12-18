@@ -200,8 +200,8 @@ class MaxOut:
 
 @dataclass(frozen=True, kw_only=True)
 class CheckField:
-    """Ein Kästchen des Formulars (bei Claude der Prompt-Cache und die Code-Ausführung): Schlüssel, Beschriftung und
-    Hilfetext."""
+    """Ein Kästchen des Formulars (bei Claude der Prompt-Cache und die Code-Ausführung, bei Gemini die Code-Ausführung):
+    Schlüssel, Beschriftung und Hilfetext."""
     key: str
     label: str
     help: str
@@ -253,7 +253,7 @@ class Provider:
     comparison_note: str | None = None  # Zusatz in costs_note() zum Vergleich Batch gegen Hintergrund (nur mit diesem)
     batch_window: str | None = None  # Dauer des Batches in „Mit … läuft nur der Batch-Modus“ (nur ohne Hintergrund)
     cache: CheckField | None = None  # Kästchen für den Prompt-Cache, None: der Anbieter hat keines
-    code: CheckField | None = None  # Kästchen für die Code-Ausführung (erzeugte Dateien, Issue #43), None: keines
+    code: CheckField | None = None  # Kästchen für die Code-Ausführung (erzeugte Dateien, Issue #43, #124), None: keines
     cache_writes: Callable[..., Any] | None = None  # (usage) -> (Token, Token mal Preisfaktor) fürs Cache-Schreiben
     costs_help: str | None = None  # Zusatz des Anbieters im Tooltip unter der Kosten-Infobox (pricing.costs_help())
     costs_note: str | None = None  # Zusatz des Anbieters im Tooltip der geschätzten Kosten (costs.costs_note())
@@ -282,7 +282,7 @@ class Provider:
 # Form und braucht keine.
 def _start_gemini(client, request, files, title):
     job, keyed = start_batch(client, request.model, files, request.prompts, request.system, request.think,
-                             request.max_out, title)
+                             request.max_out, title, request.code)
     return job.name, keyed
 
 
@@ -344,6 +344,15 @@ _SPECS = (
                             "Prompt eine Interaktion), eine Fortsetzung steckt im Prompt."),
         comparison_note=("Der Vergleich nimmt dieselben Token an. Ein Batch kennt kein Long Decode, im "
                          "Hintergrund-Modus wird die Eingabe bei jedem Schritt erneut berechnet, meist als Cache."),
+        code=CheckField(key=keys.CODE_GEMINI,
+                        label="Bilder erzeugen lassen (Code-Ausführung)",
+                        help=("Gibt Gemini das Werkzeug „Code-Ausführung“: Es führt Python in einer Sandbox aus "
+                              "und kann so Diagramme (nur mit Matplotlib) als Bild liefern. Nur Bilder: Office- und "
+                              "PDF-Dateien erzeugt Gemini so nicht. Die App sichert die Bilder nach data/artifacts/ "
+                              "und bietet sie unter der Antwort zum Herunterladen an. Nenne im Prompt, welches Bild "
+                              "entstehen soll. Laut Google kostet das Werkzeug nichts extra, Code und Ergebnis "
+                              "zählen aber als Token. Ob die Batch API das Werkzeug annimmt, nennt die Doku nicht: "
+                              "Lehnt sie es ab, steht der Fehler im Ergebnis, dann hilft der Modus „Hintergrund“.")),
         costs_help=("Der Hintergrund-Modus (Long Decode) kostet den Standardpreis und berechnet die Eingabe bei jedem "
                     "Schritt von 64K Token erneut, meist als Cache."),
     ),
