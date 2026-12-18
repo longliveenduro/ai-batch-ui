@@ -27,7 +27,7 @@ Bewusst ohne Klassen und ohne Datenbank: Die Logik steht als Funktionen im Paket
 
 ## Rezepte
 
-- **Modell, Preis oder Denktiefen ändern:** `Model(...)` in `MODELS` (`models.py`) anpassen (`prices`, `efforts`, `best=True` bei genau einem Modell je Anbieter). Dann `PRICES_AS_OF` und `EFFORTS_AS_OF` auf den Tag der echten Prüfung setzen und denselben Tag in der README („Stand der Angaben“) nennen. Prüfen mit `pytest tests/test_models.py tests/test_pricing.py tests/test_efforts.py`.
+- **Modell, Preis oder Denktiefen ändern:** `Model(...)` in `MODELS` (`models.py`) anpassen (`prices`, `efforts`, `best=True` bei genau einem Modell je Anbieter, abgelöste Modelle mit `retired=True` für historische Kosten behalten). Dann `PRICES_AS_OF` und `EFFORTS_AS_OF` auf den Tag der echten Prüfung setzen und denselben Tag in der README („Stand der Angaben“) nennen. Prüfen mit `pytest tests/test_models.py tests/test_pricing.py tests/test_efforts.py`.
 - **Weiteren Anbieter ergänzen** (Muster: `openai_batch.py` oder `claude_batch.py`): ein Modul mit Client, Upload, Start, Zeilenleser, Status und Abbruch, dazu `PROVIDER_…` in `config.py`, ein `Provider(...)` in `PROVIDERS` und die Modelle in `MODELS`. Dazu ein Fake (`tests/fake_*.py`, Re-Export in `tests/fakes.py`) und Tests nach dem Muster von `test_openai.py` samt Eintrag in `test_provider_parity.py`.
 - **Neues Formularfeld:** Schlüssel in `keys.py` und `FORM_KEYS`, Feld in `StartRequest`, Weitergabe in der Startfunktion des Anbieters (`providers.py`), Feld in `Entry`, `reuse_inputs()` erweitern.
 - **Neuer Dateityp:** Endung in `FILE_TYPES` (`files.py`), Textdateien zusätzlich in `TEXT_EXTENSIONS`. **Neues Ergebnisfeld:** in `Row` und `new_row()`, im Zeilenleser berechnen, in `show_rows()` ausgeben.

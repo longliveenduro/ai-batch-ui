@@ -144,6 +144,22 @@ def test_gpt_6_3_astra_batch_uses_the_lower_frontier_tiers(app):
         assert app.run_costs(PROVIDER_OPENAI, "batch", "gpt-6.3-astra", CREATED_AFTER, [long])["total"] == expected
 
 
+def test_retired_models_keep_historical_run_costs(app):
+    rows = [row(**TOKENS)]
+    argon_before = app.run_costs(PROVIDER_GEMINI, "batch", "gemini-4-argon", "2026-11-30T23:59:59", rows)
+    assert argon_before["model"] == "gemini-4-argon" and argon_before["total"] == D("2.12")
+    assert argon_before["other"][1] == D("4.24") and argon_before["custom"] is False
+    argon_after = app.run_costs(PROVIDER_GEMINI, "batch", "gemini-4-argon", "2026-12-01T00:00:00", rows)
+    assert argon_after["model"] == "gemini-4-argon" and argon_after["total"] == D("4.24")
+    assert argon_after["other"][1] == D("8.48") and argon_after["custom"] is False
+    short = row(**{"in": 100_000, "cached": 40_000, "think": 10_000, "out": 5_000})
+    astra = app.run_costs(PROVIDER_OPENAI, "batch", "gpt-6.2-astra-2026-11-01", CREATED_BEFORE, [short])
+    assert astra["model"] == "gpt-6.2-astra" and astra["total"] == D("0.548") and astra["custom"] is False
+    for tokens, expected in [(272_000, D("1.088")), (272_001, D("2.176008"))]:
+        long = row(**{"in": tokens, "cached": 0, "think": 0, "out": 0})
+        assert app.run_costs(PROVIDER_OPENAI, "batch", "gpt-6.2-astra", CREATED_BEFORE, [long])["total"] == expected
+
+
 def test_a_claude_batch_includes_writing_to_the_cache(app, claude_row):
     # 10.000 neu, 80.000 aus dem Cache, 5.000 in den Cache geschrieben, 30.000 Ausgabe (12.000 davon Denken).
     # Das Schreiben mit einer Stunde Lebensdauer kostet das Doppelte der Eingabe: 10.000 × 2 + 5.000 × 2 × 2

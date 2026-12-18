@@ -54,10 +54,11 @@ def test_every_model_the_list_offers_has_a_price(app):
     (PROVIDER_GEMINI, "gemini-4-carbon", "gemini-4-carbon"),
     (PROVIDER_GEMINI, "  Gemini-4-Carbon ", "gemini-4-carbon"),  # Großschreibung und Leerzeichen zählen nicht
     (PROVIDER_GEMINI, "models/gemini-4-carbon", "gemini-4-carbon"),  # so nennt die Gemini API ihre Modelle
-    (PROVIDER_GEMINI, "models/gemini-4-argon", None),  # am 15.12.2026 abgeschaltet, steht nicht mehr in der Tabelle
+    (PROVIDER_GEMINI, "models/gemini-4-argon", "gemini-4-argon"),  # archiviert, bleibt für historische Preise
     (PROVIDER_OPENAI, "gpt-6-astra-2026-09-01", "gpt-6-astra"),  # ein angehängter Stand zählt nicht
     (PROVIDER_OPENAI, "gpt-6.3-astra-2026-12-11", "gpt-6.3-astra"),
-    (PROVIDER_OPENAI, "gpt-6.2-astra", None),  # durch gpt-6.3-astra abgelöst
+    (PROVIDER_OPENAI, "gpt-6.2-astra", "gpt-6.2-astra"),  # archiviert, bleibt für historische Preise
+    (PROVIDER_OPENAI, "gpt-6.2-astra-2026-11-01", "gpt-6.2-astra"),
     (PROVIDER_OPENAI, "gpt-6.1-sol", None),  # steht nicht mehr in der Tabelle: Das 6.2er Modell löste es ab
     (PROVIDER_GEMINI, "models/gemini-4-neon", "gemini-4-neon"),
     (PROVIDER_GEMINI, "Gemini-4-Hydrogen", "gemini-4-hydrogen"),
@@ -177,10 +178,24 @@ def test_the_texts_have_no_dollar_sign_because_streamlit_would_read_it_as_a_form
     assert "$" not in pricing.costs_caption()
 
 
-def test_an_unknown_model_gets_a_hint_instead_of_a_price(pricing, models):
+def test_retired_models_are_excluded_from_choices_but_keep_their_prices(pricing):
+    for day in (BEFORE, CHANGE):
+        assert "gemini-4-argon" not in pricing.model_choices(PROVIDER_GEMINI, day)
+        assert "gpt-6.2-astra" not in pricing.model_choices(PROVIDER_OPENAI, day)
+    before = pricing.model_costs(PROVIDER_GEMINI, "gemini-4-argon", date(2026, 11, 30))
+    assert before["rows"][0] == ("Batch", D("1"), D("5"), D("0.05")) and before["later"][0][0] == CHANGE
+    after = pricing.model_costs(PROVIDER_GEMINI, "gemini-4-argon", CHANGE)
+    assert after["rows"][0] == ("Batch", D("2"), D("10"), D("0.10")) and after["later"] == []
+    astra = pricing.model_costs(PROVIDER_OPENAI, "gpt-6.2-astra", CHANGE)
+    assert astra["rows"] == [("Batch, Prompt bis 272.000 Token", D("4"), D("20"), D("0.20")),
+                             ("Batch, Prompt über 272.000 Token", D("8"), D("30"), D("0.40"))]
+
+
+def test_an_unknown_model_gets_a_hint_instead_of_a_price(pricing):
     text = pricing.costs_markdown(PROVIDER_OPENAI, "gpt-9 `nova`", BEFORE)
     assert "kein Preis hinterlegt" in text and "`gpt-9 nova`" in text  # Backticks der Eingabe fallen weg
-    assert all(f"`{name}`" in text for name in models.built_in()[PROVIDER_OPENAI]) and "|" not in text
+    assert all(f"`{name}`" in text for name in pricing.model_choices(PROVIDER_OPENAI, BEFORE)) and "|" not in text
+    assert "`gpt-6.2-astra`" not in text
 
 
 def test_without_a_model_name_there_is_no_text(pricing):
