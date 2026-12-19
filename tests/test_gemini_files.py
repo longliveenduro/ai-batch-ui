@@ -19,6 +19,7 @@ from helpers import (
     batch_entry,
     captions,
     click,
+    markdown,
     new_app,
     read_history,
     set_prompts,
@@ -155,6 +156,68 @@ def test_background_images_are_read_from_the_answer_and_from_the_result_of_the_c
     assert [f["name"] for f in row["files"]] == ["bild-1.png", "bild-2.jpg"]
     assert row["text"] == "Ich zeichne.\n\nFertig."
     assert B64_PNG not in json.dumps(row) and B64_JPG not in json.dumps(row)
+
+
+# ---------- Antwort nur mit Bild: kein Fehler „Keine Antwort“ (Issue #138) ----------
+IMAGE_ONLY = [{"inlineData": {"mimeType": "image/png", "data": B64_PNG}}]
+
+
+def test_a_batch_answer_with_an_image_and_no_text_is_no_error(app):
+    row = app.parse_line(answer(IMAGE_ONLY), {}, entry_name=ENTRY)
+    assert row["text"] == "" and row["error"] is None and [f["name"] for f in row["files"]] == ["bild-1.png"]
+
+
+def test_a_batch_answer_without_text_and_without_image_still_reports_the_finish_reason(app):
+    assert app.parse_line(answer([]), {}, entry_name=ENTRY)["error"] == "Keine Antwort (finishReason: STOP)"
+    only_thought = [{"text": "Überlegung", "thought": True}]  # Denk-Teile zählen weder als Text noch als Datei
+    assert app.parse_line(answer(only_thought), {}, entry_name=ENTRY)["error"] == "Keine Antwort (finishReason: STOP)"
+
+
+def test_an_explicit_batch_error_stays_even_with_an_image(app):
+    row = app.parse_line({**answer(IMAGE_ONLY), "error": {"message": "Quota"}}, {}, entry_name=ENTRY)
+    assert row["error"] == {"message": "Quota"} and len(row["files"]) == 1
+
+
+def test_a_background_answer_with_an_image_and_no_text_is_no_error(app):
+    o = make_interaction("", images=[("image/png", B64_PNG)])
+    row = app.parse_interaction(o, "prompt-1", {}, entry_name="bg-1")
+    assert row["text"] == "" and row["error"] is None and [f["name"] for f in row["files"]] == ["bild-1.png"]
+
+
+def test_a_background_answer_with_a_code_image_and_no_text_is_no_error(app):
+    row = app.parse_interaction(make_interaction("", code_images=[("image/png", B64_PNG)]), "prompt-1", {},
+                                entry_name="bg-1")
+    assert row["error"] is None and len(row["files"]) == 1
+
+
+def test_a_background_answer_without_text_and_without_image_still_reports_the_finish_reason(app):
+    row = app.parse_interaction(make_interaction(""), "prompt-1", {}, entry_name="bg-1")
+    assert row["error"] == "Keine Antwort (finishReason: STOP)" and "files" not in row
+
+
+def test_a_failed_interaction_keeps_its_error_even_with_an_image(app):
+    row = app.parse_interaction(make_interaction("", status="failed", images=[("image/png", B64_PNG)]), "prompt-1", {},
+                                entry_name="bg-1")
+    assert row["error"] == "Die Interaktion ist fehlgeschlagen." and len(row["files"]) == 1
+
+
+def test_an_image_that_could_not_be_saved_still_counts_as_the_answer(app, monkeypatch):
+    def full_disk(*args, **kwargs):
+        raise OSError("Platte voll")
+    monkeypatch.setattr("aibui.gemini_images.save_artifact", full_disk)
+    row = app.parse_line(answer(IMAGE_ONLY), {}, entry_name=ENTRY)
+    assert row["error"] is None and row["files"][0]["error"]  # die Anzeige nennt den Grund bei der Datei
+
+
+@ui
+def test_an_ended_batch_with_only_an_image_shows_no_error_box_and_offers_the_image(use_gemini, home):
+    write_history(home, [batch_entry(provider=PROVIDER_GEMINI, code=True)])
+    fake = use_gemini(batch_parts={"prompt-1": IMAGE_ONLY})
+    fake.batch_requests = [{"key": "prompt-1"}]
+    at = new_app(TAB_JOBS)
+    at.run()
+    assert not at.exception and not at.error and file_buttons(at) == ["bild-1.png herunterladen (15 B)"]
+    assert not any("Keine Antwort" in m for m in markdown(at) + captions(at))
 
 
 def test_the_input_of_the_user_and_texts_of_long_decode_steps_are_not_changed(app):

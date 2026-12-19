@@ -22,6 +22,7 @@ from fakes import (
     FakeClaude,
     batch_json,
     bytes_response,
+    claude_errored,
     file_json,
     json_response,
     jsonl_response,
@@ -163,6 +164,45 @@ def test_parse_claude_line_names_the_files_of_an_answer_and_only_then(app):
     assert row["text"] == "Ich erzeuge die Datei.\n\nFertig." and row["finish"] == "STOP" and row["error"] is None
     plain = {"custom_id": "prompt-1", "result": {"type": "succeeded", "message": make_claude_message()}}
     assert "files" not in app.parse_claude_line(plain, {})
+
+
+# ---------- Antwort nur mit Datei: kein Fehler „Keine Antwort“ (Issue #138) ----------
+def file_only(*file_ids, **over):
+    """Antwort, in der Claude Dateien erzeugt, aber keinen Satz dazu schreibt (kein einziger Textblock)."""
+    message = make_claude_message("", files=file_ids, **over)
+    message["content"] = [b for b in message["content"] if b["type"] != "text"]
+    return message
+
+
+def line_of(message, kind="succeeded"):
+    return {"custom_id": "prompt-1", "result": {"type": kind, "message": message}}
+
+
+def test_a_claude_answer_with_a_file_and_no_text_is_no_error(app):
+    row = app.parse_claude_line(line_of(file_only("file_1")), {})
+    assert row["text"] == "" and row["error"] is None and row["files"] == [{"id": "file_1"}]
+
+
+def test_a_claude_answer_without_text_and_without_file_still_reports_the_finish_reason(app):
+    row = app.parse_claude_line(line_of(make_claude_message("")), {})
+    assert row["error"] == "Keine Antwort (Abschlussgrund: STOP)" and "files" not in row
+
+
+def test_a_claude_refusal_keeps_its_error_even_with_a_file(app):
+    refusal = {"category": "cyber", "explanation": "Dabei helfe ich nicht."}
+    row = app.parse_claude_line(line_of(file_only("file_1", refusal=refusal)), {})
+    assert row["error"] == "Das Modell hat abgelehnt (Kategorie: cyber): Dabei helfe ich nicht."
+
+
+def test_a_claude_api_error_stays_unchanged(app):
+    row = app.parse_claude_line({"custom_id": "prompt-1", "result": claude_errored(message="Ungültige Anfrage")}, {})
+    assert "Ungültige Anfrage" in row["error"] and "files" not in row
+
+
+def test_claude_row_error_with_a_file_and_no_text_is_none(app):
+    message = file_only("file_1")
+    assert app.claude_row_error({"type": "succeeded"}, message, "", "STOP", [{"id": "file_1"}]) is None
+    assert app.claude_row_error({"type": "succeeded"}, message, "", "STOP") == "Keine Antwort (Abschlussgrund: STOP)"
 
 
 # ---------- Die Dateien holen und sichern ----------

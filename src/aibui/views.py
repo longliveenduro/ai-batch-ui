@@ -237,7 +237,7 @@ def _show_row(j: Entry, rows: list[Row], r: Row, costs, spec, mode):
         show_prompt(r["prompt"])
     if r["text"]:
         st.markdown(r["text"])
-    else:
+    elif r["error"]:  # ohne Text und ohne Fehler (nur Dateien, Issue #138) bleibt der Platz leer
         st.error(str(r["error"]))
     _show_files(j, r)
     fin = r.get("finish")

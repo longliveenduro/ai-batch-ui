@@ -205,10 +205,11 @@ def claude_file_ids(message) -> list[str]:
     return list(dict.fromkeys(filter(None, ids)))
 
 
-def claude_row_error(result, message, text: str, finish: str) -> str | None:
-    """Fehlertext einer Ergebniszeile, None bei einer Antwort mit Text. Die Prüfungen laufen in dieser Reihenfolge:
-    Fehler der API, Abbruch oder Ablauf (ohne Kosten), unbekannte Art des Ergebnisses, dann bei fehlendem Text die
-    Ablehnung des Modells, sonst „Keine Antwort“ mit dem Abschlussgrund (finish aus claude_finish())."""
+def claude_row_error(result, message, text: str, finish: str, files=None) -> str | None:
+    """Fehlertext einer Ergebniszeile, None bei einer Antwort mit Text oder mit erzeugter Datei (Issue #138). Die
+    Prüfungen laufen in dieser Reihenfolge: Fehler der API, Abbruch oder Ablauf (ohne Kosten), unbekannte Art des
+    Ergebnisses, dann bei fehlendem Text die Ablehnung des Modells, sonst bei fehlender Datei „Keine Antwort“ mit dem
+    Abschlussgrund (finish aus claude_finish())."""
     kind = result.get("type")
     if kind == "errored":
         return claude_error_text(result.get("error"))
@@ -220,7 +221,7 @@ def claude_row_error(result, message, text: str, finish: str) -> str | None:
         return None
     if message.get("stop_reason") == "refusal":
         return claude_refusal_text(message)
-    return f"Keine Antwort (Abschlussgrund: {finish})"
+    return None if files else f"Keine Antwort (Abschlussgrund: {finish})"
 
 
 def claude_token_counts(usage) -> tuple[int, int, int, int]:
@@ -244,6 +245,7 @@ def parse_claude_line(o, prompts) -> Row:
     finish = claude_finish(result.get("type"), message.get("stop_reason"))
     usage = message.get("usage") or {}
     in_, cached, think, out = claude_token_counts(usage)
+    files: list[RowFile] = [{"id": file_id} for file_id in claude_file_ids(message)]
     return new_row(
         key=key,
         prompt=prompts.get(key, ""),
@@ -251,12 +253,12 @@ def parse_claude_line(o, prompts) -> Row:
         model=message.get("model") or "unbekannt",
         finish=finish,
         usage=usage,
-        error=claude_row_error(result, message, text, finish),
+        error=claude_row_error(result, message, text, finish, files),
         in_=in_,
         cached=cached,
         think=think,
         out=out,
-        files=[{"id": file_id} for file_id in claude_file_ids(message)],
+        files=files,
     )
 
 
