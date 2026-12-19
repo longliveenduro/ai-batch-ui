@@ -41,11 +41,13 @@ def standard_cost(provider, row: Row, prices):
     """Kosten einer Ergebniszeile zum Standardpreis in USD (Decimal). prices ist (Eingabe, Ausgabe, Cache) je 1 Mio.
     Token der Stufe, die zur Länge des Prompts passt (pricing.price_tier()). „Eingabe“ der Zeile schließt die Token aus
     dem Cache ein (und wo der Anbieter das Schreiben in den Cache ausweist, auch die dafür geschriebenen): Neu berechnet
-    wird nur der Rest, die Cache-Token kosten den Cache-Preis. Die Ausgabe ist Denken plus Antwort."""
+    wird nur der Rest, die Cache-Token kosten den Cache-Preis. Die Ausgabe ist Denken plus Antwort. Die Tool-Use-Token
+    (tool, Gemini: Ergebnisse der Code-Ausführung, die das Modell erneut liest, Issue #137) stehen nicht in „Eingabe“
+    und kosten den vollen Eingabepreis, so nennt es Googles Preisseite: Für sie gibt es keinen Cache-Preis."""
     price_in, price_out, price_cache = prices
     cached = token_count(row, "cached")
     written, weight = _cache_writes(provider, row)
-    fresh = max(token_count(row, "in") - cached - written, 0)
+    fresh = max(token_count(row, "in") - cached - written, 0) + token_count(row, "tool")
     output = token_count(row, "think") + token_count(row, "out")
     return (fresh * price_in + weight * price_in + cached * price_cache + output * price_out) / MILLION
 
@@ -82,7 +84,7 @@ def run_costs(provider, mode, model, created, rows: list[Row], api_model=None):
     on = run_day(created)
     standard = {}
     for r in rows:
-        if any(token_count(r, field) for field in ("in", "think", "out")):
+        if any(token_count(r, field) for field in ("in", "tool", "think", "out")):
             prices = price_tier(book.table, provider, key, on, token_count(r, "in"))
             standard[r["key"]] = standard_cost(provider, r, prices)
     phrase, factor = KINDS.get(mode, KINDS["batch"])

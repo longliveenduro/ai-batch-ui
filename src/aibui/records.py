@@ -37,6 +37,7 @@ Row = TypedDict("Row", {
     "cached": int,
     "think": int,
     "out": int,
+    "tool": NotRequired[int],  # Tool-Use-Token (Gemini, Issue #137): nur in Zeilen, die welche haben
     "secs": NotRequired[int],  # nur in Zeilen älterer synchroner Einträge
     "files": NotRequired[list[RowFile]],  # nur wenn das Modell Dateien erzeugt hat (Issue #43)
 })
@@ -74,13 +75,18 @@ class Entry(TypedDict):
 
 def new_row(*, key: str, model: str, finish: str, prompt: str = "", text: str = "",
             usage: dict[str, Any] | None = None, error: str | dict[str, Any] | None = None, in_: int = 0,
-            cached: int = 0, think: int = 0, out: int = 0, files: list[RowFile] | None = None) -> Row:
+            cached: int = 0, think: int = 0, out: int = 0, tool: int = 0,
+            files: list[RowFile] | None = None) -> Row:
     """Eine Ergebniszeile. Alle Angaben sind benannt, ein falsch geschriebener Name ist ein TypeError. in_ ist das Feld
     „in“ (Eingabe-Token), denn das Wort ist in Python reserviert. Ohne Angabe sind die Texte leer, die Token 0, usage
-    leer und error None. files steht nur in der Zeile, wenn es Dateien gibt (Issue #43), sonst fehlt das Feld."""
+    leer und error None. tool sind die Tool-Use-Token: die Ergebnisse von Werkzeugen (Gemini: der Code-Ausführung), die
+    dem Modell als Eingabe zurückgegeben werden. Sie stehen nicht in in_, der Anbieter nennt sie zusätzlich (Issue
+    #137). Wie files steht tool nur in der Zeile, wenn es welche gibt (files: Issue #43), sonst fehlt das Feld."""
     row: dict[str, Any] = {"key": key, "prompt": prompt, "text": text, "model": model, "finish": finish,
                            "usage": {} if usage is None else usage, "error": error, "in": in_, "cached": cached,
                            "think": think, "out": out}
+    if tool:
+        row["tool"] = tool
     if files:
         row["files"] = files
     return cast(Row, row)

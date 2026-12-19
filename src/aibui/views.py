@@ -33,7 +33,7 @@ from .pricing import (
     model_costs,
 )
 from .providers import batch_info, cancel_batch, entry_mode, entry_provider, entry_spec, is_done, refresh
-from .records import Entry, Row, RowFile
+from .records import Entry, Row, RowFile, token_count
 from .talk import conversation_text, entry_group, history_turns, parse_conversation, short_prompt
 
 log = logging.getLogger(__name__)
@@ -166,7 +166,9 @@ def _show_totals(j: Entry, rows: list[Row], spec, mode):
     """Über den Zeilen: Eingabe-Token gesamt und die geschätzten Kosten des Laufs (Issue #39). Gibt die Kosten zurück,
     None bei einem Modell ohne Preis."""
     tin, tc = sum(r["in"] for r in rows), sum(r["cached"] for r in rows)
-    st.caption(f"Eingabe-Token gesamt: {tin:,}, davon aus dem Cache: {tc:,}" + (f" ({tc / tin:.0%})" if tin else ""))
+    tool = sum(token_count(r, "tool") for r in rows)  # Tool-Use-Token stehen nicht in „Eingabe“ (Issue #137)
+    st.caption(f"Eingabe-Token gesamt: {tin:,}, davon aus dem Cache: {tc:,}" + (f" ({tc / tin:.0%})" if tin else "")
+               + (f", dazu Werkzeug-Eingabe: {tool:,}" if tool else ""))
     costs = run_costs(spec.name, mode, j.get("model"), j.get("created"), rows, j.get("api_model"))
     if costs:
         st.caption(run_cost_text(costs, len(rows), len(j["prompts"])),
@@ -193,9 +195,11 @@ def _row_caption(r: Row, fin, costs):
     """Zeile unter einer Antwort: Modell, Ende, Token, Kosten und Dauer."""
     cost = row_cost_text(costs, r["key"])
     secs = r.get("secs")  # nur in Zeilen älterer synchroner Einträge
+    tool = token_count(r, "tool")  # nur bei Gemini mit Code-Ausführung (Issue #137)
     return (f"Modell {r.get('model', '?')}, Ende: {fin or '?'}, "
             f"Eingabe {r['in']:,} (Cache {r['cached']:,}), "
-            f"Denken {r['think']:,}, Ausgabe {r['out']:,} Token"
+            + (f"Werkzeug-Eingabe {tool:,}, " if tool else "")
+            + f"Denken {r['think']:,}, Ausgabe {r['out']:,} Token"
             + (f", {cost}" if cost else "")
             + (f", Dauer {secs} s" if secs is not None else ""))
 

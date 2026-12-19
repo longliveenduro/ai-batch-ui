@@ -12,7 +12,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from fakes import make_claude_message
+from fakes import make_claude_message, make_interaction
 from helpers import (
     PROVIDER_CLAUDE,
     PROVIDER_GEMINI,
@@ -190,6 +190,62 @@ def test_claude_splits_the_cache_writes_by_their_lifetime(app, claude_row):
     assert total() == D("0.17025")  # (20.000 + 12.500 + 8.000 + 300.000) / 1 Mio. / 2
 
 
+def test_tool_use_tokens_cost_the_full_input_price_without_a_cache_discount(app):
+    """Issue #137: Googles Preisseite rechnet die Ergebnisse der Code-Ausführung, die das Modell erneut liest, als
+    Eingabe ab. Sie stehen nicht in „Eingabe“ der Zeile und haben keinen Cache-Preis. Carbon vor dem 01.12.2026:
+    600.000 × 2 + 100.000 Werkzeug × 2 + 400.000 Cache × 0,10 + 300.000 × 10 = 4,44 USD (4,24 ohne Werkzeug), als
+    Batch 2,22."""
+    costs = app.run_costs(PROVIDER_GEMINI, "batch", "gemini-4-carbon", CREATED_BEFORE, [row(tool=100_000, **TOKENS)])
+    assert costs["total"] == D("2.22") and costs["other"] == ("Im Hintergrund-Modus", D("4.44"))
+
+
+def test_the_real_usage_of_issue_131_is_read_and_costs_what_the_tool_tokens_cost(app):
+    """Echte Nutzungsdaten aus Issue #131 (gemini-4-hydrogen, 18.12.2026: 1,50 USD Eingabe, 7,50 USD Ausgabe je 1 Mio.).
+    Hintergrund: (256 + 2.908) × 1,50 + (152 + 137) × 7,50 = 6.913,50 → 0,0069135 USD zum Standardpreis, Batch die
+    Hälfte. Vorher zählten nur die 256: 0,0025515 USD, also gut ein Drittel. Batch (prompt-1, nur die im Issue
+    genannten Felder): (215 + 1.660) × 1,50 = 2.812,50 → 0,0028125 USD, als Batch 0,00140625."""
+    background = app.parse_interaction(
+        make_interaction("Text", model="gemini-4-hydrogen", input_tokens=256, thoughts=152, output=137, tool_use=2908),
+        "prompt-1", {})
+    costs = app.run_costs(PROVIDER_GEMINI, "background", "gemini-4-hydrogen", CREATED_AFTER, [background])
+    assert costs["total"] == D("0.0069135") and costs["other"] == ("Als Batch", D("0.00345675"))
+    line = {"key": "prompt-1", "response": {"candidates": [{"content": {"parts": [{"text": "Hier"}]},
+                                                            "finishReason": "STOP"}],
+                                            "usageMetadata": {"promptTokenCount": 215, "toolUsePromptTokenCount": 1660,
+                                                              "toolUsePromptTokensDetails": [
+                                                                  {"modality": "TEXT", "tokenCount": 579},
+                                                                  {"modality": "IMAGE", "tokenCount": 1081}]},
+                                            "modelVersion": "gemini-4-hydrogen"}}
+    batch = app.parse_line(line, {})
+    assert (batch["in"], batch["tool"]) == (215, 1660)
+    costs = app.run_costs(PROVIDER_GEMINI, "batch", "gemini-4-hydrogen", CREATED_AFTER, [batch])
+    assert costs["total"] == D("0.00140625") and costs["other"] == ("Im Hintergrund-Modus", D("0.0028125"))
+
+
+def test_a_row_with_only_tool_use_tokens_still_costs_and_odd_values_count_nothing(app):
+    only_tool = row(**{**NO_TOKENS, "tool": 1_000_000})  # z. B. blockiert, nachdem die Code-Ausführung schon lief
+    values = [None, True, -5, "viel", 2.5]
+    odd = [row(key=f"prompt-{n}", **{**NO_TOKENS, "tool": value}) for n, value in enumerate(values, 2)]
+    costs = app.run_costs(PROVIDER_GEMINI, "batch", "gemini-4-carbon", CREATED_BEFORE, [only_tool, *odd])
+    assert costs["rows"] == {"prompt-1": D("1")}  # 1 Mio. × 2 USD / 2; die Zeilen mit Unsinn zählen nichts
+
+
+def test_the_price_tier_follows_the_prompt_and_not_the_tool_use_tokens(app):
+    # Haiku bis 100.000 Token Prompt: (90.000 + 20.000 Werkzeug) × 0,10 = 0,011 USD, als Batch 0,0055. Zählten die
+    # Werkzeug-Token zur Länge des Prompts, gälte die zweite Stufe (0,50).
+    r = row(**{"in": 90_000, "cached": 0, "think": 0, "out": 0, "tool": 20_000})
+    assert app.run_costs(PROVIDER_CLAUDE, "batch", "claude-haiku-5-5", CREATED_BEFORE, [r])["total"] == D("0.0055")
+
+
+def test_rows_without_tool_use_tokens_cost_what_they_always_cost(app):
+    plain = row(**TOKENS)
+    with_zero = row(tool=0, **TOKENS)
+    for provider, model in [(PROVIDER_GEMINI, "gemini-4-carbon"), (PROVIDER_CLAUDE, "claude-sonnet-5-5")]:
+        assert (app.run_costs(provider, "batch", model, CREATED_BEFORE, [plain])["total"]
+                == app.run_costs(provider, "batch", model, CREATED_BEFORE, [with_zero])["total"])
+    assert app.run_costs(PROVIDER_GEMINI, "batch", "gemini-4-carbon", CREATED_BEFORE, [plain])["total"] == D("2.12")
+
+
 def test_only_claude_has_a_price_for_writing_to_the_cache(app):
     # Bei Gemini und OpenAI steht das Schreiben nicht in den Nutzungsdaten und zählt dort nicht.
     tokens = {"in": 95_000, "cached": 80_000, "think": 0, "out": 0}
@@ -318,6 +374,9 @@ def test_the_note_explains_what_is_in_and_what_is_not_per_provider(app):
     assert ("nicht eingerechnet" in note(PROVIDER_OPENAI, "batch")
             and "eingerechnet:" not in note(PROVIDER_OPENAI, "batch"))
     assert "Schreiben in den Cache" not in note(PROVIDER_GEMINI, "batch")
+    gemini = note(PROVIDER_GEMINI, "batch")
+    assert "Werkzeug-Eingabe" in gemini and "ohne Cache-Rabatt" in gemini
+    assert "Werkzeug-Eingabe" not in note(PROVIDER_OPENAI, "batch") + note(PROVIDER_CLAUDE, "batch")  # Issue #137
     assert "Für dieses Modell gelten die Preise aus conf/prices.toml" in note(PROVIDER_CLAUDE, "batch", custom=True)
 
 
@@ -414,3 +473,32 @@ def test_the_costs_of_an_entry_use_the_prices_of_its_start_day(use_all, home):
     at.run()
     [total] = cost_captions(at)
     assert total.value.startswith("Geschätzte Kosten: 4,24 USD als Batch") and "8,48 USD" in total.value
+
+
+@ui
+def test_a_gemini_row_with_tool_use_tokens_shows_them_and_their_costs(use_all, home):
+    """Issue #137: Die Werkzeug-Eingabe steht unter der Antwort und in der Summe, die Kosten rechnen sie ein."""
+    tokens = {"in": 215, "cached": 0, "think": 0, "out": 0, "tool": 1660}  # echte Werte aus Issue #131 (Batch)
+    entry = with_rows(finished_batch(model="gemini-4-hydrogen"), row(model="gemini-4-hydrogen", **tokens))
+    write_history(home, [entry])
+    at = new_app(TAB_JOBS)
+    at.run()
+    assert not at.exception and not at.warning
+    shown = captions(at)
+    assert any(c.startswith("Modell gemini-4-hydrogen, Ende: STOP, Eingabe 215 (Cache 0), Werkzeug-Eingabe 1,660, "
+                            "Denken 0, Ausgabe 0 Token, Kosten ca. 0,0014 USD") for c in shown)
+    assert "Eingabe-Token gesamt: 215, davon aus dem Cache: 0 (0%), dazu Werkzeug-Eingabe: 1,660" in shown
+    [total] = cost_captions(at)
+    assert total.value == ("Geschätzte Kosten: 0,0014 USD als Batch. "
+                           "Im Hintergrund-Modus wären es bei gleichen Token 0,0028 USD.")
+    assert "Werkzeug-Eingabe" in total.help and "ohne Cache-Rabatt" in total.help
+
+
+@ui
+def test_rows_without_tool_use_tokens_show_no_tool_input(use_all, home):
+    write_history(home, [with_rows(finished_batch(), row(**TOKENS))])  # eine ältere Zeile: ohne das Feld tool
+    at = new_app(TAB_JOBS)
+    at.run()
+    assert not at.exception
+    assert not any("Werkzeug" in c for c in captions(at))
+    assert "Eingabe-Token gesamt: 1,000,000, davon aus dem Cache: 400,000 (40%)" in captions(at)  # ohne Zusatz
