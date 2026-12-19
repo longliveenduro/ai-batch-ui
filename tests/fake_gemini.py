@@ -45,12 +45,13 @@ def image_content(mime, data):
 
 def make_interaction(text="Antwort", *, status="completed", interaction_id="v1_fake000001", model="gemini-4-carbon",
                      input_tokens=100, cached=0, thoughts=10, output=5, hops=1, errors=None, images=None,
-                     code_images=None, text_after=None):
+                     code_images=None, text_after=None, tool_use=0):
     """Echte SDK-Interaktion (google.genai.interactions.Interaction), wie interactions.get sie liefert. Bei Long Decode
     kommt je Teilschritt (hops) ein model_output-Schritt dazu, der Text wird darauf verteilt. Ohne Text (None oder "")
     gibt es nur Denk-Schritte. Mit code_images (Liste von (MIME-Typ, Base64)) ruft das Modell die Code-Ausführung auf,
     deren Ergebnis die Bilder trägt, mit images (gleiche Form) steht ein weiterer model_output-Schritt mit Bildern
-    da, text_after ist der Text danach. Gültig nach dem Schema des SDK, das prüft ein Test."""
+    da, text_after ist der Text danach. tool_use sind die Tool-Use-Token (total_tool_use_tokens, Issue #137): Sie
+    stehen nur in den Nutzungsdaten, wenn es welche gibt. Gültig nach dem Schema des SDK, das prüft ein Test."""
     pieces = [text] if hops == 1 else [f"{text} (Teil {n})" for n in range(1, hops + 1)]
     steps = [{"type": "user_input", "content": [{"type": "text", "text": "Frage"}]},
              {"type": "thought", "signature": "sig"}]
@@ -68,7 +69,9 @@ def make_interaction(text="Antwort", *, status="completed", interaction_id="v1_f
                "updated": "2026-11-12T22:10:00Z", "steps": steps,
                "usage": {"total_input_tokens": input_tokens, "total_cached_tokens": cached,
                          "total_output_tokens": output, "total_thought_tokens": thoughts,
-                         "total_tokens": input_tokens + output + thoughts}}
+                         "total_tokens": input_tokens + output + thoughts + tool_use}}
+    if tool_use:
+        payload["usage"]["total_tool_use_tokens"] = tool_use
     if errors:
         payload["errors"] = errors
     return interactions.Interaction.model_validate(payload)

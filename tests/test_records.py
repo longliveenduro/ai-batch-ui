@@ -104,6 +104,15 @@ def test_new_row_has_files_only_when_there_are_any(app):
     assert made["files"] == files and set(made) == app.Row.__required_keys__ | {"files"}  # Issue #43
 
 
+def test_new_row_has_tool_only_when_there_are_tool_use_tokens(app):
+    """Issue #137: wie files nur in Zeilen, die welche haben. Ältere Zeilen und andere Anbieter haben das Feld nicht."""
+    assert "tool" not in app.new_row(key="k", model="m", finish="STOP")
+    assert "tool" not in app.new_row(key="k", model="m", finish="STOP", tool=0)
+    made = app.new_row(key="k", model="m", finish="STOP", in_=215, tool=1660)
+    assert made["tool"] == 1660 and made["in"] == 215  # in bleibt, was der Anbieter als Eingabe nennt
+    assert set(made) == app.Row.__required_keys__ | {"tool"} and "tool" in app.Row.__optional_keys__
+
+
 def test_new_row_writes_the_input_tokens_to_the_field_in(app):
     made = app.new_row(key="k", model="m", finish="STOP", in_=7, cached=3, think=2, out=5)
     assert (made["in"], made["cached"], made["think"], made["out"]) == (7, 3, 2, 5) and "in_" not in made

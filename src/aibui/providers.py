@@ -356,6 +356,8 @@ _SPECS = (
                               "das Werkzeug nichts extra, Code und Ergebnis zählen aber als Token.")),
         costs_help=("Der Hintergrund-Modus (Long Decode) kostet den Standardpreis und berechnet die Eingabe bei jedem "
                     "Schritt von 64K Token erneut, meist als Cache."),
+        costs_note=("Die Werkzeug-Eingabe (Tool-Use-Token: Code und Ergebnis der Code-Ausführung, die das Modell "
+                    "erneut liest) ist eingerechnet, zum Eingabepreis und ohne Cache-Rabatt."),
     ),
     Provider(
         name=PROVIDER_OPENAI, key_env="OPENAI_API_KEY", batch_label="Batch (OpenAI)", label_kind="openai",

@@ -50,6 +50,19 @@ def test_parse_line_accepts_snake_case_responses(app):
     assert (row["in"], row["out"], row["think"], row["model"], row["finish"]) == (3, 2, 1, "m", "STOP")
 
 
+@pytest.mark.parametrize("field", ["toolUsePromptTokenCount", "tool_use_prompt_token_count"])
+def test_parse_line_reads_the_tool_use_tokens_apart_from_the_prompt(app, field):
+    """Issue #137: Die Ergebnisse der Code-Ausführung stehen nicht in promptTokenCount, sondern zusätzlich in tool."""
+    usage = {"promptTokenCount": 215, field: 1660}
+    row = app.parse_line(result_line(usage=usage), {})
+    assert (row["in"], row["tool"]) == (215, 1660) and row["usage"] == usage
+
+
+def test_parse_line_has_no_tool_field_without_tool_use_tokens(app):
+    assert "tool" not in app.parse_line(result_line(), {})
+    assert "tool" not in app.parse_line(result_line(usage={"promptTokenCount": 3, "toolUsePromptTokenCount": 0}), {})
+
+
 def test_parse_line_ignores_thought_parts(app):
     parts = [{"text": "Denkschritt", "thought": True}, {"text": "Antwort"}]
     assert app.parse_line(result_line(parts=parts), {})["text"] == "Antwort"

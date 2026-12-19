@@ -40,7 +40,8 @@ def join_texts(pieces: Iterable[str | None]) -> str:
 def parse_line(o, prompts, entry_name: str | None = None) -> Row:
     """Eine Ergebniszeile des Batches (JSONL) in eine Tabellenzeile überführen. Mit entry_name (dem Namen des
     Eintrags) sichert sie die Bilder der Code-Ausführung (Issue #124) und nennt sie in files, ohne entry_name bleiben
-    sie unbeachtet."""
+    sie unbeachtet. toolUsePromptTokenCount (die Ergebnisse der Code-Ausführung als Eingabe) steht nicht in
+    promptTokenCount und kommt in tool (Issue #137)."""
     resp = o.get("response") or {}
     usage = pick(resp, "usageMetadata", "usage_metadata", default={})
     cand = (resp.get("candidates") or [{}])[0]
@@ -61,6 +62,7 @@ def parse_line(o, prompts, entry_name: str | None = None) -> Row:
                     "totalCachedTokens", "total_cached_tokens"),
         think=pick(usage, "thoughtsTokenCount", "thoughts_token_count"),
         out=pick(usage, "candidatesTokenCount", "candidates_token_count"),
+        tool=pick(usage, "toolUsePromptTokenCount", "tool_use_prompt_token_count"),
         files=save_images(entry_name, key, batch_images(parts)) if entry_name else None,
     )
 
@@ -123,8 +125,9 @@ def parse_interaction(o, key, prompts, entry_name: str | None = None) -> Row:
     """Eine beendete Interaktion (Interactions API, background=true) in eine Tabellenzeile (Row) überführen. Status
     completed gilt als STOP, incomplete (alle max_output_tokens verbraucht) als MAX_TOKENS, jeder andere Status
     erscheint in Großbuchstaben als Abschlussgrund. Die Token stehen in usage (bei Long Decode über alle Teilschritte:
-    total_input_tokens zählt die Eingabe jedes Teilschritts erneut mit). Mit entry_name sichert sie die Bilder der
-    Code-Ausführung (Issue #124) und nennt sie in files, ohne entry_name bleiben sie unbeachtet."""
+    total_input_tokens zählt die Eingabe jedes Teilschritts erneut mit), total_tool_use_tokens steht nicht in
+    total_input_tokens und kommt in tool (Issue #137). Mit entry_name sichert sie die Bilder der Code-Ausführung
+    (Issue #124) und nennt sie in files, ohne entry_name bleiben sie unbeachtet."""
     d = as_dict(o)
     status = d.get("status") or "unbekannt"
     usage = d.get("usage") or {}
@@ -143,5 +146,6 @@ def parse_interaction(o, key, prompts, entry_name: str | None = None) -> Row:
         cached=pick(usage, "total_cached_tokens", "totalCachedTokens"),
         think=pick(usage, "total_thought_tokens", "totalThoughtTokens"),
         out=pick(usage, "total_output_tokens", "totalOutputTokens"),
+        tool=pick(usage, "total_tool_use_tokens", "totalToolUseTokens"),
         files=save_images(entry_name, key, interaction_images(d.get("steps") or ())) if entry_name else None,
     )

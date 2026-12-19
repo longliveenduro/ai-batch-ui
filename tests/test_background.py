@@ -257,6 +257,18 @@ def test_parse_interaction_reads_sdk_objects_and_plain_dicts_alike(app):
     assert from_object["prompt"] == "Frage" and from_object["model"] == "gemini-4-carbon"
 
 
+def test_parse_interaction_reads_the_tool_use_tokens_apart_from_the_input(app):
+    """Issue #137: total_tool_use_tokens steht nicht in total_input_tokens, sondern kommt zusätzlich in tool."""
+    sdk_object = make_interaction("Text", input_tokens=256, thoughts=152, output=137, tool_use=2908)
+    from_object = app.parse_interaction(sdk_object, "prompt-1", {})
+    from_dict = app.parse_interaction(sdk_object.model_dump(mode="json", exclude_none=True), "prompt-1", {})
+    assert from_object == from_dict and (from_object["in"], from_object["tool"]) == (256, 2908)
+    assert from_object["usage"]["total_tokens"] == 256 + 2908 + 152 + 137  # die Summe nennt die vier getrennt
+    camel = app.parse_interaction({"usage": {"totalInputTokens": 7, "totalToolUseTokens": 40}}, "prompt-1", {})
+    assert (camel["in"], camel["tool"]) == (7, 40)
+    assert "tool" not in app.parse_interaction(make_interaction("Text"), "prompt-1", {})
+
+
 def test_parse_interaction_falls_back_to_output_text_without_steps_and_reads_camel_case(app):
     data = {"status": "completed", "output_text": "Nur Text", "usage": {"totalInputTokens": 7, "totalOutputTokens": 3}}
     parsed = app.parse_interaction(data, "prompt-1", {})
