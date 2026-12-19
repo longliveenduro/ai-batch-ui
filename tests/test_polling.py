@@ -90,6 +90,11 @@ def test_results_markdown_shows_the_error_where_there_is_no_answer(app):
     assert text.endswith("## prompt-2\n\n**Prompt:** Frage 2\n\nZeitüberschreitung")
 
 
+def test_results_markdown_leaves_a_row_with_only_files_empty_instead_of_printing_none(app):
+    text = app.results_markdown([row("k", "p", "", None)])
+    assert text == "## k\n\n**Prompt:** p\n\n" and "None" not in text
+
+
 def test_results_markdown_prefers_the_answer_over_the_error(app):
     assert app.results_markdown([row("k", "p", "Antwort", "Fehler")]) == "## k\n\n**Prompt:** p\n\nAntwort"
 

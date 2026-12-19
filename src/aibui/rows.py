@@ -16,11 +16,12 @@ def pick(d: Any, *names: str, default: Any = 0) -> Any:
     return default
 
 
-def _row_error(error, text, finish):
-    """Fehler der Zeile, oder Hinweis auf die fehlende Antwort, wenn kein Text vorliegt."""
+def _row_error(error, text, finish, files=None):
+    """Fehler der Zeile, oder Hinweis auf die fehlende Antwort, wenn weder Text noch erzeugte Datei vorliegt. Ein Bild
+    ohne Begleittext ist eine Antwort (Issue #138); ein Fehler der API bleibt auch mit Datei bestehen."""
     if error:
         return error
-    return None if text else f"Keine Antwort (finishReason: {finish})"
+    return None if text or files else f"Keine Antwort (finishReason: {finish})"
 
 
 def join_texts(pieces: Iterable[str | None]) -> str:
@@ -49,6 +50,7 @@ def parse_line(o, prompts, entry_name: str | None = None) -> Row:
     text = join_texts(p.get("text") for p in parts if not p.get("thought"))
     reason = pick(cand, "finishReason", "finish_reason", default="unbekannt")
     key = o.get("key", "?")
+    files = save_images(entry_name, key, batch_images(parts)) if entry_name else None
     return new_row(
         key=key,
         prompt=prompts.get(o.get("key"), ""),
@@ -56,14 +58,14 @@ def parse_line(o, prompts, entry_name: str | None = None) -> Row:
         model=pick(resp, "modelVersion", "model_version", default="unbekannt"),
         finish=reason,
         usage=usage,
-        error=_row_error(o.get("error"), text, reason),
+        error=_row_error(o.get("error"), text, reason, files),
         in_=pick(usage, "promptTokenCount", "prompt_token_count"),
         cached=pick(usage, "cachedContentTokenCount", "cached_content_token_count",
                     "totalCachedTokens", "total_cached_tokens"),
         think=pick(usage, "thoughtsTokenCount", "thoughts_token_count"),
         out=pick(usage, "candidatesTokenCount", "candidates_token_count"),
         tool=pick(usage, "toolUsePromptTokenCount", "tool_use_prompt_token_count"),
-        files=save_images(entry_name, key, batch_images(parts)) if entry_name else None,
+        files=files,
     )
 
 
@@ -134,6 +136,7 @@ def parse_interaction(o, key, prompts, entry_name: str | None = None) -> Row:
     text = interaction_text(d)
     finish = {"completed": "STOP", "incomplete": "MAX_TOKENS"}.get(status, status.upper())
     error = interaction_errors(d) or ("Die Interaktion ist fehlgeschlagen." if status == "failed" else "")
+    files = save_images(entry_name, key, interaction_images(d.get("steps") or ())) if entry_name else None
     return new_row(
         key=key,
         prompt=prompts.get(key, ""),
@@ -141,11 +144,11 @@ def parse_interaction(o, key, prompts, entry_name: str | None = None) -> Row:
         model=d.get("model") or "unbekannt",
         finish=finish,
         usage=usage,
-        error=_row_error(error, text, finish),
+        error=_row_error(error, text, finish, files),
         in_=pick(usage, "total_input_tokens", "totalInputTokens"),
         cached=pick(usage, "total_cached_tokens", "totalCachedTokens"),
         think=pick(usage, "total_thought_tokens", "totalThoughtTokens"),
         out=pick(usage, "total_output_tokens", "totalOutputTokens"),
         tool=pick(usage, "total_tool_use_tokens", "totalToolUseTokens"),
-        files=save_images(entry_name, key, interaction_images(d.get("steps") or ())) if entry_name else None,
+        files=files,
     )
