@@ -1,5 +1,6 @@
 """Tests von artifacts.py (Issue #43): Was ein Modell als Datei erzeugt, wird lokal in data/artifacts/ gesichert,
-wiedergefunden und mit dem Eintrag gelöscht. Nichts davon braucht einen Anbieter oder ein Netz.
+wiedergefunden und mit dem Eintrag gelöscht. Nichts davon braucht einen Anbieter oder ein Netz. Dazu is_image() (Issue
+#132): Welche Dateien die Oberfläche als Vorschau zeigt.
 
 Der Pfad einer Datei steht im Verlauf (data/batch_jobs.json), den jemand von Hand ändern kann, und der Name der Datei
 kommt vom Modell. Darum prüfen die Tests vor allem, dass nichts aus data/artifacts/ herausführt.
@@ -193,3 +194,26 @@ def test_a_failing_removal_is_logged_and_does_not_stop_the_caller(app, home, mon
         app.remove_artifacts("msgbatch_1")  # wirft nichts
     [line] = [r.getMessage() for r in caplog.records if r.name == "aibui.artifacts"]
     assert line == "Die erzeugten Dateien von msgbatch_1 ließen sich nicht löschen: gesperrt"
+
+
+# ---------- Bilder (Issue #132) ----------
+@pytest.mark.parametrize("name", ["bild-1.png", "Foto.JPG", "foto.jpeg", "Grafik.WebP", "bewegt.gif", "a.b.c.png"])
+def test_is_image_goes_by_the_extension_of_the_name_in_any_case(app, name):
+    assert app.is_image({"id": "x", "name": name}) is True
+
+
+@pytest.mark.parametrize("name", ["Bericht.pdf", "Umsatz.xlsx", "daten.csv", "png", "bild.png.txt", "bild.svg", ""])
+def test_is_image_is_false_for_every_other_name(app, name):
+    assert app.is_image({"id": "x", "name": name}) is False
+
+
+def test_is_image_is_false_without_a_name_and_does_not_touch_the_file(app, home):
+    assert app.is_image({"id": "x", "error": "Platte voll"}) is False  # sich nicht sichern ließ: kein Name
+    assert app.is_image({"id": "x"}) is False
+    gone = {"id": "x", "name": "bild-1.png", "path": "artifacts/weg/bild-1.png"}  # die Datei gibt es nicht
+    assert app.is_image(gone) is True and not folder_of(home).exists()
+
+
+def test_a_saved_image_is_an_image_by_its_record(app):
+    assert app.is_image(app.save_artifact("msgbatch_1", "prompt-1", "file_a", "Diagramm.png", b"x")) is True
+    assert app.is_image(app.save_artifact("msgbatch_1", "prompt-1", "file_b", "Bericht.pdf", b"x")) is False
