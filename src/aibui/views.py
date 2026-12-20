@@ -8,18 +8,19 @@ läuft. Das Symbol, das eine Antwort kopiert, steht in
 copy_button.py, die Entscheidung nach einem Abruf in polling.py, der Markdown-Export in export.py."""
 import logging
 from datetime import datetime
+from pathlib import Path
 
 import streamlit as st
 
 from . import keys
-from .artifacts import artifact_file
+from .artifacts import artifact_file, is_image
 from .config import MAX_POLL_ERRORS, POLL_SECONDS, TALK_NEW
 from .copy_button import copy_button
 from .costs import costs_note, no_price_text, row_cost_text, run_cost_text, run_costs
 from .efforts import STANDARD, effort_choices, effort_note
 from .export import results_markdown
 from .forms import continue_conversation
-from .logs import error_text, size_text
+from .logs import error_text, log_hint, size_text
 from .models import EFFORTS_AS_OF
 from .naming import file_stem
 from .polling import is_fatal, poll_outcome
@@ -212,12 +213,26 @@ def _missing_file_text(f: RowFile) -> str:
             "„Status prüfen / Ergebnisse laden“ versucht es erneut.")
 
 
-def _show_files(j: Entry, r: Row):
-    """Unter der Antwort: die Dateien, die das Modell erzeugt hat (Issue #43), je Datei ein Knopf zum Herunterladen. Die
-    Datei wird erst beim Klick gelesen, sonst läge sie bei jedem Lauf im Speicher."""
+def _show_preview(path: Path):
+    """Ein erzeugtes Bild als Vorschau (Issue #132). st.image() liest die Datei selbst und prüft sie mit Pillow: Ist sie
+    kein gültiges Bild, wirft es einen Fehler. Der soll nicht die ganze Zeile mitreißen: Das Protokoll nennt den Grund,
+    unter der Antwort steht ein Hinweis, und der Download-Knopf bleibt."""
+    try:
+        st.image(path, alt=path.name)
+    except Exception as e:
+        log.warning("Vorschau von %s nicht möglich: %s", path.name, error_text(e))
+        st.caption(f"Keine Vorschau von „{path.name}“ möglich, herunterladen geht trotzdem. {log_hint()}")
+
+
+def _show_files(j: Entry, r: Row, opened: bool):
+    """Unter der Antwort: die Dateien, die das Modell erzeugt hat (Issue #43), je Datei ein Knopf zum Herunterladen. Ein
+    Bild steht als Vorschau davor (Issue #132), aber nur bei einer aufgeklappten Zeile (opened): Erst dann wird es
+    gelesen. Zum Herunterladen wird die Datei erst beim Klick gelesen, sonst läge sie bei jedem Lauf im Speicher."""
     for n, f in enumerate(r.get("files") or []):
         path = artifact_file(f)
         if path:
+            if opened and is_image(f):
+                _show_preview(path)
             st.download_button(f"{path.name} herunterladen ({size_text(path.stat().st_size).replace('.', ',')})",
                                path.read_bytes, file_name=path.name, on_click="ignore",
                                key=keys.file_key(j["name"], r["key"], n))
@@ -225,9 +240,10 @@ def _show_files(j: Entry, r: Row):
             st.warning(_missing_file_text(f))
 
 
-def _show_row(j: Entry, rows: list[Row], r: Row, costs, spec, mode):
-    """Der Inhalt einer Zeile im Aufklappfeld: Prompt auf Wunsch, Kopierknopf, Antwort oder Fehler, erzeugte Dateien,
-    Hinweis zum Ende, Token und Kosten, Rohdaten der Nutzung, Werkzeuge zum Gespräch."""
+def _show_row(j: Entry, rows: list[Row], r: Row, costs, spec, mode, opened: bool):
+    """Der Inhalt einer Zeile im Aufklappfeld: Prompt auf Wunsch, Kopierknopf, Antwort oder Fehler, erzeugte Dateien
+    (mit Vorschau der Bilder, solange das Feld offen ist), Hinweis zum Ende, Token und Kosten, Rohdaten der Nutzung,
+    Werkzeuge zum Gespräch."""
     with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
         show_full = st.toggle("Prompt im Wortlaut", key=keys.prompt_key(j["name"], r["key"]),
                               help="Zeigt den vollständigen Prompt, so wie er gesendet wurde.")
@@ -239,7 +255,7 @@ def _show_row(j: Entry, rows: list[Row], r: Row, costs, spec, mode):
         st.markdown(r["text"])
     elif r["error"]:  # ohne Text und ohne Fehler (nur Dateien, Issue #138) bleibt der Platz leer
         st.error(str(r["error"]))
-    _show_files(j, r)
+    _show_files(j, r, opened)
     fin = r.get("finish")
     _finish_notes(fin, spec, mode)
     st.caption(_row_caption(r, fin, costs))
@@ -248,9 +264,18 @@ def _show_row(j: Entry, rows: list[Row], r: Row, costs, spec, mode):
     talk_tools(j, rows, r)
 
 
+def _row_box(j: Entry, r: Row, expanded: bool):
+    """Das Aufklappfeld einer Zeile. Hat sie ein Bild (Issue #132), meldet das Feld sein Auf- und Zuklappen
+    (on_change="rerun", das Fragment läuft neu), und .open sagt, ob die Zeile offen ist: Erst dann wird das Bild
+    gelesen. Jede andere Zeile bleibt, wie sie war: Aufklappen geschieht im Browser, ohne Lauf auf dem Server."""
+    tracked = any(is_image(f) for f in r.get("files") or [])
+    return st.expander(f"{r['key']}: {short_prompt(r['prompt'])}", expanded=expanded,
+                       key=keys.box_key(j["name"], r["key"]), on_change="rerun" if tracked else "ignore")
+
+
 def show_rows(j: Entry, rows: list[Row] | None):
     """Die Ergebnisse eines Eintrags: Summen, Markdown-Export (export.results_markdown) und je Zeile ein
-    Aufklappfeld."""
+    Aufklappfeld (_row_box)."""
     if not rows:
         return
     spec, mode = entry_spec(j), entry_mode(j)
@@ -258,8 +283,10 @@ def show_rows(j: Entry, rows: list[Row] | None):
     st.download_button("Ergebnisse als Markdown", results_markdown(rows), file_name=f"{file_stem(j['label'])}.md",
                        key=keys.download_key(j["name"]))
     for r in rows:
-        with st.expander(f"{r['key']}: {short_prompt(r['prompt'])}", expanded=len(rows) <= 3):
-            _show_row(j, rows, r, costs, spec, mode)
+        box = _row_box(j, r, expanded=len(rows) <= 3)
+        opened = box.open is not False  # None heißt: das Feld verfolgt seinen Zustand nicht, es gilt als offen
+        with box:
+            _show_row(j, rows, r, costs, spec, mode, opened)
 
 
 def legacy_sync_panel(j: Entry):

@@ -42,6 +42,7 @@ COMPOSITE_KEYS = {
     "history_key": (("batches/abc", "prompt-1"), "hist:batches/abc:prompt-1"),
     "talk_key": (("batches/abc", "prompt-1"), "talk:batches/abc:prompt-1"),
     "file_key": (("batches/abc", "prompt-1", 0), "file:batches/abc:prompt-1:0"),
+    "box_key": (("batches/abc", "prompt-1"), "box:batches/abc:prompt-1"),
     "label_key": (("background-gemini",), "label_background-gemini"),
 }
 

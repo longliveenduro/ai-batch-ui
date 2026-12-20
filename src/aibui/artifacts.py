@@ -3,7 +3,8 @@ lokal und bietet es unter der Antwort zum Herunterladen an. Eine Datei liegt in
 data/artifacts/<Eintrag>/<Zeile>/<Datei-ID>/<Name>. Der Ordner mit der ID hält zwei Dateien gleichen Namens in einer
 Antwort auseinander, und er zeigt, dass eine Datei schon da ist: Ein erneuter Abruf fragt den Anbieter dann nicht noch
 einmal (er kann die Datei inzwischen gelöscht haben). Im Verlauf steht je Datei ein RowFile (records.py) mit dem Pfad
-relativ zu data/. Das Modul kommt ohne Streamlit und ohne SDK aus.
+relativ zu data/. is_image() sagt, ob die Oberfläche eine Datei als Vorschau zeigt (Issue #132). Das Modul kommt ohne
+Streamlit und ohne SDK aus.
 """
 import logging
 import os
@@ -21,6 +22,9 @@ log = logging.getLogger(__name__)
 # was kein Dateisystem als Namen mag (Windows-typische Zeichen, Steuerzeichen) und die Pfadtrenner
 UNSAFE = re.compile(r'[<>:"|?*\\/\x00-\x1f]+')
 MAX_PART = 120  # längster Teil eines Pfads: Dateisysteme erlauben 255 Byte, ein Umlaut zählt davon zwei
+# Endungen der Dateien, die die Oberfläche als Vorschau zeigt (Issue #132). Gemini liefert PNG, JPG, WEBP und GIF
+# (gemini_images.py), Claude benennt seine Dateien selbst: .jpeg ist dasselbe Format wie .jpg.
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".gif")
 
 
 def safe_part(name: str, fallback: str) -> str:
@@ -79,6 +83,13 @@ def artifact_file(f: RowFile) -> Path | None:
         return None
     path = (DATA_DIR / rel).resolve()
     return path if path.is_file() and path.is_relative_to(ARTIFACTS_DIR.resolve()) else None
+
+
+def is_image(f: RowFile) -> bool:
+    """Ob die Oberfläche die erzeugte Datei als Vorschau zeigt: Es zählt die Endung des Namens (IMAGE_SUFFIXES), nicht
+    der Inhalt, und die Datei wird dafür nicht angefasst. Eine Datei, die sich nicht sichern ließ, hat keinen Namen und
+    zählt nicht."""
+    return (f.get("name") or "").lower().endswith(IMAGE_SUFFIXES)
 
 
 def remove_artifacts(entry_name: str) -> None:

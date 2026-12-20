@@ -122,6 +122,11 @@ def file_key(name: str, row_key: str, n: int) -> str:
     return f"file:{name}:{row_key}:{n}"
 
 
+def box_key(name: str, row_key: str) -> str:
+    """Aufklappfeld einer Zeile mit einem erzeugten Bild: Es meldet sein Auf- und Zuklappen (Issue #132)."""
+    return f"box:{name}:{row_key}"
+
+
 # Namensfeld je Art des Eintrags (label_kind eines Anbieters, bei Gemini auch mit dem Hintergrund-Modus)
 def label_key(kind: str) -> str:
     return f"label_{kind}"
