@@ -181,10 +181,10 @@ def _show_totals(j: Entry, rows: list[Row], spec, mode):
 
 def _finish_notes(fin, spec, mode):
     """Hinweis unter einer Antwort, die nicht regulär endete: abgeschnitten (MAX_TOKENS, mit dem Ausweg
-    Hintergrund-Modus, wo es ihn gibt) oder ein anderer Grund als STOP."""
+    Hintergrund-Modus, wo er mehr Ausgabe-Token erlaubt: bei Gemini) oder ein anderer Grund als STOP."""
     if fin == "MAX_TOKENS":
         st.warning("Abgeschnitten: Denk- und Ausgabe-Token haben das Limit erreicht.")
-        if mode == "batch" and spec.has_background:  # nur wo es den Hintergrund-Modus als Ausweg gibt
+        if mode == "batch" and spec.max_out(True).cap > spec.max_batch.cap:  # nur wo der Hintergrund mehr erlaubt
             st.caption(f"Ein {spec.name}-Batch ist auf {spec.max_batch.cap:,} Ausgabe-Token begrenzt. Mehr geht "
                        "im Modus „Hintergrund“ (Long Decode). „Eingaben übernehmen“ holt Prompts und "
                        "Einstellungen ins Formular.")

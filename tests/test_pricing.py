@@ -119,6 +119,7 @@ def test_a_model_without_a_price_has_no_costs(pricing):
 
 
 def test_batch_costs_half_of_the_standard_price_and_the_background_mode_the_full_price(pricing, models):
+    """Gemini und OpenAI (Issue #123) kennen den Hintergrund-Modus: Er kostet bei beiden den Standardpreis."""
     for model in models.MODELS:
         for period in model.prices:
             rows = pricing.model_costs(model.provider, model.name, period.since or date(2000, 1, 1))["rows"]
@@ -126,7 +127,7 @@ def test_batch_costs_half_of_the_standard_price_and_the_background_mode_the_full
             batch = [r[1:] for r in rows if r[0].startswith("Batch")]
             background = [r[1:] for r in rows if r[0].startswith("Hintergrund")]
             assert batch == [tuple(p / 2 for p in t) for t in standard], model.name
-            assert background == (standard if model.provider == PROVIDER_GEMINI else []), model.name
+            assert background == (standard if model.provider in (PROVIDER_GEMINI, PROVIDER_OPENAI) else []), model.name
 
 
 def test_long_prompts_have_their_own_price_tier(pricing):
@@ -135,7 +136,9 @@ def test_long_prompts_have_their_own_price_tier(pricing):
                      ("Batch, Prompt über 100.000 Token", D("0.25"), D("1.25"), D("0.025"))]
     astra = pricing.model_costs(PROVIDER_OPENAI, "gpt-6-astra", BEFORE)["rows"]
     assert astra == [("Batch, Prompt bis 272.000 Token", D("5"), D("25"), D("0.5")),
-                     ("Batch, Prompt über 272.000 Token", D("10"), D("37.5"), D("1"))]
+                     ("Batch, Prompt über 272.000 Token", D("10"), D("37.5"), D("1")),
+                     ("Hintergrund, Prompt bis 272.000 Token", D("10"), D("50"), D("1")),
+                     ("Hintergrund, Prompt über 272.000 Token", D("20"), D("75"), D("2"))]
 
 
 def test_a_middle_tier_names_both_limits(pricing, models, monkeypatch):
@@ -169,6 +172,14 @@ def test_the_info_box_text_for_a_gemini_model_with_a_coming_price_change(pricing
     ]
 
 
+def test_the_info_box_of_an_openai_model_names_the_background_mode_without_long_decode(pricing):
+    """Issue #123: Die Zeile heißt „Hintergrund“ (nur Gemini kennt Long Decode) und kostet den Standardpreis."""
+    lines = pricing.costs_markdown(PROVIDER_OPENAI, "gpt-6-astra", BEFORE).split("\n")
+    assert "| Batch, Prompt bis 272.000 Token | 5,00 | 25,00 | 0,50 |" in lines
+    assert "| Hintergrund, Prompt bis 272.000 Token | 10,00 | 50,00 | 1,00 |" in lines
+    assert not any("Long Decode" in line for line in lines)
+
+
 def test_the_texts_have_no_dollar_sign_because_streamlit_would_read_it_as_a_formula(pricing, models):
     for provider, by_name in models.built_in().items():
         for name in by_name:
@@ -188,7 +199,9 @@ def test_retired_models_are_excluded_from_choices_but_keep_their_prices(pricing)
     assert after["rows"][0] == ("Batch", D("2"), D("10"), D("0.10")) and after["later"] == []
     astra = pricing.model_costs(PROVIDER_OPENAI, "gpt-6.2-astra", CHANGE)
     assert astra["rows"] == [("Batch, Prompt bis 272.000 Token", D("4"), D("20"), D("0.20")),
-                             ("Batch, Prompt über 272.000 Token", D("8"), D("30"), D("0.40"))]
+                             ("Batch, Prompt über 272.000 Token", D("8"), D("30"), D("0.40")),
+                             ("Hintergrund, Prompt bis 272.000 Token", D("8"), D("40"), D("0.40")),
+                             ("Hintergrund, Prompt über 272.000 Token", D("16"), D("60"), D("0.80"))]
 
 
 def test_an_unknown_model_gets_a_hint_instead_of_a_price(pricing):
@@ -205,8 +218,8 @@ def test_without_a_model_name_there_is_no_text(pricing):
 
 def test_the_caption_names_the_date_of_the_prices_and_the_help_the_differences_of_the_provider(pricing, app):
     assert f"Stand der Preise: {pricing.PRICES_AS_OF:%d.%m.%Y}" in pricing.costs_caption()
-    assert "Hintergrund-Modus" in pricing.costs_help(PROVIDER_GEMINI)
-    assert not any("Hintergrund" in pricing.costs_help(p) for p in (PROVIDER_OPENAI, PROVIDER_CLAUDE))
+    assert all("Hintergrund-Modus" in pricing.costs_help(p) for p in (PROVIDER_GEMINI, PROVIDER_OPENAI))
+    assert "Hintergrund" not in pricing.costs_help(PROVIDER_CLAUDE)
     label = "Dateien im Prompt-Cache halten"  # so heißt das Kästchen in der App (Beschreibung von Claude, Issue #62)
     assert label in pricing.costs_help(PROVIDER_CLAUDE) and label in app.PROVIDERS[PROVIDER_CLAUDE].cache.label
     assert label not in pricing.costs_help(PROVIDER_GEMINI) and label not in pricing.costs_help(PROVIDER_OPENAI)
@@ -269,20 +282,24 @@ def test_the_costs_follow_the_model_field(use_all, on_day):
 
 
 @ui
-def test_the_sidebar_shows_the_batch_costs_of_the_openai_model(use_all, on_day):
+def test_the_sidebar_shows_the_batch_and_background_costs_of_the_openai_model(use_all, on_day):
     on_day(BEFORE)
     at = new_openai_app()
     at.run()
     assert not at.exception
     text = box(at)
-    assert "`gpt-6.3-astra`" in text and "Hintergrund" not in text  # vorausgewählt: das beste Modell (Issue #45)
+    assert "`gpt-6.3-astra`" in text  # vorausgewählt: das beste Modell (Issue #45)
     assert "| Batch, Prompt bis 272.000 Token | 4,00 | 20,00 | 0,20 |" in text
     assert "| Batch, Prompt über 272.000 Token | 8,00 | 30,00 | 0,40 |" in text
+    assert "| Hintergrund, Prompt bis 272.000 Token | 8,00 | 40,00 | 0,40 |" in text  # Issue #123: Standardpreis
+    assert "| Hintergrund, Prompt über 272.000 Token | 16,00 | 60,00 | 0,80 |" in text
+    assert "Long Decode" not in text
     at.selectbox(key="model_openai").set_value("gpt-6-astra")  # das ältere und teurere Modell
     at.run()
     assert not at.exception and "`gpt-6-astra`" in box(at)
     assert "| Batch, Prompt bis 272.000 Token | 5,00 | 25,00 | 0,50 |" in box(at)
     assert "| Batch, Prompt über 272.000 Token | 10,00 | 37,50 | 1,00 |" in box(at)
+    assert "| Hintergrund, Prompt bis 272.000 Token | 10,00 | 50,00 | 1,00 |" in box(at)
     at.selectbox(key="model_openai").set_value("gpt-6-luna")
     at.run()
     assert not at.exception and "`gpt-6-luna`" in box(at)

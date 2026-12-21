@@ -24,14 +24,15 @@ def label_kind(provider, background=False):
     """Art eines neuen Eintrags: gibt den Standardnamen (gemini-…, background-gemini-…, openai-…, claude-…) und den
     Schlüssel des Namensfelds vor. Ein Batch heißt nach dem Anbieter (Feld label_kind seiner Beschreibung in PROVIDERS),
     denn „batch“ gibt es bei allen. Ein Lauf im Hintergrund nennt Modus und Anbieter: Den Modus gibt es nur bei
-    Anbietern mit Hintergrund-Modus (heute Gemini), der Name unterscheidet ihn von Batches."""
+    Anbietern mit Hintergrund-Modus (Gemini und OpenAI), der Name unterscheidet ihn von Batches."""
     spec = PROVIDERS[provider]
     return f"background-{spec.label_kind}" if background and spec.has_background else spec.label_kind
 
 
 def default_label(kind, now=None):
     """Standardname eines Eintrags: Art und Zeitpunkt des Starts, z. B. gemini-20261115-0304. Die Art kommt aus
-    label_kind(): gemini (Gemini-Batch), background-gemini (Gemini im Hintergrund), openai oder claude."""
+    label_kind(): gemini (Gemini-Batch), background-gemini (Gemini im Hintergrund), openai, background-openai (OpenAI
+    im Hintergrund) oder claude."""
     return f"{kind}-{now or datetime.now():%Y%m%d-%H%M}"
 
 

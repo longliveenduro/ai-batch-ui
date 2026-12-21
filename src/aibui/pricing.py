@@ -139,8 +139,8 @@ def _rows(provider, tiers):
     Hintergrund-Modus (Feld has_background in providers.PROVIDERS) auch dieser zum Standardpreis."""
     spec = PROVIDERS.get(provider)
     modes = [("Batch", BATCH_FACTOR)]
-    if spec and spec.has_background:
-        modes.append(("Hintergrund (Long Decode)", D(1)))
+    if spec and spec.background_label:
+        modes.append((spec.background_label, D(1)))
     return [(name + _tier_name(tiers, k), *(price * factor for price in (tier.input, tier.output, tier.cache)))
             for name, factor in modes for k, tier in enumerate(tiers)]
 

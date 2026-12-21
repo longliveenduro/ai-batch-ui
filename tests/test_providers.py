@@ -33,7 +33,6 @@ from helpers import (
     model_field,
     new_app,
     new_claude_app,
-    new_openai_app,
     read_history,
     row,
     set_prompts,
@@ -42,13 +41,15 @@ from helpers import (
 
 ui = pytest.mark.ui
 ORDER = [PROVIDER_GEMINI, PROVIDER_OPENAI, PROVIDER_CLAUDE]  # Reihenfolge der Auswahl in der Seitenleiste
-# Felder, die nur Anbieter mit dem Merkmal setzen: Der Hintergrund-Modus (samt Vergleichshinweis) hat nur Gemini, das
-# Cache-Kästchen, das Schreiben in den Cache und die Code-Ausführung nur Claude, Endungen, die er trotz passender Art
-# ablehnt, nur Claude,
-# eigene Zusätze zu Preisen und Kosten nur wo etwas anders ist, und die Namen erzeugt nur Gemini. Der Test
-# „…come_together“ prüft, dass die des Hintergrund-Modus zusammen gesetzt sind oder zusammen fehlen.
-OPTIONAL = {"max_background", "background_caption", "comparison_note", "batch_window", "cache", "code",
-            "cache_writes", "costs_help", "costs_note", "excluded", "creates_names"}
+# Felder, die nur Anbieter mit dem Merkmal setzen: Den Hintergrund-Modus (samt Vergleichshinweis, Starten, Abfragen,
+# Abbrechen, Art und Ort des Laufs) haben Gemini und OpenAI (Issue #123), das Cache-Kästchen, das Schreiben in den
+# Cache und die Code-Ausführung nur Claude, Endungen, die er trotz passender Art ablehnt, nur Claude, eigene Zusätze zu
+# Preisen und Kosten nur wo etwas anders ist, und die Namen erzeugt nur Gemini. Der Test „…come_together“ prüft, dass
+# die des Hintergrund-Modus zusammen gesetzt sind oder zusammen fehlen.
+BACKGROUND = ("max_background", "background_caption", "comparison_note", "start_background", "fetch_background",
+              "cancel_background", "background_label", "background_host")
+OPTIONAL = {*BACKGROUND, "batch_window", "cache", "code", "cache_writes", "costs_help", "costs_note", "excluded",
+            "creates_names"}
 # Schlüssel der Oberfläche, die kein Anbieter belegen darf
 RESERVED = {"provider", "view", "sel", "label_", "jobs_search"}
 
@@ -94,12 +95,11 @@ def test_an_entry_without_a_required_field_cannot_be_built(app):
 
 def test_the_optional_fields_come_together_or_not_at_all(app):
     for spec in app.PROVIDERS.values():
-        bg_parts = (spec.max_background is not None, spec.background_caption is not None,
-                    spec.comparison_note is not None)
+        bg_parts = [getattr(spec, name) is not None for name in BACKGROUND]
         assert all(part == spec.has_background for part in bg_parts), spec
         assert (spec.batch_window is None) == spec.has_background, "Der Satz zur Dauer gehört zum Batch-only-Hinweis"
-    # die Merkmale, die die README nennt: Hintergrund-Modus nur Gemini, Prompt-Cache und Cache-Schreiben nur Claude
-    assert [n for n, s in app.PROVIDERS.items() if s.has_background] == [PROVIDER_GEMINI]
+    # die Merkmale, die die README nennt: Hintergrund-Modus bei Gemini und OpenAI, Prompt-Cache nur bei Claude
+    assert [n for n, s in app.PROVIDERS.items() if s.has_background] == [PROVIDER_GEMINI, PROVIDER_OPENAI]
     assert [n for n, s in app.PROVIDERS.items() if s.cache] == [PROVIDER_CLAUDE]
     assert [n for n, s in app.PROVIDERS.items() if s.code] == [PROVIDER_GEMINI, PROVIDER_CLAUDE]  # Issue #43, #124
     assert [n for n, s in app.PROVIDERS.items() if s.cache_writes] == [PROVIDER_CLAUDE]
@@ -129,11 +129,21 @@ def test_the_default_of_every_field_lies_between_the_smallest_value_and_the_cap(
 
 
 def test_the_field_for_the_maximum_output_follows_the_mode(app):
-    gemini = app.PROVIDERS[PROVIDER_GEMINI]
-    assert gemini.max_out(False) is gemini.max_batch and gemini.max_out(True) is gemini.max_background
-    for name in (PROVIDER_OPENAI, PROVIDER_CLAUDE):  # ohne Hintergrund-Modus gilt immer das Feld des Batches
+    for name in (PROVIDER_GEMINI, PROVIDER_OPENAI):  # mit Hintergrund-Modus hat er ein eigenes Feld (eigener Schlüssel)
         spec = app.PROVIDERS[name]
-        assert spec.max_out(False) is spec.max_batch and spec.max_out(True) is spec.max_batch
+        assert spec.max_out(False) is spec.max_batch and spec.max_out(True) is spec.max_background
+        assert spec.max_batch.key != spec.max_background.key
+    claude = app.PROVIDERS[PROVIDER_CLAUDE]  # ohne Hintergrund-Modus gilt immer das Feld des Batches
+    assert claude.max_out(False) is claude.max_batch and claude.max_out(True) is claude.max_batch
+
+
+def test_the_background_mode_of_openai_has_the_same_limit_as_its_batch(app):
+    """Issue #123: Anders als bei Gemini (Long Decode) bringt der Hintergrund bei OpenAI keine längere Ausgabe."""
+    openai = app.PROVIDERS[PROVIDER_OPENAI]
+    assert openai.max_background.cap == openai.max_batch.cap
+    assert openai.max_background.default == openai.max_batch.default
+    gemini = app.PROVIDERS[PROVIDER_GEMINI]
+    assert gemini.max_background.cap > gemini.max_batch.cap
 
 
 def test_the_captions_below_the_form_take_the_number_of_prompts(app):
@@ -144,8 +154,9 @@ def test_the_captions_below_the_form_take_the_number_of_prompts(app):
 
 def test_the_notes_on_the_duration_of_the_batches_are_the_ones_of_the_providers(app):
     """Die Dauer steht in der Beschreibung (Anbieter ohne Hintergrund-Modus) und nirgends sonst. Bewusst nicht aus ihr
-    gelesen, sondern festgehalten: Eine Änderung der Dauer fällt so auf und gehört hier bewusst nachgezogen."""
-    assert app.PROVIDERS[PROVIDER_OPENAI].batch_window == "Ergebnis innerhalb von 24 Stunden"
+    gelesen, sondern festgehalten: Eine Änderung der Dauer fällt so auf und gehört hier bewusst nachgezogen. Seit Issue
+    #123 hat OpenAI den Hintergrund-Modus und damit keinen Batch-only-Hinweis mehr: Nur Claude trägt die Dauer."""
+    assert app.PROVIDERS[PROVIDER_OPENAI].batch_window is None
     assert app.PROVIDERS[PROVIDER_CLAUDE].batch_window == (
         "Ergebnis meist innerhalb einer Stunde, spätestens nach 24 Stunden")
 
@@ -170,15 +181,15 @@ def test_form_keys_are_the_common_ones_followed_by_those_of_every_provider(app):
     # dieselben Schlüssel wie vor Schritt 1 (config.FORM_KEYS), nur aus der Beschreibung abgeleitet
     assert set(app.FORM_KEYS) == {
         "model_gemini", "model_openai", "model_claude", "mode", "system", "raw", "think", "effort", "effort_claude",
-        "max_batch", "max_bg", "max_openai", "max_claude", "cache_claude", "code_claude", "code_gemini", "auto_name",
-        "name_model", "name_think"}
+        "max_batch", "max_bg", "max_openai", "max_openai_bg", "max_claude", "cache_claude", "code_claude",
+        "code_gemini", "auto_name", "name_model", "name_think"}
 
 
 def test_form_keys_of_a_provider_list_every_field_it_shows(app):
     spec = app.PROVIDERS[PROVIDER_CLAUDE]
     assert spec.form_keys() == ("model_claude", "effort_claude", "max_claude", "cache_claude", "code_claude")
     assert app.PROVIDERS[PROVIDER_GEMINI].form_keys() == ("model_gemini", "think", "max_batch", "max_bg", "code_gemini")
-    assert app.PROVIDERS[PROVIDER_OPENAI].form_keys() == ("model_openai", "effort", "max_openai")
+    assert app.PROVIDERS[PROVIDER_OPENAI].form_keys() == ("model_openai", "effort", "max_openai", "max_openai_bg")
 
 
 # ---------- Das Formular fragt die Beschreibung ----------
@@ -237,19 +248,20 @@ def test_the_form_shows_the_fields_the_description_names(use_all, app, monkeypat
 
 @ui
 def test_a_provider_without_a_background_mode_gets_the_note_from_its_description(use_all, app, monkeypatch):
-    spec = app.PROVIDERS[PROVIDER_OPENAI]
-    monkeypatch.setitem(app.PROVIDERS, PROVIDER_OPENAI, dataclasses.replace(spec, batch_window="Ergebnis irgendwann"))
-    at = new_openai_app()
+    spec = app.PROVIDERS[PROVIDER_CLAUDE]  # seit Issue #123 der einzige ohne Hintergrund-Modus
+    monkeypatch.setitem(app.PROVIDERS, PROVIDER_CLAUDE, dataclasses.replace(spec, batch_window="Ergebnis irgendwann"))
+    at = new_claude_app()
     at.run()
     captions = [c.value for c in at.caption]
-    assert ("Mit OpenAI läuft nur der Batch-Modus (50 % Rabatt, Ergebnis irgendwann). "
-            "Der Modus „Hintergrund“ ist Gemini vorbehalten.") in captions
+    assert ("Mit Claude läuft nur der Batch-Modus (50 % Rabatt, Ergebnis irgendwann). "
+            "Der Modus „Hintergrund“ ist Gemini und OpenAI vorbehalten.") in captions
     assert not [r for r in at.radio if r.key == "mode"]
 
 
 @ui
 @pytest.mark.parametrize("name,background", [(PROVIDER_GEMINI, False), (PROVIDER_GEMINI, True),
-                                             (PROVIDER_OPENAI, False), (PROVIDER_CLAUDE, False)])
+                                             (PROVIDER_OPENAI, False), (PROVIDER_OPENAI, True),
+                                             (PROVIDER_CLAUDE, False)])
 def test_every_widget_of_the_form_shows_what_the_description_of_its_provider_says(use_all, app, name, background):
     """Die Verdrahtung: Jedes Feld der Beschreibung kommt an dem Widget an, zu dem es gehört (und kein anderes dort).
     Für einen weiteren Anbieter gilt dasselbe, sobald er einen Eintrag hat. Den Wortlaut hält dieser Test nicht fest."""
@@ -330,18 +342,31 @@ def test_the_excluded_extensions_are_lower_case_extensions_and_the_hint_ends_the
 def test_the_functions_of_the_entries_are_the_ones_of_the_modules_of_the_providers(app):
     expected = {
         PROVIDER_GEMINI: dict(make_client=app.gemini_client, upload_file=app.upload_file, fetch=app.fetch_gemini_batch,
-                              cancel=app.cancel_gemini_batch, parse_line=app.parse_line, cache_writes=None),
+                              cancel=app.cancel_gemini_batch, parse_line=app.parse_line, cache_writes=None,
+                              fetch_background=app.fetch_background, cancel_background=app.cancel_background),
         PROVIDER_OPENAI: dict(make_client=app.openai_client, upload_file=app.upload_file_openai,
                               fetch=app.fetch_openai_batch, cancel=app.cancel_openai_batch,
-                              parse_line=app.parse_openai_line, cache_writes=None),
+                              parse_line=app.parse_openai_line, cache_writes=None,
+                              fetch_background=app.fetch_openai_background,
+                              cancel_background=app.cancel_openai_background),
         PROVIDER_CLAUDE: dict(make_client=app.claude_client, upload_file=app.upload_file_claude,
                               fetch=app.fetch_claude_batch, cancel=app.cancel_claude_batch,
-                              parse_line=app.parse_claude_line, cache_writes=app.claude_cache_writes),
+                              parse_line=app.parse_claude_line, cache_writes=app.claude_cache_writes,
+                              fetch_background=None, cancel_background=None),  # Claude kennt nur den Batch
     }
     for name, functions in expected.items():
         for field, function in functions.items():
             assert getattr(app.PROVIDERS[name], field) is function, (name, field)
         assert callable(app.PROVIDERS[name].start)
+        assert callable(app.PROVIDERS[name].start_background) == app.PROVIDERS[name].has_background
+
+
+def test_the_label_and_the_host_of_a_background_run_are_the_ones_of_the_provider(app):
+    """Issue #123: Art des Eintrags (Tab „Jobs und Ergebnisse“, Preistabelle) und „läuft bei …“ stehen im Eintrag."""
+    gemini, openai, claude = (app.PROVIDERS[p] for p in (PROVIDER_GEMINI, PROVIDER_OPENAI, PROVIDER_CLAUDE))
+    assert (gemini.background_label, gemini.background_host) == ("Hintergrund (Long Decode)", "Google")
+    assert (openai.background_label, openai.background_host) == ("Hintergrund", "OpenAI")  # kein Long Decode
+    assert (claude.background_label, claude.background_host) == (None, None)
 
 
 # ---------- Endzustände ----------
@@ -393,14 +418,14 @@ def test_every_provider_has_a_kind_of_its_own_for_the_default_name_and_the_field
 
 def test_the_kind_of_a_run_in_the_background_names_mode_and_provider_only_where_the_mode_exists(app):
     assert app.label_kind(PROVIDER_GEMINI) == "gemini" and app.label_kind(PROVIDER_GEMINI, True) == "background-gemini"
-    assert app.label_kind(PROVIDER_OPENAI) == app.label_kind(PROVIDER_OPENAI, True) == "openai"
+    assert app.label_kind(PROVIDER_OPENAI) == "openai" and app.label_kind(PROVIDER_OPENAI, True) == "background-openai"
     assert app.label_kind(PROVIDER_CLAUDE) == app.label_kind(PROVIDER_CLAUDE, True) == "claude"
 
 
 def test_the_providers_with_a_background_mode_are_named_for_the_messages(app):
     """Die Meldung beim Start und die Zeile im Formular nennen die Anbieter aus ihren Einträgen, nicht aus dem Code."""
-    assert [n for n, s in app.PROVIDERS.items() if s.has_background] == [PROVIDER_GEMINI]
-    assert app.background_providers() == PROVIDER_GEMINI
+    assert [n for n, s in app.PROVIDERS.items() if s.has_background] == [PROVIDER_GEMINI, PROVIDER_OPENAI]
+    assert app.background_providers() == "Gemini und OpenAI"
 
 
 def test_exactly_one_provider_creates_the_names_and_it_is_gemini(app):
@@ -475,6 +500,8 @@ def build_fourth(app):
         max_batch=dataclasses.replace(base.max_batch, key="max_neu"), kinds=("document",),
         done=frozenset({"fertig", "abgebrochen"}), make_client=make_client, upload_file=upload_file, start=start,
         fetch=fetch, cancel=cancel, cache_writes=cache_writes,
+        **dict.fromkeys(BACKGROUND),  # ohne Hintergrund-Modus (OpenAI hat seit Issue #123 einen): Batch-only-Hinweis
+        batch_window="Ergebnis nach dem Mittagessen",
         costs_help="Eigener Hilfetext zur Infobox von Neu.",
         costs_note="Das Schreiben in den Cache zählt bei Neu dreifach.")
     return spec, seen
@@ -541,7 +568,7 @@ def test_a_fourth_provider_refuses_a_file_it_does_not_take_and_has_no_background
     with pytest.raises(ValueError, match="Bilder nimmt Neu nicht an"):
         app.run_start(client, rt, new_request(app, uploads=[("foto.png", b"PNG")]), lambda text: None)
     assert fourth.uploads == [] and fourth.starts == []
-    with pytest.raises(ValueError, match="Den Modus „Hintergrund“ gibt es nur bei Gemini."):
+    with pytest.raises(ValueError, match="Den Modus „Hintergrund“ gibt es nur bei Gemini und OpenAI[.]"):
         app.run_start(client, rt, new_request(app, background=True), lambda text: None)
 
 

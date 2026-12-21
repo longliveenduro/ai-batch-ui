@@ -1,4 +1,4 @@
-"""Verlauf der Läufe (data/batch_jobs.json). Batches und Hintergrund-Läufe laufen bis zu 24 h bei Google: daher
+"""Verlauf der Läufe (data/batch_jobs.json). Batches und Hintergrund-Läufe laufen bis zu 24 h beim Anbieter: daher
 lokal gespeichert. Geschrieben wird nur über mutate_jobs(). Dazu die Bausteine für JSON-Dateien in data/, die auch
 filemap.py nutzt: atomar schreiben (write_json, Issue #58) und lesen, wobei eine beschädigte Datei gesichert wird
 (read_json und set_aside, Issue #58 und #111)."""

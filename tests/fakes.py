@@ -28,7 +28,15 @@ from fake_gemini import (
     make_interaction,
     make_name_response,
 )
-from fake_openai import FakeOpenAI, OpenAIError, install_openai, make_openai_body
+from fake_openai import (
+    FakeOpenAI,
+    OpenAIError,
+    install_openai,
+    make_openai_body,
+    make_response,
+    openai_json_response,
+    real_openai_client,
+)
 
 __all__ = [
     "ApiError",
@@ -56,5 +64,8 @@ __all__ = [
     "make_interaction",
     "make_name_response",
     "make_openai_body",
+    "make_response",
+    "openai_json_response",
     "real_claude_client",
+    "real_openai_client",
 ]
