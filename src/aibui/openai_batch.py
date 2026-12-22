@@ -100,17 +100,21 @@ def openai_error_text(err):
     return str(err)
 
 
+def _message_parts(body):
+    """Die Inhaltsteile aller message-Einträge in output, in der Reihenfolge der Antwort."""
+    for item in body.get("output") or ():
+        if item.get("type") == "message":
+            yield from item.get("content") or ()
+
+
 def _openai_output(body):
     """Antworttext und Ablehnung aus den message-Einträgen in output als (Text, Ablehnung)."""
     texts, refusals = [], []
-    for item in body.get("output") or ():
-        if item.get("type") != "message":
-            continue
-        for part in item.get("content") or ():
-            if part.get("type") == "output_text":
-                texts.append(part.get("text", ""))
-            elif part.get("type") == "refusal":
-                refusals.append(part.get("refusal", ""))
+    for part in _message_parts(body):
+        if part.get("type") == "output_text":
+            texts.append(part.get("text", ""))
+        elif part.get("type") == "refusal":
+            refusals.append(part.get("refusal", ""))
     return "".join(texts), " ".join(refusals).strip()
 
 
@@ -164,19 +168,27 @@ def parse_openai_line(o, prompts) -> Row:
     )
 
 
-def fetch_openai_batch(client, j: Entry):
-    """Stand eines OpenAI-Batches als (Status, Zeilen, Fehlertext, Modell). Hat er einen Endzustand, werden Ausgabe- und
-    Fehlerdatei geladen. Bei Ablauf oder Abbruch enthalten sie die bis dahin fertigen Antworten und die Fehler."""
-    b = client.batches.retrieve(j["name"])
-    rows = None
-    if b.status in OPENAI_DONE:
-        raw = b"\n".join(client.files.content(fid).read() for fid in (b.output_file_id, b.error_file_id) if fid)
-        rows = parse_results(raw, j["prompts"], parse_openai_line) if raw.strip() else None
-    errors = []  # Fehler des ganzen Batches, z. B. ein überschrittenes Token-Limit der Warteschlange
+def _batch_rows(client, b, prompts) -> list[Row] | None:
+    """Die Zeilen aus Ausgabe- und Fehlerdatei eines beendeten Batches, None ohne Inhalt. Bei Ablauf oder Abbruch
+    enthalten sie die bis dahin fertigen Antworten und die Fehler."""
+    raw = b"\n".join(client.files.content(fid).read() for fid in (b.output_file_id, b.error_file_id) if fid)
+    return parse_results(raw, prompts, parse_openai_line) if raw.strip() else None
+
+
+def _batch_errors(b) -> str | None:
+    """Die Fehler des ganzen Batches als Text, z. B. ein überschrittenes Token-Limit der Warteschlange, sonst None."""
+    errors = []
     for e in (b.errors.data if b.errors and b.errors.data else []):
         where = f" (Zeile {e.line})" if e.line else ""
         errors.append(openai_error_text({"code": e.code, "message": e.message}) + where)
-    return b.status, rows, "; ".join(errors) or None, b.model
+    return "; ".join(errors) or None
+
+
+def fetch_openai_batch(client, j: Entry):
+    """Stand eines OpenAI-Batches als (Status, Zeilen, Fehlertext, Modell). Zeilen gibt es erst in einem Endzustand."""
+    b = client.batches.retrieve(j["name"])
+    rows = _batch_rows(client, b, j["prompts"]) if b.status in OPENAI_DONE else None
+    return b.status, rows, _batch_errors(b), b.model
 
 
 def cancel_openai_batch(client, j: Entry):
