@@ -30,23 +30,15 @@ def entry_label(x: Entry):
     return f"{x['label']} ({x['created'][:16].replace('T', ' ')}) {x['name'][-6:]}"
 
 
-def fill_form(j: Entry, raw, text):
-    """Callback-Hilfe: Formular „Neue Anfrage“ mit dem Prompt-Text raw und den Einstellungen eines Eintrags füllen
-    und zu dem Tab wechseln. text beginnt den einmaligen Hinweis. Nur aus Callbacks aufrufen (Widget-Werte lassen
-    sich nur setzen, bevor das Widget im Lauf erzeugt wurde). Einträge des entfernten synchronen Modus landen im
-    Modus „Hintergrund“: Er läuft wie sie zum Standardpreis und kennt Long Decode."""
-    ss, mode, prov = st.session_state, entry_mode(j), entry_provider(j)
-    spec = PROVIDERS[prov]
-    background = mode in ("background", "sync")
-    ss[keys.PROVIDER] = prov
+def _fill_provider_fields(j: Entry, prov, background):
+    """Die Felder mit eigenem Schlüssel je Anbieter aus dem Eintrag füllen: Modell, Denktiefe, max. Ausgabe,
+    Prompt-Cache und Code-Ausführung. Ein neues Feld eines Anbieters kommt hierher."""
+    ss, spec = st.session_state, PROVIDERS[prov]
     if j.get("model"):
         ss[spec.model_key] = j["model"]
     effort = j.get("think")
     if isinstance(effort, str) and effort.strip():  # jede Stufe, auch eine eigene (Issue #10): Das Feld nimmt sie auf
         ss[spec.effort_key] = effort.strip()
-    ss[keys.MODE] = MODE_BG if background else MODE_BATCH
-    ss[keys.RAW] = raw
-    ss[keys.SYSTEM] = j.get("system", "")
     if j.get("max_out"):
         field = spec.max_out(background)
         ss[field.key] = max(MIN_OUT, min(int(j["max_out"]), field.cap))
@@ -54,14 +46,33 @@ def fill_form(j: Entry, raw, text):
         ss[spec.cache.key] = bool(j.get("cache"))
     if spec.code:
         ss[spec.code.key] = bool(j.get("code"))
-    pdfs = j.get("pdf")
+
+
+def _reuse_note(j: Entry, mode, text):
+    """Der einmalige Hinweis nach dem Übernehmen: text, dazu, was anders ist als im Eintrag (kein synchroner Modus
+    mehr) und was noch zu tun bleibt (Dateien erneut anhängen)."""
     note = text
     if mode == "sync":
         note += (" Den synchronen Modus gibt es nicht mehr: Die Eingaben stehen im Modus „Hintergrund“ bereit, "
                  "jeder Prompt läuft dort für sich.")
-    if pdfs:
+    if pdfs := j.get("pdf"):
         note += f" Bitte die Dateien erneut anhängen: {pdfs}. Schon hochgeladene Dateien werden wiederverwendet."
-    ss[keys.REUSED_NOTE] = note
+    return note
+
+
+def fill_form(j: Entry, raw, text):
+    """Callback-Hilfe: Formular „Neue Anfrage“ mit dem Prompt-Text raw und den Einstellungen eines Eintrags füllen
+    und zu dem Tab wechseln. text beginnt den einmaligen Hinweis. Nur aus Callbacks aufrufen (Widget-Werte lassen
+    sich nur setzen, bevor das Widget im Lauf erzeugt wurde). Einträge des entfernten synchronen Modus landen im
+    Modus „Hintergrund“: Er läuft wie sie zum Standardpreis und kennt Long Decode."""
+    ss, mode, prov = st.session_state, entry_mode(j), entry_provider(j)
+    background = mode in ("background", "sync")
+    ss[keys.PROVIDER] = prov
+    _fill_provider_fields(j, prov, background)
+    ss[keys.MODE] = MODE_BG if background else MODE_BATCH
+    ss[keys.RAW] = raw
+    ss[keys.SYSTEM] = j.get("system", "")
+    ss[keys.REUSED_NOTE] = _reuse_note(j, mode, text)
     ss[keys.VIEW] = TABS[0]  # wechselt zum Tab „Neue Anfrage“
 
 

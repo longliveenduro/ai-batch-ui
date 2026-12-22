@@ -1,10 +1,10 @@
-"""Prüft die Code-Komplexität des Quelltexts (Issue #83, #92, #93, #128, #129) mit radon und bricht den Build bei zu
-hohen Werten.
+"""Prüft die Code-Komplexität des Quelltexts (Issue #83, #92, #93, #128, #129, #155) mit radon und bricht den Build bei
+zu hohen Werten.
 
 Grenzwerte:
-- Einzelner Block (Funktion, Methode, Klasse): höchstens 10 (Radon-Note B; bei 11 bricht der Build). Die Grenze folgt
-  dem höchsten Wert im Code (heute 10: forms.fill_form, logs.setup_logging und views._show_job_status) und wird nur
-  gesenkt, nie angehoben; Note C beginnt bei 11.
+- Einzelner Block (Funktion, Methode, Klasse): höchstens 9 (bei 10 bricht der Build, obwohl Radon-Note B bis 10
+  reicht). Die Grenze folgt dem höchsten Wert im Code (heute 9: logs.setup_logging und providers.types_overview) und
+  wird nur gesenkt, nie angehoben.
 - Gesamtdurchschnitt über alle Blöcke in src/: höchstens 5 (Radon-Note A).
 - Moduldurchschnitt je Datei mit Blöcken: höchstens 5 (Radon-Note A).
 - Maintainability Index (MI) je Datei in src/: mindestens 20 (Radon-Note A).
@@ -14,7 +14,7 @@ from radon.metrics import mi_rank, mi_visit
 
 from helpers import ROOT, SOURCE_FILES
 
-MAX_BLOCK_CC = 10
+MAX_BLOCK_CC = 9
 MAX_AVERAGE_CC = 5
 MAX_MODULE_AVERAGE_CC = 5
 MIN_MI = 20
@@ -26,8 +26,7 @@ def _source_blocks():
 
 
 def test_no_block_exceeds_maximum_complexity():
-    """Keine Funktion, Methode oder Klasse darf eine Komplexität über 10 haben (Note B bis 10; Note C beginnt bei
-    11)."""
+    """Keine Funktion, Methode oder Klasse darf eine Komplexität über 9 haben (MAX_BLOCK_CC, noch Note B)."""
     all_blocks = _source_blocks()
     assert any(blocks for _, blocks in all_blocks)
     offenders = [
