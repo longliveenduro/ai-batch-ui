@@ -2,15 +2,16 @@
 
 Start:    pip install -r requirements.txt && streamlit run src/ai_batch_ui.py   (im Projektordner)
 API-Key:  Umgebungsvariablen GEMINI_API_KEY, OPENAI_API_KEY und ANTHROPIC_API_KEY oder Seitenleiste.
-Anbieter: Gemini (Batch und Hintergrund), OpenAI (nur Batch, Responses-Endpunkt) oder Claude (nur Batch, Message
-          Batches API), gewählt in der Seitenleiste.
-Modi:     Batch (asynchron, 50 % Rabatt) oder Hintergrund (nur Gemini: Interactions API mit background=true, Long Decode
-          bis 1.048.576 Ausgabe-Token, läuft bei Google und braucht die App nicht, Standardpreis).
+Anbieter: Gemini und OpenAI (Batch und Hintergrund) oder Claude (nur Batch, Message Batches API), gewählt in der
+          Seitenleiste.
+Modi:     Batch (asynchron, 50 % Rabatt) oder Hintergrund (Gemini: Interactions API mit background=true, Long Decode
+          bis 1.048.576 Ausgabe-Token. OpenAI: Responses API mit background=true. Läuft beim Anbieter und braucht die
+          App nicht, Standardpreis).
 Modell:   Das Feld „Modell“ ist eine Combobox mit den aktuellen Modellen des Anbieters, das teuerste zuerst. Das
           beste Modell des Anbieters ist vorausgewählt (Kennzeichen best in aibui/models.py). Ein anderer Name
           lässt sich eintippen.
-Kosten:   Unter dem Feld „Modell“ nennt eine Infobox die Preise des gewählten Modells je 1 Mio. Token (Batch, bei
-          Gemini auch Hintergrund). Die Modelltabelle mit den Preisen, aus der auch die Liste der Modelle kommt,
+Kosten:   Unter dem Feld „Modell“ nennt eine Infobox die Preise des gewählten Modells je 1 Mio. Token (Batch und, bei
+          Gemini und OpenAI, Hintergrund). Die Modelltabelle mit den Preisen, aus der auch die Liste der Modelle kommt,
           steht in aibui/models.py.
 Ordner:   conf/ (Zugangsdaten, geheim: credentials.json, token.json) und data/ (batch_jobs.json = Verlauf und
           Ergebnisse, pdf_files.json, openai_files.json und claude_files.json = hochgeladene Dateien,
@@ -267,8 +268,8 @@ with tab_new:
             st.session_state[keys.SEL] = entry_label(entry)  # der neue Eintrag ist im Jobs-Tab vorausgewählt
             st.session_state[keys.JOBS_SEARCH] = ""  # und eine Suche dort würde ihn vielleicht verstecken
             if bg:
-                st.success(f"{entry['name']} läuft bei Google. Im Tab „Jobs und Ergebnisse“ wird der Stand alle "
-                           f"{POLL_SECONDS} Sekunden geprüft, die App muss dafür nicht durchgehend laufen.")
+                st.success(f"{entry['name']} läuft bei {spec.background_host}. Im Tab „Jobs und Ergebnisse“ wird der "
+                           f"Stand alle {POLL_SECONDS} Sekunden geprüft, die App muss dafür nicht durchgehend laufen.")
             else:
                 st.success(f"{entry['name']} läuft. Im Tab „Jobs und Ergebnisse“ wird der Status alle "
                            f"{POLL_SECONDS} Sekunden geprüft.")
@@ -311,7 +312,7 @@ with tab_jobs:
             st.caption(description)
         mode_j, grp, job_spec = entry_mode(j), entry_group(j), entry_spec(j)
         kind_txt = ((f"synchron, {grp} Prompts pro Gespräch" if grp > 1 else "synchron") if mode_j == "sync"
-                    else "Hintergrund (Long Decode)" if mode_j == "background"
+                    else (job_spec.background_label or "Hintergrund") if mode_j == "background"
                     else job_spec.batch_label)
         st.caption(f"{j['name']}, {kind_txt}, gesendet: Modell {j['model']}, "
                    f"Denktiefe {j.get('think', 'unbekannt')}, max. {j.get('max_out', '?')} Ausgabe-Token, "

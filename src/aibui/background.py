@@ -1,8 +1,10 @@
-"""Hintergrund-Modus (nur Gemini): Jeder Prompt läuft als Interaktion mit background=true auf Googles Servern
-(Interactions API). Nur so geht Long Decode über 65.536 Ausgabe-Token: Die Server setzen die Antwort in Schritten zu je
-64K Token fort (bis 1.048.576 Token minus Eingabe) und fügen sie zu einer Antwort zusammen. Die App muss dafür nicht
-laufen. Sie fragt wie bei einem Batch nur den Stand ab. Die Batch API kennt kein Long Decode, die Interactions API
-keinen Batch-Rabatt: Es gilt der Standardpreis. Kein Streamlit-Aufruf in diesem Modul."""
+"""Hintergrund-Modus: die Bausteine für alle Anbieter (Läufe starten und bei Misserfolg zurücknehmen, abfragen,
+abbrechen, bei Ratenbegrenzung wiederholen) und der Modus von Gemini: Jeder Prompt läuft als Interaktion mit
+background=true auf Googles Servern (Interactions API). Nur so geht Long Decode über 65.536 Ausgabe-Token: Die Server
+setzen die Antwort in Schritten zu je 64K Token fort (bis 1.048.576 Token minus Eingabe) und fügen sie zu einer Antwort
+zusammen. Die App muss dafür nicht laufen. Sie fragt wie bei einem Batch nur den Stand ab. Die Batch API kennt kein Long
+Decode, die Interactions API keinen Batch-Rabatt: Es gilt der Standardpreis. OpenAI nutzt dieselben Bausteine in
+openai_background.py (Issue #123). Kein Streamlit-Aufruf in diesem Modul."""
 import logging
 import time
 import uuid
@@ -56,54 +58,81 @@ def interaction_request(model, files, prompt, system, think, max_out, code=False
     return request
 
 
-def create_interaction(client, request):
-    """Eine Hintergrund-Interaktion anlegen (kehrt sofort mit der ID zurück). Bei Ratenbegrenzung (429) bis zu zweimal
-    mit 10 und 20 Sekunden Pause wiederholen, andere Fehler gehen sofort nach oben."""
+def create_with_retry(create, request, provider):
+    """Einen Hintergrund-Lauf anlegen (kehrt sofort mit dem Objekt des Laufs zurück). create ist die Funktion des SDK
+    (Gemini: client.interactions.create, OpenAI: client.responses.create), provider steht im Protokoll. Bei
+    Ratenbegrenzung (429) bis zu zweimal mit 10 und 20 Sekunden Pause wiederholen, andere Fehler gehen sofort nach
+    oben."""
     for attempt in range(2):
         try:
-            return client.interactions.create(**request)
+            return create(**request)
         except Exception as e:
             if http_code(e) not in RETRY_CODES:
                 raise
-            log.warning("Gemini: Ratenbegrenzung (%s), neuer Versuch in %d s", http_code(e), 10 * (attempt + 1))
+            log.warning("%s: Ratenbegrenzung (%s), neuer Versuch in %d s", provider, http_code(e), 10 * (attempt + 1))
             time.sleep(10 * (attempt + 1))
-    return client.interactions.create(**request)  # der dritte Versuch: Fehler gehen nach oben
+    return create(**request)  # der dritte Versuch: Fehler gehen nach oben
+
+
+def create_interaction(client, request):
+    """Eine Hintergrund-Interaktion anlegen (kehrt sofort mit der ID zurück), siehe create_with_retry()."""
+    return create_with_retry(client.interactions.create, request, "Gemini")
+
+
+def cancel_runs(cancel, ids, provider):
+    """Läufe abbrechen (cancel(ID) ruft das SDK). Fehler (z. B. bei schon beendeten) werden gesammelt zurückgegeben,
+    nicht ausgelöst."""
+    errors = []
+    for run_id in ids:
+        try:
+            cancel(run_id)
+        except Exception as e:
+            log.warning("%s: Abbruch von %s gescheitert: %s", provider, run_id, error_text(e))
+            errors.append(e)
+    return errors
 
 
 def cancel_interactions(client, ids):
-    """Interaktionen abbrechen. Fehler (z. B. bei schon beendeten) werden gesammelt zurückgegeben, nicht ausgelöst."""
-    errors = []
-    for interaction_id in ids:
-        try:
-            client.interactions.cancel(id=interaction_id)
-        except Exception as e:
-            log.warning("Gemini: Abbruch von %s gescheitert: %s", interaction_id, error_text(e))
-            errors.append(e)
-    return errors
+    """Interaktionen abbrechen, siehe cancel_runs()."""
+    return cancel_runs(lambda interaction_id: client.interactions.cancel(id=interaction_id), ids, "Gemini")
+
+
+def new_run_name():
+    """Name eines Hintergrund-Eintrags: Zeitpunkt und vier zufällige Zeichen (bei Gemini und OpenAI gleich)."""
+    return f"bg-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:4]}"
+
+
+def start_runs(keyed, launch, abort, provider) -> dict[str, str]:
+    """Jeden Prompt als Hintergrund-Lauf starten (alle gleichzeitig): launch(Prompt) legt einen an und gibt seine ID
+    zurück. Gibt die ID je Schlüssel zurück. Scheitert einer, werden die schon gestarteten mit abort(IDs) wieder
+    abgebrochen, damit nichts unbeobachtet Kosten verursacht."""
+    started: dict[str, str] = {}
+    try:
+        for key, prompt in keyed.items():
+            started[key] = launch(prompt)
+            log.info("%s: Hintergrund-Lauf %d von %d gestartet: %s", provider, len(started), len(keyed), started[key])
+    except Exception as e:
+        log.error("%s: Prompt %d von %d ließ sich nicht starten, die %d gestarteten Läufe werden abgebrochen: %s",
+                  provider, len(started) + 1, len(keyed), len(started), error_text(e))
+        abort(started.values())
+        if not started:
+            raise
+        raise RuntimeError(f"Prompt {len(started) + 1} von {len(keyed)} ließ sich nicht starten ({e}). "
+                           f"Die {len(started)} schon gestarteten Läufe wurden abgebrochen.") from e
+    return started
 
 
 def start_background(client, model, files, prompts, system, think, max_out,
                      code=False) -> tuple[str, dict[str, str], dict[str, str]]:
     """Jeden Prompt als Hintergrund-Interaktion starten (alle gleichzeitig). Gibt wie die Starts der Batches zurück, was
     der Eintrag braucht: (Name des Eintrags, Prompts je Schlüssel, Interaktions-ID je Schlüssel). Den Eintrag baut und
-    speichert run_start() in starts.py. Scheitert einer, werden die schon gestarteten wieder abgebrochen, damit nichts
-    unbeobachtet Kosten verursacht."""
-    keyed, started = keyed_prompts(prompts), {}
-    try:
-        for key, prompt in keyed.items():
-            request = interaction_request(model, files, prompt, system, think, max_out, code)
-            created = create_interaction(client, request)
-            started[key] = created.id
-            log.info("Gemini: Hintergrund-Lauf %d von %d gestartet: %s", len(started), len(keyed), created.id)
-    except Exception as e:
-        log.error("Gemini: Prompt %d von %d ließ sich nicht starten, die %d gestarteten Läufe werden abgebrochen: %s",
-                  len(started) + 1, len(keyed), len(started), error_text(e))
-        cancel_interactions(client, started.values())
-        if not started:
-            raise
-        raise RuntimeError(f"Prompt {len(started) + 1} von {len(keyed)} ließ sich nicht starten ({e}). "
-                           f"Die {len(started)} schon gestarteten Läufe wurden abgebrochen.") from e
-    return f"bg-{datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:4]}", keyed, started
+    speichert run_start() in starts.py. Scheitert einer, nimmt start_runs() die schon gestarteten zurück."""
+    keyed = keyed_prompts(prompts)
+
+    def launch(prompt):
+        return create_interaction(client, interaction_request(model, files, prompt, system, think, max_out, code)).id
+
+    return new_run_name(), keyed, start_runs(keyed, launch, lambda ids: cancel_interactions(client, ids), "Gemini")
 
 
 def fetch_interaction(client, interaction_id):
@@ -120,21 +149,22 @@ def fetch_interaction(client, interaction_id):
                                                            "(gelöscht oder abgelaufen)."}]}
 
 
-def background_state(running, rows):
-    """Zustand und Fehler eines Hintergrund-Eintrags als (state, error): in_progress, solange eine Interaktion läuft,
-    sonst cancelled (alle abgebrochen), failed (alle fehlgeschlagen, mit dem Fehler der ersten) oder completed."""
+def background_state(running, rows, cancelled="CANCELLED", failed="FAILED"):
+    """Zustand und Fehler eines Hintergrund-Eintrags als (state, error): in_progress, solange ein Lauf läuft, sonst
+    cancelled (alle abgebrochen), failed (alle fehlgeschlagen, mit dem Fehler der ersten) oder completed. cancelled und
+    failed sind die Abschlussgründe der Zeilen: bei Gemini groß geschrieben, bei OpenAI wie der Status."""
     if running:
         return "in_progress", None
     finishes = {r["finish"] for r in rows}
-    if finishes == {"CANCELLED"}:
+    if finishes == {cancelled}:
         return "cancelled", None
-    if finishes == {"FAILED"}:
+    if finishes == {failed}:
         return "failed", rows[0]["error"]
     return "completed", None
 
 
 def api_model_of(rows):
-    """Das Modell, das die Interaktionen gemeldet haben (das der ersten Zeile, die eines nennt), sonst None."""
+    """Das Modell, das die Läufe gemeldet haben (das der ersten Zeile, die eines nennt), sonst None."""
     return next((r["model"] for r in rows if r["model"] != "unbekannt"), None)
 
 
@@ -144,31 +174,48 @@ def settled_rows(known: list[Row] | None) -> dict[str, Row]:
     return {r["key"]: r for r in known or [] if not any("error" in f for f in r.get("files") or [])}
 
 
-def fetch_background(client, j: Entry, known: list[Row] | None = None):
-    """Stand eines Hintergrund-Eintrags als (state, rows, error, api_model), wie bei den Batches. Je Prompt wird die
-    Interaktion abgefragt. Zeilen aus known (frühere Abfrage) sind beendet und werden nicht erneut geladen. Zeilen
-    erscheinen, sobald ihre Interaktion beendet ist. state ist in_progress, solange eine läuft, danach completed
-    (einzelne Fehler stehen in den Zeilen), cancelled (alle abgebrochen) oder failed (alle fehlgeschlagen)."""
-    # Hintergrund-Einträge haben interactions immer (new_entry() schreibt es), darum der Zugriff ohne .get()
-    interactions = j["interactions"]  # pyright: ignore[reportTypedDictNotRequiredAccess]
+def runs_of(j: Entry) -> dict[str, str]:
+    """Die ID des Laufs je Schlüssel eines Hintergrund-Eintrags (Gemini: Interaktion, OpenAI: Antwort). Hintergrund-
+    Einträge haben das Feld interactions immer (new_entry() schreibt es), darum der Zugriff ohne .get()."""
+    return j["interactions"]  # pyright: ignore[reportTypedDictNotRequiredAccess]
+
+
+def poll_runs(runs: dict[str, str], known: list[Row] | None, fetch_one, parse):
+    """Die Läufe eines Eintrags abfragen: fetch_one(ID) liefert den Lauf als dict, parse(dict, Schlüssel) die Zeile
+    eines beendeten. Zeilen aus known (frühere Abfrage) sind beendet und werden nicht erneut geladen. Gibt (läuft noch
+    einer, Zeilen in der Reihenfolge der Läufe) zurück."""
     rows, running = settled_rows(known), False
-    for key, interaction_id in interactions.items():
+    for key, run_id in runs.items():
         if key in rows:
             continue
-        d = fetch_interaction(client, interaction_id)
+        d = fetch_one(run_id)
         if d.get("status") in BG_RUNNING:
             running = True
         else:
-            rows[key] = parse_interaction(d, key, j["prompts"], j["name"])
-    ordered = [rows[k] for k in interactions if k in rows]
+            rows[key] = parse(d, key)
+    return running, [rows[k] for k in runs if k in rows]
+
+
+def fetch_background(client, j: Entry, known: list[Row] | None = None):
+    """Stand eines Hintergrund-Eintrags als (state, rows, error, api_model), wie bei den Batches. Je Prompt wird die
+    Interaktion abgefragt (poll_runs). Zeilen erscheinen, sobald ihre Interaktion beendet ist. state ist in_progress,
+    solange eine läuft, danach completed (einzelne Fehler stehen in den Zeilen), cancelled (alle abgebrochen) oder
+    failed (alle fehlgeschlagen)."""
+    running, ordered = poll_runs(runs_of(j), known, lambda interaction_id: fetch_interaction(client, interaction_id),
+                                 lambda d, key: parse_interaction(d, key, j["prompts"], j["name"]))
     state, error = background_state(running, ordered)
     return state, ordered, error, api_model_of(ordered)
 
 
-def cancel_background(client, j: Entry):
-    """Alle Läufe eines Eintrags abbrechen. Beendete lassen sich nicht abbrechen: Ihre Fehler zählen nur, wenn gar
-    kein Abbruch gelang."""
-    ids = list(j["interactions"].values())  # pyright: ignore[reportTypedDictNotRequiredAccess]  # siehe fetch_background
-    errors = cancel_interactions(client, ids)
+def cancel_all(cancel, j: Entry, provider):
+    """Alle Läufe eines Eintrags abbrechen (cancel(ID) ruft das SDK). Beendete lassen sich nicht abbrechen: Ihre Fehler
+    zählen nur, wenn gar kein Abbruch gelang."""
+    ids = list(runs_of(j).values())
+    errors = cancel_runs(cancel, ids, provider)
     if errors and len(errors) == len(ids):
         raise errors[0]
+
+
+def cancel_background(client, j: Entry):
+    """Alle Interaktionen eines Eintrags abbrechen, siehe cancel_all()."""
+    cancel_all(lambda interaction_id: client.interactions.cancel(id=interaction_id), j, "Gemini")

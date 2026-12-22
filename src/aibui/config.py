@@ -61,7 +61,9 @@ LOG_BACKUPS = 3            # so viele ältere Dateien bleiben, noch ältere werd
 LOG_LEVEL = "INFO"         # DEBUG, INFO, WARNING oder ERROR: ab welcher Stufe das Protokoll Meldungen aufnimmt
 TABS = ["Neue Anfrage", "Jobs und Ergebnisse"]
 MODE_BATCH = "Batch (50 % Rabatt, Ergebnis nach Minuten bis Stunden)"
-MODE_BG = "Hintergrund (Long Decode, läuft bei Google, Standardpreis)"
+# Die Wahl „Modus“ ist für alle Anbieter mit Hintergrund-Modus dieselbe (ein Widget, ein Schlüssel): Die Beschriftung
+# nennt keinen Anbieter. Was der Modus bei ihm bedeutet, steht in dessen background_caption (providers.PROVIDERS).
+MODE_BG = "Hintergrund (läuft beim Anbieter, Standardpreis)"
 OPENAI_ENDPOINT = "/v1/responses"  # Endpunkt der OpenAI Batch API (nimmt Denktiefe und Dateien als Datei-ID entgegen)
 OPENAI_MAX_OUT = 128_000   # größte Ausgabe-Obergrenze der aktuellen Modelle, je Modell kann sie niedriger sein
 # hochgeladene Dateien verfallen bei OpenAI nach 3 Tagen (erlaubt: 1 Stunde bis 30 Tage)

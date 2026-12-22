@@ -37,7 +37,7 @@ PROMPTS = ["Eins", "Zwei"]
 KEYED = {"prompt-1": "Eins", "prompt-2": "Zwei"}
 DEFAULT_LABEL = r"{kind}-\d{{8}}-\d{{4}}"  # Standardname: Art und Zeitpunkt, z. B. gemini-20261115-0304
 
-# Die vier Wege: Anbieter, Ersatzdienst, Name des Eintrags (als Muster) und was der Eintrag sonst noch trägt
+# Die fünf Wege: Anbieter, Ersatzdienst, Name des Eintrags (als Muster) und was der Eintrag sonst noch trägt
 WAYS = {
     "gemini-batch": dict(provider=PROVIDER_GEMINI, background=False, fake=FakeGemini, kind="gemini",
                          name=r"batches/fake000001", extras={"code": False}),
@@ -47,6 +47,10 @@ WAYS = {
                                       "interactions": {"prompt-1": "v1_fake000001", "prompt-2": "v1_fake000002"}}),
     "openai": dict(provider=PROVIDER_OPENAI, background=False, fake=FakeOpenAI, kind="openai",
                    name=r"batch_fake000001", extras={}),
+    "openai-background": dict(provider=PROVIDER_OPENAI, background=True, fake=FakeOpenAI, kind="background-openai",
+                              name=r"bg-\d{8}-\d{6}-[0-9a-f]{4}",
+                              extras={"mode": "background",
+                                      "interactions": {"prompt-1": "resp_fake000001", "prompt-2": "resp_fake000002"}}),
     "claude": dict(provider=PROVIDER_CLAUDE, background=False, fake=FakeClaude, kind="claude",
                    name=r"msgbatch_fake000001", extras={"cache": False, "code": False}),
 }
@@ -110,6 +114,10 @@ def sent_settings(way, fake):
         request = fake.interaction_requests[0]
         config = request["generation_config"]
         return (request["model"], request["system_instruction"], config["thinking_level"], config["max_output_tokens"])
+    if way == "openai-background":
+        request = fake.response_requests[0]
+        return (request["model"], request["instructions"], request["reasoning"]["effort"],
+                request["max_output_tokens"])
     if way == "openai":
         body = fake.batch_requests[0]["body"]
         return body["model"], body["instructions"], body["reasoning"]["effort"], body["max_output_tokens"]
@@ -130,6 +138,9 @@ def sent_requests(way, fake):
     if way == "gemini-background":
         return [(f"prompt-{k}", [number(p["uri"]) for p in r["input"][:2]], r["input"][2]["text"])
                 for k, r in enumerate(fake.interaction_requests, 1)]
+    if way == "openai-background":
+        return [(f"prompt-{k}", [number(p["file_id"]) for p in r["input"][0]["content"][:2]],
+                 r["input"][0]["content"][2]["text"]) for k, r in enumerate(fake.response_requests, 1)]
     if way == "openai":
         return [(r["custom_id"], [number(p["file_id"]) for p in r["body"]["input"][0]["content"][:2]],
                  r["body"]["input"][0]["content"][2]["text"]) for r in fake.batch_requests]
@@ -163,7 +174,7 @@ def test_claude_gets_the_cache_choice_in_the_batch_and_in_the_entry(app, rt, cac
     assert ("cache_control" in last_file) is cache
 
 
-@pytest.mark.parametrize("way", ["gemini-batch", "gemini-background", "openai"])
+@pytest.mark.parametrize("way", ["gemini-batch", "gemini-background", "openai", "openai-background"])
 def test_the_cache_choice_is_stored_for_claude_only(app, rt, way):
     assert "cache" not in go(app, rt, way, cache=True)[0].entry
 
@@ -379,11 +390,27 @@ def test_a_background_start_that_fails_later_cancels_the_running_ones_and_stores
     assert fake.cancelled_interactions == ["v1_fake000001"] and read_history(home) == []
 
 
-def test_the_background_mode_exists_only_with_gemini(app, rt, home):
-    steps, fake = [], FakeOpenAI()
-    with pytest.raises(ValueError, match="nur bei Gemini"):
-        go(app, rt, "openai", client=fake, steps=steps, background=True)
+def test_the_background_mode_exists_only_with_gemini_and_openai(app, rt, home):
+    steps, fake = [], FakeClaude()
+    with pytest.raises(ValueError, match="nur bei Gemini und OpenAI"):
+        go(app, rt, "claude", client=fake, steps=steps, background=True)
     assert steps == [] and uploads_of(fake) == [] and read_history(home) == []
+
+
+def test_an_openai_background_start_that_fails_later_cancels_the_running_ones_and_stores_nothing(app, rt, home):
+    fake = FakeOpenAI(response_create_errors={1: OpenAIError(400, "ungültig")})
+    with pytest.raises(RuntimeError, match="Prompt 2 von 2"):
+        go(app, rt, "openai-background", client=fake)
+    assert fake.cancelled_responses == ["resp_fake000001"] and read_history(home) == []
+    assert fake.created_batches == []  # nichts lief als Batch
+
+
+def test_the_background_starts_are_the_ones_in_the_entries_of_the_providers(app):
+    """Issue #123: start_at_provider() fragt die Beschreibung des Anbieters statt Gemini fest zu verdrahten."""
+    gemini, openai, claude = (app.PROVIDERS[p] for p in (PROVIDER_GEMINI, PROVIDER_OPENAI, PROVIDER_CLAUDE))
+    assert gemini.start_background is not None and openai.start_background is not None
+    assert claude.start_background is None
+    assert gemini.start_background is not openai.start_background
 
 
 # ---------- Die Anfrage ----------
@@ -404,8 +431,8 @@ def test_a_request_takes_only_named_arguments(app):
 
 # ---------- Das Hauptskript baut keinen Eintrag mehr ----------
 RUN_START_CALLS = ("new_entry", "mutate_jobs", "start_batch", "start_openai_batch", "start_claude_batch",
-                   "start_background", "upload_file", "upload_file_openai", "upload_file_claude", "drive_fetch",
-                   "choose_label")
+                   "start_background", "start_openai_background", "upload_file", "upload_file_openai",
+                   "upload_file_claude", "drive_fetch", "choose_label")
 
 
 def test_the_main_script_calls_none_of_the_functions_that_run_start_calls():

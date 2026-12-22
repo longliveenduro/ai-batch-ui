@@ -4,7 +4,8 @@ Was beide Batch-Anbieter auf dieselbe Weise tun — Client-Fehler bei fehlendem 
 Datei-Upload-Grundverhalten, Formular-Vorgaben, Schlüsselprüfung, Batch-Start, Jobs-Tab, Eingaben übernehmen und
 Gespräch fortsetzen — läuft hier einmal über eine gemeinsame Anbieterbeschreibung. Anbieterspezifische Details
 (Anfrageformat, Zeilenleser, OpenAI-Fehlerdateien, Claude-Cache und echte HTTP-SDK-Tests) bleiben in test_openai.py,
-test_claude.py und test_claude_ui.py.
+test_claude.py und test_claude_ui.py. Seit Issue #123 hat OpenAI auch den Hintergrund-Modus (test_openai_background.py):
+Hier gilt er nur als Unterschied der Fälle (ProviderCase.background), alles andere ist der Batch.
 """
 import json
 import sys
@@ -75,6 +76,7 @@ class ProviderCase:
     absent_effort_keys: tuple[str, ...]
     absent_max_keys: tuple[str, ...]
     caption_parts: tuple[str, ...]
+    background: bool
     batch_id: str
     done_state: str
     answer_prefix: str
@@ -117,8 +119,9 @@ OPENAI = ProviderCase(
     max_key="max_openai",
     label_key="label_openai",
     absent_effort_keys=("think", "effort_claude"),
-    absent_max_keys=("max_batch", "max_bg", "max_claude"),
-    caption_parts=("nur der Batch-Modus", "„Hintergrund“ ist Gemini vorbehalten"),
+    absent_max_keys=("max_batch", "max_bg", "max_claude", "max_openai_bg"),
+    caption_parts=("Die OpenAI Batch API kostet 50 %", "Die Dateien stehen in jeder Anfrage an erster Stelle"),
+    background=True,
     batch_id="batch_abc123def456",
     done_state="completed",
     answer_prefix="OpenAI-Antwort",
@@ -158,9 +161,10 @@ CLAUDE = ProviderCase(
     max_key="max_claude",
     label_key="label_claude",
     absent_effort_keys=("think", "effort"),
-    absent_max_keys=("max_batch", "max_bg", "max_openai"),
+    absent_max_keys=("max_batch", "max_bg", "max_openai", "max_openai_bg"),
     caption_parts=("Mit Claude läuft nur der Batch-Modus", "innerhalb einer Stunde",
-                   "„Hintergrund“ ist Gemini vorbehalten"),
+                   "„Hintergrund“ ist Gemini und OpenAI vorbehalten"),
+    background=False,
     batch_id="msgbatch_01abc123def456",
     done_state="ended",
     answer_prefix="Claude-Antwort",
@@ -176,6 +180,11 @@ CLAUDE = ProviderCase(
 )
 
 BY_PROVIDER = pytest.mark.parametrize("p", [pytest.param(OPENAI, id="openai"), pytest.param(CLAUDE, id="claude")])
+
+
+def mode_choice(at):
+    """Die Werte der Wahl „Modus“: leer bei einem Anbieter nur mit Batch (Claude), sonst Batch als Vorgabe."""
+    return [r.value for r in at.radio if r.key == "mode"]
 
 
 # ---------- Logik: Clients, JSONL und Datei-Upload ----------
@@ -214,13 +223,13 @@ def test_upload_file_uploads_again_when_the_file_is_gone(app, home, p):
 # ---------- Oberfläche: Anbieter und Formular ----------
 @ui
 @BY_PROVIDER
-def test_provider_shows_its_own_defaults_and_no_mode_switch(monkeypatch, p):
+def test_provider_shows_its_own_defaults_and_the_mode_choice_only_with_a_background_mode(monkeypatch, p):
     p.install(monkeypatch)
     at = p.new_app_fn()
     at.run()
     assert not at.exception and not at.error
     assert model_field(at).value == p.default_model
-    assert not [r for r in at.radio if r.key == "mode"]  # hier gibt es nur Batch
+    assert mode_choice(at) == ([MODE_BATCH] if p.background else [])  # ohne Hintergrund-Modus nur Batch (Issue #123)
     effort = at.selectbox(key=p.effort_key)
     assert effort.value == "Standard" and effort.options == ["Standard", "low", "medium", "high", "xhigh", "max"]
     assert at.number_input(key=p.max_key).value == 32768 and at.number_input(key=p.max_key).max == 128000
@@ -243,8 +252,8 @@ def test_switching_the_provider_in_the_sidebar_swaps_the_form_and_back(use_gemin
     at.radio(key="provider").set_value(p.name)
     at.run()
     assert not at.exception and at.selectbox(key=p.effort_key).value == "Standard"
-    assert not [r for r in at.radio if r.key == "mode"] and not [s for s in at.selectbox if s.key == "think"]
-    assert model_field(at).value == p.default_model
+    assert mode_choice(at) == ([MODE_BATCH] if p.background else [])
+    assert not [s for s in at.selectbox if s.key == "think"] and model_field(at).value == p.default_model
     at.radio(key="provider").set_value(PROVIDER_GEMINI)
     at.run()
     assert not at.exception and at.selectbox(key="think").value == "high" and at.radio(key="mode").value == MODE_BATCH
@@ -521,7 +530,7 @@ def test_reuse_inputs_switches_to_the_entrys_provider_and_restores_the_settings(
     assert model_field(at).value == p.alt_model
     assert at.selectbox(key=p.effort_key).value == "xhigh" and at.number_input(key=p.max_key).value == 65536
     assert at.text_area(key="raw").value == "Eins" and at.text_area(key="system").value == "Kurz."
-    assert not [r for r in at.radio if r.key == "mode"]
+    assert mode_choice(at) == ([MODE_BATCH] if p.background else [])  # ein Batch bleibt ein Batch
 
 
 @ui
@@ -569,4 +578,4 @@ def test_continuing_an_answer_stays_with_its_provider(use_gemini, monkeypatch, h
     at.run()
     assert not at.exception and at.session_state["view"] == TAB_NEW
     assert at.radio(key="provider").value == p.name and at.selectbox(key=p.effort_key).value == "medium"
-    assert not [r for r in at.radio if r.key == "mode"]
+    assert mode_choice(at) == ([MODE_BATCH] if p.background else [])

@@ -10,7 +10,7 @@ from typing import Any
 import streamlit as st
 
 from . import keys
-from .background import BACKGROUND_DONE, cancel_background, fetch_background
+from .background import BACKGROUND_DONE, cancel_background, fetch_background, start_background
 from .claude_batch import (
     CLAUDE_CACHE_WRITE,
     CLAUDE_DONE,
@@ -35,6 +35,7 @@ from .config import (
 from .files import FILE_TYPES, KIND_LABELS, OFFICE_EXTENSIONS, file_info
 from .gemini import BATCH_DONE, cancel_gemini_batch, fetch_gemini_batch, gemini_client, start_batch, upload_file
 from .history import mutate_jobs, runtime
+from .openai_background import cancel_openai_background, fetch_openai_background, start_openai_background
 from .openai_batch import (
     OPENAI_DONE,
     cancel_openai_batch,
@@ -82,14 +83,19 @@ def is_done(j: Entry, state):
     return state in entry_spec(j).done
 
 
+def _fetch(client, j: Entry, spec):
+    """Status, Zeilen, Fehlertext und Modell eines Eintrags beim Anbieter: im Hintergrund-Modus mit fetch_background
+    aus dessen Beschreibung (beendete Zeilen der letzten Abfrage bleiben stehen), sonst mit fetch (Batch)."""
+    if entry_mode(j) == "background" and spec.fetch_background:
+        known = (st.session_state.get(keys.result_key(j["name"])) or {}).get("rows") or j.get("rows")
+        return spec.fetch_background(client, j, known)
+    return spec.fetch(client, j)
+
+
 def refresh(client, j: Entry):
     spec = entry_spec(j)
     before = (st.session_state.get(keys.result_key(j["name"])) or {}).get("state") or j.get("state")
-    if entry_mode(j) == "background":  # Hintergrund-Interaktionen: beendete Zeilen der letzten Abfrage bleiben stehen
-        known = (st.session_state.get(keys.result_key(j["name"])) or {}).get("rows") or j.get("rows")
-        state, rows, err, api_model = fetch_background(client, j, known)
-    else:
-        state, rows, err, api_model = spec.fetch(client, j)
+    state, rows, err, api_model = _fetch(client, j, spec)
     st.session_state[keys.result_key(j["name"])] = {"state": state, "rows": rows, "error": err, "model": api_model}
     if state != before:  # nur ein Wechsel kommt ins Protokoll, nicht jede Abfrage im Abstand von POLL_SECONDS
         log.info("%s (%s, %s): Status %s, vorher %s%s", j["name"], spec.name, entry_mode(j), state,
@@ -114,8 +120,8 @@ def batch_info(j: Entry):
 def cancel_batch(client, j: Entry):
     spec = entry_spec(j)
     log.info("Abbruch angefordert: %s (%s, %s)", j["name"], spec.name, entry_mode(j))
-    if entry_mode(j) == "background":
-        cancel_background(client, j)
+    if entry_mode(j) == "background" and spec.cancel_background:
+        spec.cancel_background(client, j)
     else:
         spec.cancel(client, j)
 
@@ -251,6 +257,11 @@ class Provider:
     max_background: MaxOut | None = None  # dasselbe Feld im Hintergrund-Modus, None: den Modus gibt es nicht
     background_caption: str | None = None  # Zeile unter dem Formular im Hintergrund-Modus ({n} wie oben)
     comparison_note: str | None = None  # Zusatz in costs_note() zum Vergleich Batch gegen Hintergrund (nur mit diesem)
+    start_background: Callable[..., Any] | None = None  # (client, request, files, title) -> (Name, Prompts, ID je Lauf)
+    fetch_background: Callable[..., Any] | None = None  # (client, j, known) -> (Status, Zeilen, Fehlertext, Modell)
+    cancel_background: Callable[..., Any] | None = None  # (client, j): alle Läufe des Eintrags abbrechen
+    background_label: str | None = None  # Art des Eintrags im Tab „Jobs und Ergebnisse“ und Zeile der Preistabelle
+    background_host: str | None = None  # wer den Lauf ausführt, für „läuft bei …“ nach dem Start (Google, OpenAI)
     batch_window: str | None = None  # Dauer des Batches in „Mit … läuft nur der Batch-Modus“ (nur ohne Hintergrund)
     cache: CheckField | None = None  # Kästchen für den Prompt-Cache, None: der Anbieter hat keines
     code: CheckField | None = None  # Kästchen für die Code-Ausführung (erzeugte Dateien, Issue #43, #124), None: keines
@@ -296,8 +307,23 @@ def _start_claude(client, request, files, title):
                               request.max_out, request.cache, request.code)
 
 
+# Die Starts im Hintergrund-Modus (Feld start_background): dieselbe Form wie die der Batches, title bleibt ungenutzt
+# (nur Batches führen einen Namen beim Anbieter). Sie liefern (Name des Eintrags, Prompts, ID je Schlüssel).
+def _start_gemini_background(client, request, files, title):
+    return start_background(client, request.model, files, request.prompts, request.system, request.think,
+                            request.max_out, request.code)
+
+
+def _start_openai_background(client, request, files, title):
+    return start_openai_background(client, request.model, files, request.prompts, request.system, request.think,
+                                   request.max_out)
+
+
 # Hinweis für Gemini und OpenAI gleich: Was die App an Dateien nennt, wenn keine angehängt ist
 _FILES_HINT_ALL = "Dokumente (PDF, Word, PowerPoint, Excel, Text), Bilder und bei Gemini auch Audio und Video."
+# Hilfetext zu „Max. Ausgabe-Token“ bei OpenAI: im Batch und im Hintergrund dieselbe Grenze (max_output_tokens)
+_OPENAI_MAX_HELP = ("max_output_tokens. Denk-Token zählen zum Limit. Das Maximum hängt vom Modell ab (bei den "
+                    "aktuellen Modellen bis 128.000).")
 _CLAUDE_HOUR, _CLAUDE_FIVE = (str(CLAUDE_CACHE_WRITE[ttl]).replace(".", ",") for ttl in ("1h", "5m"))
 
 # Welche Arten von Dateien ein Anbieter annimmt (Feld kinds): OpenAI nennt in der Doku zu Dateieingaben (Responses API)
@@ -306,14 +332,16 @@ _CLAUDE_HOUR, _CLAUDE_FIVE = (str(CLAUDE_CACHE_WRITE[ttl]).replace(".", ",") for
 # Die Denktiefen (Feld efforts, Issue #10 und #87) gelten für ein Modell, das die Modelltabelle nicht kennt: bei Gemini
 # alle fünf Stufen inkl. „minimal“ (gemini-helium; die älteren Gemini-4-Modelle lehnen „minimal“ ab), bei OpenAI und
 # Claude alle Stufen, die das SDK kennt.
-# Die Endzustände (Feld done) und die Funktionen (make_client bis parse_line, bei Claude auch cache_writes) kommen aus
-# dem Modul des Anbieters.
+# Die Endzustände (Feld done) und die Funktionen (make_client bis parse_line, bei Claude auch cache_writes, bei Gemini
+# und OpenAI start_background bis cancel_background) kommen aus dem Modul des Anbieters.
 _SPECS = (
     Provider(
         name=PROVIDER_GEMINI, key_env="GEMINI_API_KEY", batch_label="Batch", label_kind="gemini", creates_names=True,
         kinds=("document", "image", "audio", "video"), done=BATCH_DONE | BACKGROUND_DONE,
         make_client=gemini_client, upload_file=upload_file, start=_start_gemini, fetch=fetch_gemini_batch,
         cancel=cancel_gemini_batch, parse_line=parse_line,
+        start_background=_start_gemini_background, fetch_background=fetch_background,
+        cancel_background=cancel_background, background_label="Hintergrund (Long Decode)", background_host="Google",
         model_key=keys.MODEL_GEMINI,
         model_tooltip=("Die App ist auf die Gemini-4-Modelle zugeschnitten (Batch-Limit, Stufen der Denktiefe, "
                        "Caching)."),
@@ -364,6 +392,8 @@ _SPECS = (
         kinds=("document", "image"), done=OPENAI_DONE,
         make_client=openai_client, upload_file=upload_file_openai, start=_start_openai, fetch=fetch_openai_batch,
         cancel=cancel_openai_batch, parse_line=parse_openai_line,
+        start_background=_start_openai_background, fetch_background=fetch_openai_background,
+        cancel_background=cancel_openai_background, background_label="Hintergrund", background_host="OpenAI",
         model_key=keys.MODEL_OPENAI,
         model_tooltip="Das Modell muss die Batch API und Dateieingaben (bei Bildern: Bildeingaben) unterstützen.",
         effort_key=keys.EFFORT,
@@ -373,14 +403,21 @@ _SPECS = (
                         "gpt-6-astra), lehnt die API ab, der Fehler steht dann im Ergebnis."),
         efforts=("none", "minimal", "low", "medium", "high", "xhigh", "max"),
         files_hint=_FILES_HINT_ALL,
-        max_batch=MaxOut(key=keys.MAX_OPENAI, cap=OPENAI_MAX_OUT, default=32768,
-                         help=("max_output_tokens. Denk-Token zählen zum Limit. Das Maximum hängt vom Modell ab "
-                               "(bei den aktuellen Modellen bis 128.000).")),
-        batch_window="Ergebnis innerhalb von 24 Stunden",
+        max_batch=MaxOut(key=keys.MAX_OPENAI, cap=OPENAI_MAX_OUT, default=32768, help=_OPENAI_MAX_HELP),
+        max_background=MaxOut(key=keys.MAX_OPENAI_BG, cap=OPENAI_MAX_OUT, default=32768, help=_OPENAI_MAX_HELP),
         batch_caption=("{n} Prompt(s) erkannt. Die OpenAI Batch API kostet 50 % des Standardpreises und liefert "
                        "die Ergebnisse innerhalb von 24 Stunden. Die Dateien stehen in jeder Anfrage an erster "
                        "Stelle, damit der Prefix für das automatische Caching (ab 1.024 Token) identisch ist. "
                        "Treffer siehst du unter „Jobs und Ergebnisse“."),
+        background_caption=("{n} Prompt(s) erkannt. Jeder Prompt läuft als Hintergrund-Antwort bei OpenAI "
+                            "(Responses API, background=true), alle gleichzeitig. Die App muss nicht laufen, sie "
+                            "fragt nur den Stand ab. Die Antwort bleibt laut OpenAI mindestens 30 Tage abrufbar, "
+                            "bei Zero Data Retention nur etwa 10 Minuten. Es gilt der Standardpreis statt des "
+                            "Batch-Rabatts, und weil alle Prompts gleichzeitig starten, ist ein Cache-Treffer für "
+                            "die Dateien nicht garantiert."),
+        comparison_note=("Der Vergleich nimmt dieselben Token an. Der Hintergrund-Modus kennt keinen Batch-Rabatt: "
+                         "Es gilt der Standardpreis."),
+        costs_help="Der Hintergrund-Modus kostet den Standardpreis, den Rabatt gibt es nur im Batch.",
         costs_note="Das Schreiben in den Cache, das OpenAI ab GPT-5.6 gesondert berechnet, ist nicht eingerechnet.",
     ),
     Provider(

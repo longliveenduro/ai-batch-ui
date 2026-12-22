@@ -17,7 +17,7 @@ DOC_FILES = [README_FILE, *sorted(DOCS_DIR.glob("*.md"))]  # die ganze Doku
 # Texte der Oberfläche, auf die sich Tests stützen. test_logic prüft, dass sie mit der App übereinstimmen.
 PROVIDER_GEMINI, PROVIDER_OPENAI, PROVIDER_CLAUDE = "Gemini", "OpenAI", "Claude"
 MODE_BATCH = "Batch (50 % Rabatt, Ergebnis nach Minuten bis Stunden)"
-MODE_BG = "Hintergrund (Long Decode, läuft bei Google, Standardpreis)"
+MODE_BG = "Hintergrund (läuft beim Anbieter, Standardpreis)"
 TAB_NEW, TAB_JOBS = "Neue Anfrage", "Jobs und Ergebnisse"
 
 
@@ -121,6 +121,25 @@ def finished_background(**over):
          "api_model": "gemini-4-carbon"}
     e.update(over)
     return background_entry(**e)
+
+
+def openai_background_entry(**over):
+    """Frisch gestarteter OpenAI-Hintergrund-Eintrag (noch ohne Endzustand). Die IDs folgen dem Muster des Fake-Dienstes
+    (FakeOpenAI), im Feld interactions wie bei Gemini."""
+    e = background_entry(name="bg-20261220-180000-dddd", provider=PROVIDER_OPENAI, label="openai-lang",
+                         model="gpt-6-astra", think="Standard", max_out=32768,
+                         interactions={"prompt-1": "resp_fake000001", "prompt-2": "resp_fake000002"})
+    e.update(over)
+    return e
+
+
+def finished_openai_background(**over):
+    """OpenAI-Hintergrund-Eintrag mit lokal gesichertem Endergebnis (jedes Feld lässt sich überschreiben)."""
+    model = "gpt-6-astra-2026-09-01"
+    e = {"state": "completed", "rows": [row(model=model), row(key="prompt-2", prompt="Zwei", model=model)],
+         "error": None, "api_model": model}
+    e.update(over)
+    return openai_background_entry(**e)
 
 
 # ---------- AppTest ----------

@@ -24,6 +24,7 @@ from helpers import (
     finished_background,
     finished_batch,
     finished_claude_batch,
+    finished_openai_background,
     finished_openai_batch,
     new_app,
     row,
@@ -124,11 +125,12 @@ def test_the_price_of_the_start_day_applies_also_after_a_price_change(app):
     assert run(None)["total"] == D("4.24") and run("kaputt")["total"] == D("4.24")  # ohne Start gilt heute: neuer Preis
 
 
-def test_an_openai_batch_has_tiers_and_no_comparison(app):
+def test_an_openai_batch_has_tiers_and_compares_with_the_background_mode_at_the_standard_price(app):
     short = row(**{"in": 100_000, "cached": 40_000, "think": 10_000, "out": 5_000})
-    # 60.000 × 10 + 40.000 × 1 + 15.000 × 50 = 1,39 USD, als Batch 0,695
+    # 60.000 × 10 + 40.000 × 1 + 15.000 × 50 = 1,39 USD, als Batch 0,695 (Issue #123: Hintergrund ohne Rabatt)
     costs = app.run_costs(PROVIDER_OPENAI, "batch", "gpt-6-astra", CREATED_BEFORE, [short])
-    assert costs["total"] == D("0.695") and costs["other"] is None and costs["phrase"] == "als Batch"
+    assert costs["total"] == D("0.695") and costs["phrase"] == "als Batch"
+    assert costs["other"] == ("Im Hintergrund-Modus", D("1.39"))
     for tokens, expected in [(272_000, D("1.36")), (272_001, D("2.72001"))]:  # 272.000 × 10 / 2, 272.001 × 20 / 2
         long = row(**{"in": tokens, "cached": 0, "think": 0, "out": 0})
         assert app.run_costs(PROVIDER_OPENAI, "batch", "gpt-6-astra", CREATED_BEFORE, [long])["total"] == expected
@@ -138,7 +140,8 @@ def test_gpt_6_3_astra_batch_uses_the_lower_frontier_tiers(app):
     short = row(**{"in": 100_000, "cached": 40_000, "think": 10_000, "out": 5_000})
     # 60.000 × 8 + 40.000 × 0,40 + 15.000 × 40 = 1,096 USD, als Batch 0,548
     costs = app.run_costs(PROVIDER_OPENAI, "batch", "gpt-6.3-astra", CREATED_AFTER, [short])
-    assert costs["model"] == "gpt-6.3-astra" and costs["total"] == D("0.548") and costs["other"] is None
+    assert costs["model"] == "gpt-6.3-astra" and costs["total"] == D("0.548")
+    assert costs["other"] == ("Im Hintergrund-Modus", D("1.096"))
     for tokens, expected in [(272_000, D("1.088")), (272_001, D("2.176008"))]:  # 272.000 × 8 / 2, 272.001 × 16 / 2
         long = row(**{"in": tokens, "cached": 0, "think": 0, "out": 0})
         assert app.run_costs(PROVIDER_OPENAI, "batch", "gpt-6.3-astra", CREATED_AFTER, [long])["total"] == expected
@@ -328,6 +331,7 @@ def test_the_sentences_name_the_kind_and_the_comparison(app):
         app.run_cost_text(run(PROVIDER_GEMINI, "background", "gemini-4-carbon"), 1, 1),
         app.run_cost_text(run(PROVIDER_GEMINI, "sync", "gemini-4-carbon"), 1, 1),
         app.run_cost_text(run(PROVIDER_OPENAI, "batch", "gpt-6-astra", [short]), 1, 1),
+        app.run_cost_text(run(PROVIDER_OPENAI, "background", "gpt-6-astra", [short]), 1, 1),
         app.run_cost_text(run(PROVIDER_GEMINI, "batch", "gemini-4-carbon"), 1, 3),
     ]
     assert texts == [
@@ -335,7 +339,9 @@ def test_the_sentences_name_the_kind_and_the_comparison(app):
         "Geschätzte Kosten: 4,24 USD im Hintergrund-Modus (Standardpreis). "
         "Als Batch wären es bei gleichen Token 2,12 USD.",
         "Geschätzte Kosten: 4,24 USD zum Standardpreis (älterer synchroner Lauf).",
-        "Geschätzte Kosten: 0,695 USD als Batch.",
+        "Geschätzte Kosten: 0,695 USD als Batch. Im Hintergrund-Modus wären es bei gleichen Token 1,39 USD.",
+        "Geschätzte Kosten: 1,39 USD im Hintergrund-Modus (Standardpreis). "
+        "Als Batch wären es bei gleichen Token 0,695 USD.",
         "Geschätzte Kosten der bisher fertigen Prompts (1 von 3): 2,12 USD als Batch. "
         "Im Hintergrund-Modus wären es bei gleichen Token 4,24 USD.",
     ]
@@ -368,7 +374,9 @@ def test_the_note_explains_what_is_in_and_what_is_not_per_provider(app):
     assert "Vergleich nimmt dieselben Token an" in note(PROVIDER_GEMINI, "batch")
     assert "Vergleich nimmt dieselben Token an" in note(PROVIDER_GEMINI, "background")
     assert "Vergleich" not in note(PROVIDER_GEMINI, "sync")  # der ältere synchrone Modus hat keinen
-    assert "Vergleich" not in note(PROVIDER_OPENAI, "batch") and "Vergleich" not in note(PROVIDER_CLAUDE, "batch")
+    assert "Vergleich nimmt dieselben Token an" in note(PROVIDER_OPENAI, "batch")  # Issue #123
+    assert "kennt keinen Batch-Rabatt" in note(PROVIDER_OPENAI, "background")
+    assert "Vergleich" not in note(PROVIDER_CLAUDE, "batch")
     assert "das 2-fache des Eingabepreises bei einer Stunde" in note(PROVIDER_CLAUDE, "batch")  # aus CLAUDE_CACHE_WRITE
     assert "das 1,25-fache bei fünf Minuten" in note(PROVIDER_CLAUDE, "batch")
     assert ("nicht eingerechnet" in note(PROVIDER_OPENAI, "batch")
@@ -420,15 +428,32 @@ def test_a_run_that_is_not_complete_says_that_the_sum_covers_only_the_finished_p
 
 
 @ui
-def test_an_openai_batch_shows_the_batch_cost_without_a_comparison(use_all, home):
+def test_an_openai_batch_shows_the_batch_cost_and_what_the_background_mode_would_cost(use_all, home):
     short = row(model="gpt-6-astra-2026-09-01", **{"in": 100_000, "cached": 40_000, "think": 10_000, "out": 5_000})
     write_history(home, [with_rows(finished_openai_batch(), short)])
     at = new_app(TAB_JOBS)
     at.run()
     assert not at.exception
     [total] = cost_captions(at)
-    assert total.value == "Geschätzte Kosten: 0,695 USD als Batch." and "nicht eingerechnet" in total.help
-    assert "Hintergrund" not in total.value and any("Kosten ca. 0,695 USD" in c for c in captions(at))
+    assert total.value == ("Geschätzte Kosten: 0,695 USD als Batch. "
+                           "Im Hintergrund-Modus wären es bei gleichen Token 1,39 USD.")
+    assert "nicht eingerechnet" in total.help and "kennt keinen Batch-Rabatt" in total.help  # Issue #123
+    assert any("Kosten ca. 0,695 USD" in c for c in captions(at))
+
+
+@ui
+def test_an_openai_background_run_shows_the_standard_price_and_the_batch_comparison(use_all, home):
+    """Issue #123: Der Hintergrund-Modus kennt bei OpenAI keinen Batch-Rabatt, die Kosten sind der Standardpreis."""
+    short = row(model="gpt-6-astra-2026-09-01", **{"in": 100_000, "cached": 40_000, "think": 10_000, "out": 5_000})
+    entry = finished_openai_background(created=CREATED_BEFORE, rows=[short, {**short, "key": "prompt-2"}])
+    write_history(home, [entry])
+    at = new_app(TAB_JOBS)
+    at.run()
+    assert not at.exception
+    [total] = cost_captions(at)
+    assert total.value == ("Geschätzte Kosten: 2,78 USD im Hintergrund-Modus (Standardpreis). "
+                           "Als Batch wären es bei gleichen Token 1,39 USD.")
+    assert "nicht eingerechnet" in total.help and "kennt keinen Batch-Rabatt" in total.help
 
 
 @ui

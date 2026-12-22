@@ -15,7 +15,6 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, NamedTuple
 
-from .background import start_background
 from .drive import drive_fetch
 from .history import mutate_jobs
 from .naming import choose_label, label_kind
@@ -46,9 +45,9 @@ class NamingSettings:
 class StartRequest:
     """Eine Anfrage, wie die Oberfläche sie aus ihren Widgets sammelt. uploads sind die hochgeladenen Dateien als (Name,
     Inhalt), drive_refs die Drive-Dateien (IDs), die nach ihnen geladen werden. background ist der Modus „Hintergrund“
-    (nur Gemini). think ist die Denktiefe des Anbieters („Standard“ sendet nichts), cache gilt nur bei Claude, code
-    (Code-Ausführung, Issue #43 und #124) bei Claude und Gemini. label ist der eingetippte Name, leer heißt: erzeugen
-    oder Standardname (siehe NamingSettings)."""
+    (Gemini und OpenAI). think ist die Denktiefe des Anbieters („Standard“ sendet nichts), cache gilt nur bei Claude,
+    code (Code-Ausführung, Issue #43 und #124) bei Claude und Gemini. label ist der eingetippte Name, leer heißt:
+    erzeugen oder Standardname (siehe NamingSettings)."""
     provider: str
     model: str
     prompts: Sequence[str]
@@ -74,7 +73,8 @@ class StartResult(NamedTuple):
 
 class Launched(NamedTuple):
     """Was der Anbieter angelegt hat: den Namen des Eintrags (Batch-ID, im Hintergrund-Modus ein eigener Name), die
-    Prompts je Schlüssel und nur im Hintergrund-Modus die ID der Interaktion je Schlüssel."""
+    Prompts je Schlüssel und nur im Hintergrund-Modus die ID des Laufs je Schlüssel (Gemini: Interaktion, OpenAI:
+    Antwort). Das Feld heißt interactions wie im Eintrag, ältere Verläufe bleiben so lesbar."""
     name: str
     keyed: dict[str, str]
     interactions: dict[str, str] | None = None
@@ -92,14 +92,14 @@ def unique_files(files):
 
 
 def start_at_provider(client, request, files, title) -> Launched:
-    """Den Lauf beim Anbieter anlegen: im Hintergrund-Modus je Prompt eine Interaktion, sonst einen Batch mit der
-    Funktion start aus der Beschreibung des Anbieters (Gemini, OpenAI, Claude, siehe providers.PROVIDERS). files sind
+    """Den Lauf beim Anbieter anlegen: im Hintergrund-Modus je Prompt ein Lauf mit start_background, sonst ein Batch
+    mit start, beide aus der Beschreibung des Anbieters (Gemini, OpenAI, Claude, siehe providers.PROVIDERS). files sind
     die schon hochgeladenen Dateien (Objekte des Anbieters), title ist der Name, den Gemini und OpenAI beim Batch
     führen (Claude kennt keinen)."""
-    if request.background:
-        return Launched(*start_background(client, request.model, files, request.prompts, request.system, request.think,
-                                          request.max_out, request.code))
-    return Launched(*PROVIDERS[request.provider].start(client, request, files, title))
+    spec = PROVIDERS[request.provider]
+    if request.background and spec.start_background:
+        return Launched(*spec.start_background(client, request, files, title))
+    return Launched(*spec.start(client, request, files, title))
 
 
 def _flag(field, value: bool) -> bool | None:
@@ -149,6 +149,6 @@ def run_start(client, rt, request: StartRequest, progress: Callable[[str], None]
                       cache=_flag(spec.cache, request.cache), code=_flag(spec.code, request.code))
     mutate_jobs(rt.lock, lambda jobs: jobs.insert(0, entry))
     if launched.interactions is not None:  # Hintergrund-Modus: wie früher das Protokoll von start_background()
-        log.info("Gemini: Eintrag %s mit %d Hintergrund-Lauf/-Läufen gespeichert", entry["name"],
+        log.info("%s: Eintrag %s mit %d Hintergrund-Lauf/-Läufen gespeichert", spec.name, entry["name"],
                  len(launched.interactions))
     return StartResult(entry, generated, name_error)

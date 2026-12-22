@@ -1,8 +1,9 @@
-"""Tests der OpenAI-Anbindung (nur Batch): Anfrageaufbau, Datei-Upload, Ergebniszeilen, Statusabfrage und Oberfläche.
+"""Tests der OpenAI-Anbindung im Batch: Anfrageaufbau, Datei-Upload, Ergebniszeilen, Statusabfrage und Oberfläche.
 
-Gemeinsame Tests für OpenAI und Claude stehen in tests/test_provider_parity.py. Die Antwortrümpfe der Fakes sind nach
-dem Schema des SDK gültig (siehe test_the_sample_bodies_match_the_sdk_schema). Gegen die echte OpenAI-API laufen diese
-Tests nicht: Wie sie sich verhält, steht unter „Verifikationsstand“ in der README.
+Der Hintergrund-Modus (Issue #123) steht in tests/test_openai_background.py, gemeinsame Tests für OpenAI und Claude in
+tests/test_provider_parity.py. Die Antwortrümpfe der Fakes sind nach dem Schema des SDK gültig (siehe
+test_the_sample_bodies_match_the_sdk_schema). Gegen die echte OpenAI-API laufen diese Tests nicht: Wie sie sich
+verhält, steht unter „Verifikationsstand“ in der README.
 """
 import json
 from types import SimpleNamespace

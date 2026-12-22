@@ -23,7 +23,17 @@ from fakes import (
     install,
     install_drive,
 )
-from helpers import PROVIDER_GEMINI, TAB_JOBS, background_entry, batch_entry, click, new_app, set_prompts, write_history
+from helpers import (
+    PROVIDER_GEMINI,
+    PROVIDER_OPENAI,
+    TAB_JOBS,
+    background_entry,
+    batch_entry,
+    click,
+    new_app,
+    set_prompts,
+    write_history,
+)
 
 PDF = "application/pdf"
 
@@ -450,6 +460,18 @@ def test_a_started_background_entry_is_logged_with_its_runs(app, rt, home, caplo
         entry = app.run_start(FakeGemini(), rt, request, lambda text: None).entry
     saved = f"Gemini: Eintrag {entry['name']} mit 2 Hintergrund-Lauf/-Läufen gespeichert"
     assert saved in messages(caplog, "aibui.starts")
+
+
+def test_a_started_openai_background_entry_is_logged_with_the_name_of_its_provider(app, rt, home, caplog):
+    """Issue #123: Die Zeile nennt den Anbieter des Eintrags statt Gemini fest zu verdrahten."""
+    request = app.StartRequest(provider=PROVIDER_OPENAI, background=True, model="gpt-6-astra", prompts=["P1", "P2"],
+                               uploads=[("A.pdf", b"%PDF")], think="high", max_out=1000, label="lang")
+    with caplog.at_level(logging.INFO, logger="aibui"):
+        entry = app.run_start(FakeOpenAI(), rt, request, lambda text: None).entry
+    saved = f"OpenAI: Eintrag {entry['name']} mit 2 Hintergrund-Lauf/-Läufen gespeichert"
+    assert saved in messages(caplog, "aibui.starts")
+    assert messages(caplog, "aibui.background")[:2] == ["OpenAI: Hintergrund-Lauf 1 von 2 gestartet: resp_fake000001",
+                                                        "OpenAI: Hintergrund-Lauf 2 von 2 gestartet: resp_fake000002"]
 
 
 def test_rate_limited_starts_log_each_wait(app, home, fake_time, caplog):

@@ -11,7 +11,7 @@ from typing import get_type_hints
 
 import pytest
 
-from fakes import claude_errored, make_claude_message, make_interaction, make_openai_body
+from fakes import claude_errored, make_claude_message, make_interaction, make_openai_body, make_response
 from helpers import (
     PACKAGE_DIR,
     PROVIDER_CLAUDE,
@@ -52,6 +52,8 @@ READER_CASES = {
     "gemini-background-failed": ("parse_interaction", [make_interaction("", status="failed"), "prompt-1", PROMPTS]),
     "openai": ("parse_openai_line", [OPENAI_ANSWER, PROMPTS]),
     "openai-error": ("parse_openai_line", [{"custom_id": "prompt-1", "error": {"code": "x", "message": "y"}}, PROMPTS]),
+    "openai-background": ("parse_openai_response", [make_openai_body("Hallo"), "prompt-1", PROMPTS]),
+    "openai-background-failed": ("parse_openai_response", [make_response("", status="failed"), "prompt-1", PROMPTS]),
     "claude": ("parse_claude_line", [CLAUDE_ANSWER, PROMPTS]),
     "claude-errored": ("parse_claude_line", [{"custom_id": "prompt-1", "result": claude_errored()}, PROMPTS]),
 }
