@@ -342,14 +342,20 @@ def _poll_entry(client, j: Entry, active):
         st.session_state[keys.error_key(name)] = error_text(error)
 
 
+def _show_fetch_error(name, stopped):
+    """Die Meldung zum Abruffehler, solange der Fehlerzähler des Eintrags (_poll_entry) über 0 steht. Mit stopped sagt
+    sie, dass die automatische Prüfung aufgegeben hat."""
+    if st.session_state.get(keys.error_count_key(name), 0) > 0:
+        hint = " Die automatische Prüfung ist gestoppt, „Status prüfen“ versucht es erneut." if stopped else ""
+        st.error(f"Abruf fehlgeschlagen: {st.session_state.get(keys.error_key(name))}{hint}")
+
+
 def _show_job_status(j: Entry, info, polling, stopped):
     """Statuszeilen vor den Ergebnissen: Prüfintervall, letzter Abruffehler und Stand des Eintrags."""
     name = j["name"]
     if polling:
         st.caption(f"Automatische Prüfung alle {POLL_SECONDS} Sekunden, zuletzt um {datetime.now():%H:%M:%S}.")
-    if st.session_state.get(keys.error_count_key(name), 0) > 0:
-        hint = " Die automatische Prüfung ist gestoppt, „Status prüfen“ versucht es erneut." if stopped else ""
-        st.error(f"Abruf fehlgeschlagen: {st.session_state.get(keys.error_key(name))}{hint}")
+    _show_fetch_error(name, stopped)
     if not info:
         return
     if keys.result_key(name) not in st.session_state:

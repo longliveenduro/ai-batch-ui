@@ -105,6 +105,23 @@ def log_hint():
     return f"Einzelheiten stehen im Protokoll ({LOG_FILE.relative_to(BASE).as_posix()})."
 
 
+def _new_handlers(target):
+    """Die Handler des Protokolls, fertig eingerichtet und mit target markiert: das Terminal und, wenn sie sich anlegen
+    lässt, die Datei LOG_FILE. Dazu der Fehler beim Anlegen der Datei, sonst None."""
+    formatter = MaskingFormatter(LOG_FORMAT, LOG_DATE_FORMAT)
+    handlers, problem = [logging.StreamHandler()], None
+    try:
+        LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        handlers.append(RotatingFileHandler(LOG_FILE, maxBytes=LOG_MAX_BYTES, backupCount=LOG_BACKUPS,
+                                            encoding="utf-8"))
+    except OSError as e:
+        problem = e
+    for handler in handlers:
+        handler.setFormatter(formatter)
+        handler.aibui_target = target  # woran der nächste Aufruf erkennt, dass die Handler schon stehen
+    return handlers, problem
+
+
 def setup_logging():
     """Richtet das Protokoll ein und gibt den Logger der App zurück. Das Hauptskript ruft das bei jedem Rerun auf: Steht
     der Handler für LOG_FILE schon, passiert nichts. Zeigt LOG_FILE woandershin (andere AI_BATCH_UI_HOME), ersetzt der
@@ -117,17 +134,8 @@ def setup_logging():
     for handler in [h for h in logger.handlers if hasattr(h, "aibui_target")]:
         logger.removeHandler(handler)
         handler.close()
-    formatter = MaskingFormatter(LOG_FORMAT, LOG_DATE_FORMAT)
-    handlers, problem = [logging.StreamHandler()], None
-    try:
-        LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
-        handlers.append(RotatingFileHandler(LOG_FILE, maxBytes=LOG_MAX_BYTES, backupCount=LOG_BACKUPS,
-                                            encoding="utf-8"))
-    except OSError as e:
-        problem = e
+    handlers, problem = _new_handlers(target)
     for handler in handlers:
-        handler.setFormatter(formatter)
-        handler.aibui_target = target  # woran der nächste Aufruf erkennt, dass die Handler schon stehen
         logger.addHandler(handler)
     logger.setLevel(LOG_LEVEL)
     if problem:
