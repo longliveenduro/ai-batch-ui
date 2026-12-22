@@ -3,8 +3,8 @@ hohen Werten.
 
 Grenzwerte:
 - Einzelner Block (Funktion, Methode, Klasse): höchstens 10 (Radon-Note B; bei 11 bricht der Build). Die Grenze folgt
-  dem höchsten Wert im Code (heute 10: forms.fill_form, logs.setup_logging, openai_batch.fetch_openai_batch und
-  views._show_job_status) und wird nur gesenkt, nie angehoben; Note C beginnt bei 11.
+  dem höchsten Wert im Code (heute 10: forms.fill_form, logs.setup_logging und views._show_job_status) und wird nur
+  gesenkt, nie angehoben; Note C beginnt bei 11.
 - Gesamtdurchschnitt über alle Blöcke in src/: höchstens 5 (Radon-Note A).
 - Moduldurchschnitt je Datei mit Blöcken: höchstens 5 (Radon-Note A).
 - Maintainability Index (MI) je Datei in src/: mindestens 20 (Radon-Note A).
