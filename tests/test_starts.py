@@ -49,7 +49,7 @@ WAYS = {
                    name=r"batch_fake000001", extras={}),
     "openai-background": dict(provider=PROVIDER_OPENAI, background=True, fake=FakeOpenAI, kind="background-openai",
                               name=r"bg-\d{8}-\d{6}-[0-9a-f]{4}",
-                              extras={"mode": "background",
+                              extras={"mode": "background", "code": False,
                                       "interactions": {"prompt-1": "resp_fake000001", "prompt-2": "resp_fake000002"}}),
     "claude": dict(provider=PROVIDER_CLAUDE, background=False, fake=FakeClaude, kind="claude",
                    name=r"msgbatch_fake000001", extras={"cache": False, "code": False}),

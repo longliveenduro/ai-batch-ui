@@ -33,6 +33,7 @@ MAX_CLAUDE = "max_claude"
 CACHE_CLAUDE = "cache_claude"
 CODE_CLAUDE = "code_claude"
 CODE_GEMINI = "code_gemini"
+CODE_OPENAI = "code_openai"
 
 # Tab „Jobs und Ergebnisse“
 JOBS_SEARCH = "jobs_search"

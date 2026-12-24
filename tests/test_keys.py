@@ -16,7 +16,7 @@ FIXED_KEYS = {
     "auto_name", "name_model", "name_think",
     "model_gemini", "think", "max_batch", "max_bg",
     "model_openai", "effort", "max_openai", "max_openai_bg",
-    "model_claude", "effort_claude", "max_claude", "cache_claude", "code_claude", "code_gemini",
+    "model_claude", "effort_claude", "max_claude", "cache_claude", "code_claude", "code_gemini", "code_openai",
     "jobs_search", "sel",
     "starting", "drive_pdfs", "reused_note", "name_note",
 }

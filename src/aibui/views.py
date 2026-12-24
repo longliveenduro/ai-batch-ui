@@ -3,8 +3,8 @@
 
 """Anzeige der Einträge und Ergebnisse. job_panel() läuft als Fragment (siehe Tab „Jobs und Ergebnisse“).
 model_field() zeichnet das Feld „Modell“ der Seitenleiste, show_costs() darunter die Infobox mit den Kosten des
-gewählten Modells, effort_field() das Feld „Denktiefe“ des Formulars, lock_tabs() sperrt die Tabs, solange ein Start
-läuft. Das Symbol, das eine Antwort kopiert, steht in
+gewählten Modells, effort_field() das Feld „Denktiefe“ des Formulars, check_field() seine Kästchen, lock_tabs() sperrt
+die Tabs, solange ein Start läuft. Das Symbol, das eine Antwort kopiert, steht in
 copy_button.py, die Entscheidung nach einem Abruf in polling.py, der Markdown-Export in export.py."""
 import logging
 from datetime import datetime
@@ -33,7 +33,7 @@ from .pricing import (
     model_choices,
     model_costs,
 )
-from .providers import batch_info, cancel_batch, entry_mode, entry_provider, entry_spec, is_done, refresh
+from .providers import CheckField, batch_info, cancel_batch, entry_mode, entry_provider, entry_spec, is_done, refresh
 from .records import Entry, Row, RowFile, token_count
 from .talk import conversation_text, entry_group, history_turns, parse_conversation, short_prompt
 
@@ -107,6 +107,18 @@ def effort_field(container, provider, model, key, default, tooltip):
     if note:
         container.warning(note)
     return value
+
+
+def check_field(field: CheckField, background: bool) -> bool:
+    """Ein Kästchen des Formulars (Prompt-Cache, Code-Ausführung), zu Beginn aus. Gibt es das Kästchen nur im Modus
+    „Hintergrund“ (CheckField.batch_reason, Issue #127), steht im Batch ein gesperrtes, leeres mit dem Grund darunter.
+    Die Wahl im Hintergrund bleibt dabei erhalten (FORM_KEYS). Gibt zurück, ob es angehakt ist."""
+    if not field.offered(background):
+        st.checkbox(field.label, disabled=True, help=field.help)
+        st.caption(field.batch_reason)
+        return False
+    st.session_state.setdefault(field.key, False)
+    return st.checkbox(field.label, key=field.key, help=field.help)
 
 
 def show_text(text):

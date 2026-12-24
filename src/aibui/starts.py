@@ -46,7 +46,8 @@ class StartRequest:
     """Eine Anfrage, wie die Oberfläche sie aus ihren Widgets sammelt. uploads sind die hochgeladenen Dateien als (Name,
     Inhalt), drive_refs die Drive-Dateien (IDs), die nach ihnen geladen werden. background ist der Modus „Hintergrund“
     (Gemini und OpenAI). think ist die Denktiefe des Anbieters („Standard“ sendet nichts), cache gilt nur bei Claude,
-    code (Code-Ausführung, Issue #43 und #124) bei Claude und Gemini. label ist der eingetippte Name, leer heißt:
+    code (Code-Ausführung, Issue #43, #124 und #127) bei Claude, Gemini und OpenAI im Hintergrund. label ist der
+    eingetippte Name, leer heißt:
     erzeugen oder Standardname (siehe NamingSettings)."""
     provider: str
     model: str
@@ -102,10 +103,10 @@ def start_at_provider(client, request, files, title) -> Launched:
     return Launched(*spec.start(client, request, files, title))
 
 
-def _flag(field, value: bool) -> bool | None:
-    """Der Wert eines Kästchens für den Eintrag: nur wenn der Anbieter das Kästchen hat, sonst None (dann nennt der
-    Eintrag es nicht)."""
-    return value if field else None
+def _flag(field, value: bool, background: bool) -> bool | None:
+    """Der Wert eines Kästchens für den Eintrag: nur wenn der Anbieter das Kästchen hat und es in der Betriebsart
+    wählbar ist (CheckField.offered(), Issue #127), sonst None (dann nennt der Eintrag es nicht)."""
+    return value if field and field.offered(background) else None
 
 
 def _upload_files(client, request: StartRequest, progress: Callable[[str], None]):
@@ -146,7 +147,8 @@ def run_start(client, rt, request: StartRequest, progress: Callable[[str], None]
     entry = new_entry(name=launched.name, provider=request.provider, label=title, model=request.model, names=names,
                       prompts=launched.keyed, system=request.system, think=request.think, max_out=request.max_out,
                       mode="background" if request.background else None, interactions=launched.interactions,
-                      cache=_flag(spec.cache, request.cache), code=_flag(spec.code, request.code))
+                      cache=_flag(spec.cache, request.cache, request.background),
+                      code=_flag(spec.code, request.code, request.background))
     mutate_jobs(rt.lock, lambda jobs: jobs.insert(0, entry))
     if launched.interactions is not None:  # Hintergrund-Modus: wie früher das Protokoll von start_background()
         log.info("%s: Eintrag %s mit %d Hintergrund-Lauf/-Läufen gespeichert", spec.name, entry["name"],

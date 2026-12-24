@@ -20,7 +20,8 @@ Ein Modul importiert nur Module, die in dieser Liste über ihm stehen. So bleibt
     background     Hintergrund-Modus: Bausteine für alle Anbieter, bei Gemini (Interactions API, Long Decode) starten,
                    abfragen, abbrechen
     openai_batch   OpenAI: Client, Dateien hochladen, Batch starten, Ergebnisse lesen, abbrechen
-    openai_background  OpenAI: Hintergrund-Modus (Responses API, Issue #123), starten, abfragen, abbrechen
+    openai_background  OpenAI: Hintergrund-Modus (Responses API, Issue #123), starten, abfragen, abbrechen, Dateien
+                   aus dem Code Interpreter sichern (Issue #127)
     claude_batch   Claude: Client, Dateien hochladen, Batch starten, Ergebnisse lesen, erzeugte Dateien holen, abbrechen
     providers      Anbieter: Beschreibung je Anbieter (PROVIDERS, Issue #62, #86 und #87), Client, Dateien prüfen und
                    hochladen, Betriebsart eines Eintrags, Status holen und sichern, abbrechen

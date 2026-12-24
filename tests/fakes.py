@@ -31,6 +31,7 @@ from fake_gemini import (
 from fake_openai import (
     FakeOpenAI,
     OpenAIError,
+    citation,
     install_openai,
     make_openai_body,
     make_response,
@@ -52,6 +53,7 @@ __all__ = [
     "ReadTimeout",
     "batch_json",
     "bytes_response",
+    "citation",
     "claude_errored",
     "file_json",
     "install",

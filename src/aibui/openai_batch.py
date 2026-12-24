@@ -8,7 +8,7 @@ from .config import DATA_DIR, OPENAI_ENDPOINT, OPENAI_FILE_TTL, OPENAI_FILES_DB
 from .filemap import FileMap, content_key
 from .files import file_info
 from .logs import error_text, size_text
-from .records import Entry, Row, keyed_prompts, new_row
+from .records import Entry, Row, RowFile, keyed_prompts, new_row
 from .rows import parse_results, pick
 
 log = logging.getLogger(__name__)
@@ -107,6 +107,17 @@ def _message_parts(body):
             yield from item.get("content") or ()
 
 
+def openai_citations(body) -> dict[str, tuple[str, str]]:
+    """Die Dateien des Code Interpreters, die eine Antwort nennt (Annotationen container_file_citation am Ausgabetext,
+    Issue #127): je Datei-ID (Container-ID, Dateiname), in der Reihenfolge der Antwort und ohne doppelte."""
+    cited: dict[str, tuple[str, str]] = {}
+    for part in _message_parts(body):
+        for note in part.get("annotations") or ():
+            if note.get("type") == "container_file_citation":
+                cited.setdefault(note["file_id"], (note["container_id"], note.get("filename") or note["file_id"]))
+    return cited
+
+
 def _openai_output(body):
     """Antworttext und Ablehnung aus den message-Einträgen in output als (Text, Ablehnung)."""
     texts, refusals = [], []
@@ -129,8 +140,8 @@ def _openai_finish(body):
     return "STOP" if status == "completed" else status
 
 
-def _openai_error(o, resp, body, text, refusal, finish):
-    """Fehlertext einer Ergebniszeile, oder None bei einer regulären Antwort mit Text."""
+def _openai_error(o, resp, body, text, refusal, finish, files):
+    """Fehlertext einer Ergebniszeile, None bei einer Antwort mit Text oder mit erzeugter Datei (Issue #138)."""
     err = o.get("error") or body.get("error")
     if err:
         return openai_error_text(err)
@@ -138,7 +149,7 @@ def _openai_error(o, resp, body, text, refusal, finish):
         return f"HTTP {resp['status_code']}"
     if refusal and not text:
         return f"Das Modell hat abgelehnt: {refusal}"
-    if not text:
+    if not text and not files:
         return f"Keine Antwort (Abschlussgrund: {finish})"
     return None
 
@@ -153,6 +164,7 @@ def parse_openai_line(o, prompts) -> Row:
     finish = _openai_finish(body)
     usage = body.get("usage") or {}
     think = pick(usage.get("output_tokens_details") or {}, "reasoning_tokens")
+    files: list[RowFile] = [{"id": file_id} for file_id in openai_citations(body)]
     return new_row(
         key=key,
         prompt=prompts.get(key, ""),
@@ -160,11 +172,12 @@ def parse_openai_line(o, prompts) -> Row:
         model=body.get("model") or "unbekannt",
         finish=finish,
         usage=usage,
-        error=_openai_error(o, resp, body, text, refusal, finish),
+        error=_openai_error(o, resp, body, text, refusal, finish, files),
         in_=pick(usage, "input_tokens"),
         cached=pick(usage.get("input_tokens_details") or {}, "cached_tokens"),
         think=think,
         out=max(pick(usage, "output_tokens") - think, 0),
+        files=files,
     )
 
 
