@@ -81,6 +81,10 @@ CLAUDE_CODE_TOOL = {"type": "code_execution_20250825", "name": "code_execution"}
 # (Interactions API) nennen es verschieden; am echten Dienst führen beide es aus (geprüft am 18.12.2026 mit Hydrogen).
 GEMINI_CODE_TOOL = {"code_execution": {}}
 GEMINI_INTERACTION_CODE_TOOL = {"type": "code_execution"}
+# Werkzeug „Code Interpreter“ bei OpenAI (Issue #127): Das Modell führt Python in einem Container aus, den OpenAI selbst
+# anlegt („auto“). Nur im Hintergrund-Modus: Der Container verfällt 20 Minuten nach der letzten Nutzung, ein
+# Batch-Ergebnis kommt oft erst Stunden später.
+OPENAI_CODE_TOOL = {"type": "code_interpreter", "container": {"type": "auto"}}
 # Namen der Einträge: Ist das Feld „Name“ leer, erzeugt ein kleines, günstiges Gemini-Modell den Namen aus dem Prompt
 # (wie die Titel im Verlauf eines Chatbots). Modell und Denktiefe sind in der Seitenleiste änderbar.
 DEFAULT_NAME_MODEL = "gemini-3.5-flash-lite"  # das schnellste, günstigste Modell der Gemini-3.5-Familie

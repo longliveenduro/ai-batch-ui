@@ -206,11 +206,19 @@ class MaxOut:
 
 @dataclass(frozen=True, kw_only=True)
 class CheckField:
-    """Ein Kästchen des Formulars (bei Claude der Prompt-Cache und die Code-Ausführung, bei Gemini die Code-Ausführung):
-    Schlüssel, Beschriftung und Hilfetext."""
+    """Ein Kästchen des Formulars (bei Claude der Prompt-Cache und die Code-Ausführung, bei Gemini und OpenAI die
+    Code-Ausführung): Schlüssel, Beschriftung und Hilfetext. Mit batch_reason gibt es das Kästchen nur im Modus
+    „Hintergrund“: Im Batch ist es gesperrt, und darunter steht dieser Grund (Issue #127). start_note ist der Hinweis
+    nach einem Start mit angehaktem Kästchen."""
     key: str
     label: str
     help: str
+    batch_reason: str | None = None
+    start_note: str | None = None
+
+    def offered(self, background: bool) -> bool:
+        """Lässt sich das Kästchen in der Betriebsart anhaken?"""
+        return background or not self.batch_reason
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -264,7 +272,7 @@ class Provider:
     background_host: str | None = None  # wer den Lauf ausführt, für „läuft bei …“ nach dem Start (Google, OpenAI)
     batch_window: str | None = None  # Dauer des Batches in „Mit … läuft nur der Batch-Modus“ (nur ohne Hintergrund)
     cache: CheckField | None = None  # Kästchen für den Prompt-Cache, None: der Anbieter hat keines
-    code: CheckField | None = None  # Kästchen für die Code-Ausführung (erzeugte Dateien, Issue #43, #124), None: keines
+    code: CheckField | None = None  # Kästchen für die Code-Ausführung (Dateien, Issue #43, #124, #127), None: keines
     cache_writes: Callable[..., Any] | None = None  # (usage) -> (Token, Token mal Preisfaktor) fürs Cache-Schreiben
     costs_help: str | None = None  # Zusatz des Anbieters im Tooltip unter der Kosten-Infobox (pricing.costs_help())
     costs_note: str | None = None  # Zusatz des Anbieters im Tooltip der geschätzten Kosten (costs.costs_note())
@@ -316,7 +324,7 @@ def _start_gemini_background(client, request, files, title):
 
 def _start_openai_background(client, request, files, title):
     return start_openai_background(client, request.model, files, request.prompts, request.system, request.think,
-                                   request.max_out)
+                                   request.max_out, request.code)
 
 
 # Hinweis für Gemini und OpenAI gleich: Was die App an Dateien nennt, wenn keine angehängt ist
@@ -417,8 +425,27 @@ _SPECS = (
                             "die Dateien nicht garantiert."),
         comparison_note=("Der Vergleich nimmt dieselben Token an. Der Hintergrund-Modus kennt keinen Batch-Rabatt: "
                          "Es gilt der Standardpreis."),
-        costs_help="Der Hintergrund-Modus kostet den Standardpreis, den Rabatt gibt es nur im Batch.",
-        costs_note="Das Schreiben in den Cache, das OpenAI ab GPT-5.6 gesondert berechnet, ist nicht eingerechnet.",
+        code=CheckField(key=keys.CODE_OPENAI,
+                        label="Dateien erzeugen lassen (Code-Ausführung)",
+                        help=("Gibt dem Modell das Werkzeug „Code Interpreter“: Es führt Python in einem Container bei "
+                              "OpenAI aus und kann so PDF, Excel, Word, Diagramme und mehr erzeugen. Die App sichert "
+                              "die Dateien, die die Antwort nennt, beim Abfragen nach data/artifacts/ und bietet sie "
+                              "unter der Antwort zum Herunterladen an. Der Container verfällt 20 Minuten nach der "
+                              "letzten Nutzung, eine bis dahin nicht gesicherte Datei ist verloren. Nenne im Prompt, "
+                              "welche Datei entstehen soll. Nutzt das Modell das Werkzeug, entsteht je Antwort ein "
+                              "eigener Container, den OpenAI zusätzlich berechnet (Preisliste „Containers“, Stand "
+                              "23.12.2026: bei 1 GB 0,03 USD je 20-Minuten-Sitzung). Das steht nicht in der "
+                              "Schätzung."),
+                        batch_reason=("Die Code-Ausführung gibt es bei OpenAI nur im Modus „Hintergrund“: Der "
+                                      "Container mit den Dateien verfällt 20 Minuten nach der letzten Nutzung, ein "
+                                      "Batch-Ergebnis kommt oft erst Stunden später."),
+                        start_note=("Code-Ausführung: Die App sichert die Dateien erst beim Abfragen. Lass den Tab "
+                                    "„Jobs und Ergebnisse“ offen, bis alle Antworten da sind: Der Container verfällt "
+                                    "20 Minuten nach der letzten Nutzung.")),
+        costs_help=("Der Hintergrund-Modus kostet den Standardpreis, den Rabatt gibt es nur im Batch. Die Container "
+                    "der Code-Ausführung stehen hier nicht."),
+        costs_note=("Das Schreiben in den Cache, das OpenAI ab GPT-5.6 gesondert berechnet, ist nicht eingerechnet. "
+                    "Die Container der Code-Ausführung auch nicht."),
     ),
     Provider(
         name=PROVIDER_CLAUDE, key_env="ANTHROPIC_API_KEY", batch_label="Batch (Claude)", label_kind="claude",

@@ -1,5 +1,5 @@
-"""Erzeugte Dateien (Issue #43): Was ein Modell als Datei liefert (bei Claude die Code-Ausführung), sichert die App
-lokal und bietet es unter der Antwort zum Herunterladen an. Eine Datei liegt in
+"""Erzeugte Dateien (Issue #43): Was ein Modell als Datei liefert (Code-Ausführung bei Claude, Gemini und OpenAI),
+sichert die App lokal und bietet es unter der Antwort zum Herunterladen an. Eine Datei liegt in
 data/artifacts/<Eintrag>/<Zeile>/<Datei-ID>/<Name>. Der Ordner mit der ID hält zwei Dateien gleichen Namens in einer
 Antwort auseinander, und er zeigt, dass eine Datei schon da ist: Ein erneuter Abruf fragt den Anbieter dann nicht noch
 einmal (er kann die Datei inzwischen gelöscht haben). Im Verlauf steht je Datei ein RowFile (records.py) mit dem Pfad
@@ -87,9 +87,9 @@ def artifact_file(f: RowFile) -> Path | None:
 
 def is_image(f: RowFile) -> bool:
     """Ob die Oberfläche die erzeugte Datei als Vorschau zeigt: Es zählt die Endung des Namens (IMAGE_SUFFIXES), nicht
-    der Inhalt, und die Datei wird dafür nicht angefasst. Eine Datei, die sich nicht sichern ließ, hat keinen Namen und
-    zählt nicht."""
-    return (f.get("name") or "").lower().endswith(IMAGE_SUFFIXES)
+    der Inhalt, und die Datei wird dafür nicht angefasst. Eine Datei, die sich nicht sichern ließ (error), zählt
+    nicht."""
+    return "error" not in f and (f.get("name") or "").lower().endswith(IMAGE_SUFFIXES)
 
 
 def remove_artifacts(entry_name: str) -> None:

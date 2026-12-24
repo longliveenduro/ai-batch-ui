@@ -70,7 +70,7 @@ from aibui.providers import (
 )
 from aibui.starts import NamingSettings, StartRequest, run_start
 from aibui.talk import entry_group, parse_conversation
-from aibui.views import effort_field, job_panel, lock_tabs, model_field, show_costs
+from aibui.views import check_field, effort_field, job_panel, lock_tabs, model_field, show_costs
 
 st.set_page_config(page_title="AI Batch UI", layout="wide")
 
@@ -218,14 +218,8 @@ with tab_new:
         st.caption(f"Der Name wird mit {namer.name} erzeugt: Ein Auszug der Prompts (höchstens {NAME_SOURCE_CHARS} "
                    f"Zeichen, ohne Dateien) geht dafür an Google, auch bei einem {provider}-Lauf. Abschalten: "
                    "Seitenleiste, „Namen der Einträge“.")
-    cache = False
-    if spec.cache:
-        st.session_state.setdefault(spec.cache.key, False)
-        cache = st.checkbox(spec.cache.label, key=spec.cache.key, help=spec.cache.help)
-    code = False
-    if spec.code:
-        st.session_state.setdefault(spec.code.key, False)
-        code = st.checkbox(spec.code.label, key=spec.code.key, help=spec.code.help)
+    cache = check_field(spec.cache, bg) if spec.cache else False
+    code = check_field(spec.code, bg) if spec.code else False
     caption = (spec.background_caption if bg else None) or spec.batch_caption
     st.caption(caption.format(n=len(prompts)))
 
@@ -270,6 +264,8 @@ with tab_new:
             if bg:
                 st.success(f"{entry['name']} läuft bei {spec.background_host}. Im Tab „Jobs und Ergebnisse“ wird der "
                            f"Stand alle {POLL_SECONDS} Sekunden geprüft, die App muss dafür nicht durchgehend laufen.")
+                if code and spec.code and spec.code.start_note:  # Dateien, die verfallen, wenn keiner abfragt
+                    st.warning(spec.code.start_note)
             else:
                 st.success(f"{entry['name']} läuft. Im Tab „Jobs und Ergebnisse“ wird der Status alle "
                            f"{POLL_SECONDS} Sekunden geprüft.")

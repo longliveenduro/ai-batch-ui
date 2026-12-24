@@ -24,14 +24,22 @@ class OpenAIError(Exception):
         self.code = None
 
 
+def citation(file_id, filename, container_id="cntr_fake1"):
+    """Annotation, mit der eine Antwort eine Datei des Code Interpreters nennt (Issue #127)."""
+    return {"type": "container_file_citation", "file_id": file_id, "container_id": container_id, "filename": filename,
+            "start_index": 0, "end_index": 0}
+
+
 def make_openai_body(text="Antwort", *, status="completed", incomplete=None, input_tokens=100, cached=0, reasoning=10,
-                     output=25, model="gpt-6-astra-2026-09-01", refusal=None, error=None):
+                     output=25, model="gpt-6-astra-2026-09-01", refusal=None, error=None, annotations=None):
     """Antwortrumpf einer Responses-Anfrage, wie ihn die Ausgabedatei der Batch API enthält. output zählt wie bei OpenAI
-    die Denk-Token mit. Gültig nach dem Schema des SDK (openai.types.responses.Response), das prüft ein Test."""
+    die Denk-Token mit. annotations stehen am Ausgabetext (siehe citation()). Gültig nach dem Schema des SDK
+    (openai.types.responses.Response), das prüft ein Test."""
     if refusal:
         content = [{"type": "refusal", "refusal": refusal}]
     else:
-        content = [{"type": "output_text", "text": text, "annotations": []}] if text else []
+        content = ([{"type": "output_text", "text": text, "annotations": annotations or []}]
+                   if text or annotations else [])
     return {
         "id": "resp_fake", "object": "response", "created_at": 1790000000, "status": status, "model": model,
         "output": [{"id": "rs_fake", "type": "reasoning", "summary": []},
@@ -172,6 +180,21 @@ class _OpenAIResponses:
         return make_response("", status="cancelled", response_id=response_id)
 
 
+class _OpenAIContainerContent:
+    """containers.files.content: der Inhalt einer Datei aus dem Container des Code Interpreters (Issue #127)."""
+
+    def __init__(self, parent):
+        self.p = parent
+
+    def retrieve(self, file_id, *, container_id):
+        p = self.p
+        p.container_calls.append((container_id, file_id))
+        item = p.container_files.get(file_id, OpenAIError(404, "Container is expired."))
+        if isinstance(item, Exception):
+            raise item
+        return SimpleNamespace(read=lambda: item)
+
+
 class FakeOpenAI:
     """Ersatz für openai.OpenAI (Files API, Batch API und Responses API im Hintergrund-Modus).
 
@@ -188,11 +211,14 @@ class FakeOpenAI:
             antwortet (z. B. {"status": "in_progress"}), oder eine Exception. Fehlt ein Eintrag, ist die Antwort
             fertig. response_create_errors: {Nummer des create-Aufrufs ab 0: Exception}.
             response_cancel_error: Fehler von responses.cancel.
+    container_files: {Datei-ID: Bytes oder Exception} der Dateien im Container. Eine Datei, die fehlt, meldet 404 wie
+            ein verfallener Container. container_calls: (Container-ID, Datei-ID) je Abruf.
     """
 
     def __init__(self, *, batch_status="completed", get_error=None, create_error=None, upload_error=None,
                  batch_text=None, batch_cached=0, failing=None, bodies=None, batch_errors=None,
-                 response_results=None, response_create_errors=None, response_cancel_error=None):
+                 response_results=None, response_create_errors=None, response_cancel_error=None,
+                 container_files=None):
         self.batch_status = batch_status
         self.get_error, self.create_error, self.upload_error = get_error, create_error, upload_error
         self.batch_text, self.batch_cached = batch_text, batch_cached
@@ -209,7 +235,9 @@ class FakeOpenAI:
         self.response_create_calls = 0
         self.response_requests, self.response_ids = [], []
         self.response_gets, self.cancelled_responses = [], []
+        self.container_files, self.container_calls = dict(container_files or {}), []
         self.files, self.batches, self.responses = _OpenAIFiles(self), _OpenAIBatches(self), _OpenAIResponses(self)
+        self.containers = SimpleNamespace(files=SimpleNamespace(content=_OpenAIContainerContent(self)))
 
     def output_bytes(self):
         lines = []

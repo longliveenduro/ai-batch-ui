@@ -45,11 +45,12 @@ ORDER = [PROVIDER_GEMINI, PROVIDER_OPENAI, PROVIDER_CLAUDE]  # Reihenfolge der A
 # Abbrechen, Art und Ort des Laufs) haben Gemini und OpenAI (Issue #123), das Cache-Kästchen, das Schreiben in den
 # Cache und die Code-Ausführung nur Claude, Endungen, die er trotz passender Art ablehnt, nur Claude, eigene Zusätze zu
 # Preisen und Kosten nur wo etwas anders ist, und die Namen erzeugt nur Gemini. Der Test „…come_together“ prüft, dass
-# die des Hintergrund-Modus zusammen gesetzt sind oder zusammen fehlen.
+# die des Hintergrund-Modus zusammen gesetzt sind oder zusammen fehlen. Den Grund, warum ein Kästchen im Batch gesperrt
+# ist, und den Hinweis nach dem Start setzt nur die Code-Ausführung von OpenAI (Issue #127).
 BACKGROUND = ("max_background", "background_caption", "comparison_note", "start_background", "fetch_background",
               "cancel_background", "background_label", "background_host")
 OPTIONAL = {*BACKGROUND, "batch_window", "cache", "code", "cache_writes", "costs_help", "costs_note", "excluded",
-            "creates_names"}
+            "creates_names", *(f"{box}.{name}" for box in ("cache", "code") for name in ("batch_reason", "start_note"))}
 # Schlüssel der Oberfläche, die kein Anbieter belegen darf
 RESERVED = {"provider", "view", "sel", "label_", "jobs_search"}
 
@@ -101,7 +102,8 @@ def test_the_optional_fields_come_together_or_not_at_all(app):
     # die Merkmale, die die README nennt: Hintergrund-Modus bei Gemini und OpenAI, Prompt-Cache nur bei Claude
     assert [n for n, s in app.PROVIDERS.items() if s.has_background] == [PROVIDER_GEMINI, PROVIDER_OPENAI]
     assert [n for n, s in app.PROVIDERS.items() if s.cache] == [PROVIDER_CLAUDE]
-    assert [n for n, s in app.PROVIDERS.items() if s.code] == [PROVIDER_GEMINI, PROVIDER_CLAUDE]  # Issue #43, #124
+    assert [n for n, s in app.PROVIDERS.items() if s.code] == ORDER  # Issue #43, #124, #127
+    assert [n for n, s in app.PROVIDERS.items() if s.code and s.code.batch_reason] == [PROVIDER_OPENAI]
     assert [n for n, s in app.PROVIDERS.items() if s.cache_writes] == [PROVIDER_CLAUDE]
 
 
@@ -182,14 +184,15 @@ def test_form_keys_are_the_common_ones_followed_by_those_of_every_provider(app):
     assert set(app.FORM_KEYS) == {
         "model_gemini", "model_openai", "model_claude", "mode", "system", "raw", "think", "effort", "effort_claude",
         "max_batch", "max_bg", "max_openai", "max_openai_bg", "max_claude", "cache_claude", "code_claude",
-        "code_gemini", "auto_name", "name_model", "name_think"}
+        "code_gemini", "code_openai", "auto_name", "name_model", "name_think"}
 
 
 def test_form_keys_of_a_provider_list_every_field_it_shows(app):
     spec = app.PROVIDERS[PROVIDER_CLAUDE]
     assert spec.form_keys() == ("model_claude", "effort_claude", "max_claude", "cache_claude", "code_claude")
     assert app.PROVIDERS[PROVIDER_GEMINI].form_keys() == ("model_gemini", "think", "max_batch", "max_bg", "code_gemini")
-    assert app.PROVIDERS[PROVIDER_OPENAI].form_keys() == ("model_openai", "effort", "max_openai", "max_openai_bg")
+    assert app.PROVIDERS[PROVIDER_OPENAI].form_keys() == (
+        "model_openai", "effort", "max_openai", "max_openai_bg", "code_openai")
 
 
 # ---------- Das Formular fragt die Beschreibung ----------
@@ -292,11 +295,16 @@ def test_every_widget_of_the_form_shows_what_the_description_of_its_provider_say
     if spec.cache:
         box = at.checkbox(key=spec.cache.key)
         assert (box.label, box.help) == (spec.cache.label, spec.cache.help)
-    code_keys = ("code_claude", "code_gemini")  # jeder Anbieter hat sein eigenes Kästchen, die anderen fehlen
-    assert [w.key for w in at.checkbox if w.key in code_keys] == ([spec.code.key] if spec.code else [])
-    if spec.code:
+    code_keys = ("code_claude", "code_gemini", "code_openai")  # jeder Anbieter hat sein eigenes, die anderen fehlen
+    offered = spec.code is not None and spec.code.offered(background)
+    assert [w.key for w in at.checkbox if w.key in code_keys] == ([spec.code.key] if offered else [])
+    if offered:
         box = at.checkbox(key=spec.code.key)
         assert (box.label, box.help) == (spec.code.label, spec.code.help)
+    elif spec.code:  # gesperrt und leer, darunter der Grund (Issue #127)
+        [box] = [w for w in at.checkbox if w.label == spec.code.label]
+        assert (box.disabled, box.value, box.help) == (True, False, spec.code.help)
+        assert spec.code.batch_reason in shown
 
 
 @ui
