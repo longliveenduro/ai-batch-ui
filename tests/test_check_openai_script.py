@@ -75,10 +75,14 @@ class FakeApi:
             if self.clock.monotonic() >= EXPIRES_AFTER:
                 return openai_json_response({"error": {"message": "Container is expired."}}, 404)
         if path[-1] == "content":
-            return bytes_response(files[path[-2]][2])
+            content = files[path[-2]][2]
+            if content is None:  # steht in der Liste, lässt sich aber nicht holen
+                return openai_json_response({"error": {"message": "No such file"}}, 404)
+            return bytes_response(content)
         if path[-1] == "files":
             data = [{"id": file_id, "object": "container.file", "container_id": f"cntr_{name}", "created_at": 1,
-                     "bytes": len(content), "path": f"/mnt/data/{filename}", "source": source}
+                     "bytes": None if content is None else len(content), "path": f"/mnt/data/{filename}",
+                     "source": source}
                     for file_id, (filename, source, content) in files.items()]
             return openai_json_response({"object": "list", "data": data, "has_more": False})
         return openai_json_response({"id": f"cntr_{name}", "object": "container", "name": "auto", "created_at": 1,
@@ -114,11 +118,19 @@ def test_a_world_as_documented_passes_every_check(script, fake_time, home):
 
 def test_deviations_are_found_and_named_for_the_tickets(script, fake_time, home):
     world = good_world()
-    pdf, sheet = world["dateien"]["files"]["f1"], world["dateien"]["files"]["f2"]
-    world["dateien"] = answer("[PDF](sandbox:/mnt/data/obst.pdf)", "f1", f1=pdf, f2=sheet)  # Excel nicht genannt
+    pdf, sheet = world["dateien"]["files"]["f1"], ("obst.xlsx", "assistant", None)
+    world["dateien"] = answer("[PDF](sandbox:/mnt/data/obst.pdf)", "f1", f1=pdf, f2=sheet)  # Excel nicht zu holen
     world["upload"] = answer("Summe 7323", "u1", u1=("werte.csv", "user", b"x"))  # als erzeugt genannt
     api, statuses, findings, report = check(script, fake_time, home, world, wait=False)
     assert statuses == [script.DEVIATION, script.OK, script.DEVIATION, script.DEVIATION, script.OPEN,
                         script.DEVIATION, script.MANUAL]
     assert findings == ["ohne_annotation", "sandbox_links"] and api.late_calls == []
     assert "/mnt/data/obst.xlsx" in report and "sandbox:/mnt/data/obst.pdf" in report
+
+
+def test_an_unnamed_file_that_the_app_saves_is_no_deviation(script, fake_time, home):
+    world = good_world()
+    world["still"] = answer("Fertig", f4=("zahlen.csv", "assistant", b"1"))  # ungenannt, wie im Prüflauf zu #159
+    _, statuses, findings, report = check(script, fake_time, home, world, wait=False)
+    assert statuses[2] == script.OK and findings == []
+    assert "still: ohne Annotation, gesichert: /mnt/data/zahlen.csv" in report

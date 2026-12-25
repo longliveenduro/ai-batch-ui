@@ -118,6 +118,13 @@ def openai_citations(body) -> dict[str, tuple[str, str]]:
     return cited
 
 
+def openai_containers(body) -> list[str]:
+    """Die Container der Code-Ausführung einer Antwort (container_id der code_interpreter_call-Einträge, Issue #162),
+    in der Reihenfolge der Antwort und jeder einmal."""
+    calls = (item for item in body.get("output") or () if item.get("type") == "code_interpreter_call")
+    return list(dict.fromkeys(call["container_id"] for call in calls if call.get("container_id")))
+
+
 def _openai_output(body):
     """Antworttext und Ablehnung aus den message-Einträgen in output als (Text, Ablehnung)."""
     texts, refusals = [], []
@@ -140,6 +147,11 @@ def _openai_finish(body):
     return "STOP" if status == "completed" else status
 
 
+def no_answer_text(finish):
+    """Fehlertext einer Antwort ohne Text und ohne Datei."""
+    return f"Keine Antwort (Abschlussgrund: {finish})"
+
+
 def _openai_error(o, resp, body, text, refusal, finish, files):
     """Fehlertext einer Ergebniszeile, None bei einer Antwort mit Text oder mit erzeugter Datei (Issue #138)."""
     err = o.get("error") or body.get("error")
@@ -150,7 +162,7 @@ def _openai_error(o, resp, body, text, refusal, finish, files):
     if refusal and not text:
         return f"Das Modell hat abgelehnt: {refusal}"
     if not text and not files:
-        return f"Keine Antwort (Abschlussgrund: {finish})"
+        return no_answer_text(finish)
     return None
 
 

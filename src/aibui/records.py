@@ -16,12 +16,14 @@ class RowFile(TypedDict):
     """Eine Datei, die das Modell erzeugt hat (Issue #43, #124 und #127: Code-Ausführung bei Claude, Gemini und OpenAI).
     Bei Claude und OpenAI kennt der Zeilenleser nur die ID, den Rest füllt das Sichern in artifacts.py, bei Gemini
     sichert der Zeilenleser das Bild selbst (gemini_images.py). Scheitert das Herunterladen oder Sichern, steht statt
-    path und size der Grund (error), name nur, wenn er schon bekannt ist (OpenAI)."""
-    id: str  # Kennung der Datei beim Anbieter (Files API), bei Gemini ein Hash des Inhalts
+    path und size der Grund (error), name nur, wenn er schon bekannt ist (OpenAI). Lässt sich bei OpenAI die
+    Dateiliste eines Containers nicht abrufen, steht dafür ein Eintrag mit listing und error da (Issue #162)."""
+    id: str  # Kennung der Datei beim Anbieter (Files API), bei Gemini ein Hash des Inhalts, bei listing der Container
     name: NotRequired[str]  # Dateiname laut Anbieter
     path: NotRequired[str]  # gesichert unter data/, mit / geschrieben: artifacts/<Eintrag>/<Zeile>/<ID>/<Name>
     size: NotRequired[int]  # Größe in Byte
     error: NotRequired[str]  # warum das Herunterladen scheiterte
+    listing: NotRequired[bool]  # keine Datei, sondern die gescheiterte Dateiliste eines Containers (OpenAI)
 
 
 # Funktionale Schreibweise, weil „in“ ein reserviertes Wort ist: Die Klassenschreibweise lässt es nicht zu.

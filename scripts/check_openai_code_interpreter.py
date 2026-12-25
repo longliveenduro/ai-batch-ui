@@ -118,15 +118,14 @@ def raw_response(client, response_id):
 
 def collect(client, entry, names):
     """Je Antwort: die Zeile der App, die rohe Antwort, ihre Annotationen und was in ihrem Container liegt."""
-    from aibui.openai_batch import openai_citations
+    from aibui.openai_batch import openai_citations, openai_containers
 
     rows = fetch(client, entry)
     runs = {}
     for name, (key, response_id) in zip(names, entry["interactions"].items(), strict=True):
         raw = raw_response(client, response_id)
         calls = [item for item in raw.get("output") or [] if item.get("type") == "code_interpreter_call"]
-        used = dict.fromkeys(c["container_id"] for c in calls if c.get("container_id"))  # je Container einmal
-        files, containers, errors = container_facts(client, used)
+        files, containers, errors = container_facts(client, openai_containers(raw))
         row = rows.get(key, {})
         runs[name] = {"response_id": response_id, "row": row, "raw": raw, "calls": calls,
                       "cited": openai_citations(raw), "listed": files, "containers": containers, "errors": errors,
@@ -140,14 +139,21 @@ def saved_files(run):
 
 
 def uncited(run):
-    """Dateien, die im Container entstanden sind, die die Antwort aber nicht nennt: Die App sichert sie nicht."""
+    """Dateien, die im Container entstanden sind, die die Antwort aber nicht nennt."""
     return [f for f in run["listed"] if f.get("source") == "assistant" and f.get("id") not in run["cited"]]
+
+
+def missed(run):
+    """Vom Modell angelegte Dateien im Container, die die App nicht gesichert hat (Issue #162)."""
+    saved = {f["id"] for f in saved_files(run)}
+    return [f for f in run["listed"] if f.get("source") == "assistant" and f.get("id") not in saved]
 
 
 def facts(run):
     """Die Eckdaten einer Antwort als Zeilen für den Bericht."""
     saved = [f"{f['name']} ({f['size']} B)" for f in saved_files(run)]
-    problems = [f"Nicht gesichert: {f['name']}: {f['error']}" for f in run["row"].get("files", []) if "error" in f]
+    problems = [f"Nicht gesichert: {f.get('name') or f['id']}: {f['error']}"
+                for f in run["row"].get("files", []) if "error" in f]
     problems += [f"Dateiliste des Containers: {error}" for error in run["errors"]]
     if run["row"].get("error"):
         problems.append(f"Fehler der Antwort: {run['row']['error']}")
@@ -169,7 +175,7 @@ def check_documents(run):
     valid = all(map(has_valid_content, saved))
     if valid and {".pdf", ".xlsx"} <= {Path(f["name"]).suffix.lower() for f in saved}:
         return OK, facts(run)
-    broken = not valid or uncited(run) or len(saved) < len(run["cited"])
+    broken = not valid or missed(run) or not set(run["cited"]) <= {f["id"] for f in saved}
     return DEVIATION if broken else OPEN, facts(run)
 
 
@@ -186,15 +192,19 @@ def check_chart(run):
     details = facts(run) + [f"Ausgaben der Werkzeug-Aufrufe: {outputs}"]
     if any(is_readable_image(f) for f in saved_files(run)):
         return OK, details + ["Die App zeigt die Datei als Vorschau (is_image, Pillow liest sie)."]
-    return DEVIATION if uncited(run) or "image" in outputs else OPEN, details
+    return DEVIATION if missed(run) or "image" in outputs else OPEN, details
 
 
 def check_uncited(runs):
-    found = [f"{name}: {f.get('path')}" for name, run in runs.items() for f in uncited(run)]
+    """Dateien ohne Annotation: Die App muss sie über die Dateiliste sichern (Issue #162)."""
+    found = [f"{name}: nicht gesichert: {f.get('path')}" for name, run in runs.items() for f in missed(run)]
     if found:
         return DEVIATION, found
     errors = [error for run in runs.values() for error in run["errors"]]
-    return OPEN if errors else OK, errors or ["Jede Datei im Container, die das Modell angelegt hat, ist genannt."]
+    if errors:
+        return OPEN, errors
+    saved = [f"{name}: ohne Annotation, gesichert: {f.get('path')}" for name, run in runs.items() for f in uncited(run)]
+    return OK, saved or ["Jede Datei im Container, die das Modell angelegt hat, ist genannt."]
 
 
 def check_sandbox(runs):

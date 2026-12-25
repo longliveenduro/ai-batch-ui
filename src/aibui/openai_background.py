@@ -4,8 +4,9 @@ Standardpreis, den Rabatt gibt es nur im Batch. Anders als bei Gemini bringt der
 Grenze bleibt max_output_tokens. Starten, Abfragen und Abbrechen laufen über die Bausteine in background.py, die
 Zeilen liest parse_openai_line() wie im Batch. Der Eintrag führt die IDs der Antworten im Feld interactions.
 
-Dateien des Code Interpreters (Issue #127) gibt es nur hier: Die Antwort nennt sie (openai_citations()), und beim Abruf
-sichert die App sie sofort aus dem Container, bevor er verfällt. Kein Streamlit-Aufruf in diesem Modul."""
+Dateien des Code Interpreters (Issue #127) gibt es nur hier: Die Antwort nennt sie (openai_citations()), oder sie liegen
+ungenannt in ihrem Container (Dateiliste, Issue #162). Beim Abruf sichert die App beide sofort, bevor der Container
+verfällt. Kein Streamlit-Aufruf in diesem Modul."""
 import logging
 from functools import partial
 
@@ -24,7 +25,7 @@ from .background import (
 )
 from .config import OPENAI_CODE_TOOL
 from .logs import error_text
-from .openai_batch import openai_citations, openai_request, parse_openai_line
+from .openai_batch import no_answer_text, openai_citations, openai_containers, openai_request, parse_openai_line
 from .records import Entry, Row, RowFile, keyed_prompts
 from .rows import as_dict
 
@@ -83,6 +84,12 @@ def parse_openai_response(d, key, prompts) -> Row:
     return parse_openai_line({"custom_id": key, "response": {"status_code": 200, "body": as_dict(d)}}, prompts)
 
 
+def _missing_reason(e, lost: str) -> str:
+    """Der Grund, warum etwas aus einem Container fehlt: der Fehler und der Hinweis, dass der Container verfällt."""
+    return (f"{error_text(e).rstrip('.')}. Der Container der Code-Ausführung verfällt 20 Minuten nach der letzten "
+            f"Nutzung, {lost}")
+
+
 def download_openai_file(client, entry_name: str, row_key: str, file_id: str, container_id: str, name: str) -> RowFile:
     """Eine Datei aus dem Container des Code Interpreters holen und lokal sichern (artifacts.py, Issue #127). Eine schon
     gesicherte fasst der Aufruf nicht an, ihr Container ist vielleicht schon verfallen. Scheitert das Holen (Container
@@ -96,18 +103,45 @@ def download_openai_file(client, entry_name: str, row_key: str, file_id: str, co
         return save_artifact(entry_name, row_key, file_id, name, data)
     except Exception as e:
         log.warning("OpenAI: Die erzeugte Datei %s (%s) ließ sich nicht holen: %s", file_id, row_key, error_text(e))
-        reason = (f"{error_text(e).rstrip('.')}. Der Container der Code-Ausführung verfällt 20 Minuten nach der "
-                  "letzten Nutzung, dann ist die Datei verloren.")
-        return {"id": file_id, "name": name, "error": reason}
+        return {"id": file_id, "name": name, "error": _missing_reason(e, "dann ist die Datei verloren.")}
 
 
-def save_openai_files(client, entry_name: str, row: Row, response: dict) -> None:
-    """Die Dateien sichern, die die Antwort nennt: Aus dem {"id": …} des Zeilenlesers wird je Datei das RowFile mit
-    Name, Pfad und Größe, oder mit dem Grund, warum sie fehlt."""
-    cited = openai_citations(response)
-    if cited:
-        row["files"] = [download_openai_file(client, entry_name, row["key"], file_id, *where)
-                        for file_id, where in cited.items()]
+def _add_listed_files(client, container_id: str, found: dict[str, tuple[str, str]]) -> RowFile | None:
+    """Die Dateien, die das Modell in einem Container angelegt hat (source = assistant), auch ungenannte, in found
+    nachtragen: je Datei-ID (Container-ID, Dateiname). Schon genannte behalten ihren Namen, hochgeladene (source = user)
+    bleiben außen vor. Auf die Liste ist wenig Verlass (bytes fehlt, Pfade sind mitunter Unsinn), darum zählen nur ID
+    und letzter Teil des Pfads. Scheitert sie, kommt statt None der Eintrag mit dem Grund zurück."""
+    try:
+        for f in client.containers.files.list(container_id, limit=100):
+            if f.source == "assistant":
+                found.setdefault(f.id, (container_id, (f.path or "").rsplit("/", 1)[-1] or f.id))
+    except Exception as e:
+        log.warning("OpenAI: Die Dateiliste des Containers %s ließ sich nicht abrufen: %s", container_id, error_text(e))
+        return {"id": container_id, "listing": True, "error": _missing_reason(e, "dann sind ungenannte Dateien weg.")}
+    return None
+
+
+def _saved_before(earlier: Row | None, found) -> list[RowFile]:
+    """Schon gesicherte Dateien einer früheren Abfrage, die diese nicht mehr findet (die Liste scheitert, weil der
+    Container inzwischen verfallen ist): Sie liegen auf der Platte und bleiben in der Zeile."""
+    files = earlier.get("files", []) if earlier else []
+    return [f for f in files if "path" in f and f["id"] not in found]
+
+
+def save_openai_files(client, entry_name: str, row: Row, response: dict, earlier: Row | None = None) -> None:
+    """Die Dateien des Code Interpreters sichern: zuerst die, die die Antwort nennt, dann die ungenannten aus ihren
+    Containern (Issue #162). Aus dem {"id": …} des Zeilenlesers wird je Datei das RowFile mit Name, Pfad und Größe,
+    oder mit dem Grund, warum sie fehlt. earlier ist die Zeile der früheren Abfrage."""
+    found, failed = openai_citations(response), []
+    for container_id in openai_containers(response):
+        if error := _add_listed_files(client, container_id, found):
+            failed.append(error)
+    files = [download_openai_file(client, entry_name, row["key"], file_id, *where) for file_id, where in found.items()]
+    files += _saved_before(earlier, found)
+    if files and row["error"] == no_answer_text(row["finish"]):
+        row["error"] = None  # eine Antwort nur mit ungenannter Datei ist nicht „Keine Antwort“ (wie Issue #138)
+    if files or failed:
+        row["files"] = files + failed
 
 
 def fetch_openai_background(client, j: Entry, known: list[Row] | None = None):
@@ -115,15 +149,16 @@ def fetch_openai_background(client, j: Entry, known: list[Row] | None = None):
     die Antwort abgefragt (poll_runs). Zeilen erscheinen, sobald ihre Antwort beendet ist. state ist in_progress,
     solange eine läuft, danach completed (einzelne Fehler stehen in den Zeilen), cancelled (alle abgebrochen) oder
     failed (alle fehlgeschlagen). Die Abschlussgründe der Zeilen sind der Status der Antwort, klein geschrieben. Dateien
-    des Code Interpreters werden sofort gesichert. Fehlt eine, fragt der nächste Abruf die Antwort noch einmal ab (wie
-    bei settled_rows()): Ist sie inzwischen weg (404), bleibt die schon gelesene Zeile stehen (Issue #127)."""
+    des Code Interpreters werden sofort gesichert. Fehlt eine (oder die Dateiliste), fragt der nächste Abruf die Antwort
+    noch einmal ab (wie bei settled_rows()): Ist sie inzwischen weg (404), bleibt die schon gelesene Zeile stehen
+    (Issue #127)."""
     earlier = {r["key"]: r for r in known or []}
 
     def read(d, key):
         if d.get("gone") and key in earlier:
             return earlier[key]
         row = parse_openai_response(d, key, j["prompts"])
-        save_openai_files(client, j["name"], row, d)
+        save_openai_files(client, j["name"], row, d, earlier.get(key))
         return row
 
     fetch_one = partial(fetch_openai_response, client)

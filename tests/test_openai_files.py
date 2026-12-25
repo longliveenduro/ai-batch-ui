@@ -1,6 +1,7 @@
 """Dateien aus dem Code Interpreter von OpenAI (Issue #127): Das Werkzeug gibt es nur im Hintergrund-Modus, und beim
-Abfragen sichert die App die Dateien, die eine Antwort nennt, sofort aus dem Container. Ersatzdienst: FakeOpenAI mit
-containers. Gegen die echte OpenAI-API laufen diese Tests nicht (README, „Verifikationsstand“).
+Abfragen sichert die App sofort aus dem Container die Dateien, die eine Antwort nennt, und die ungenannten aus seiner
+Dateiliste (Issue #162). Ersatzdienst: FakeOpenAI mit containers. Gegen die echte OpenAI-API laufen diese Tests nicht
+(README, „Verifikationsstand“).
 """
 import json
 from types import SimpleNamespace
@@ -13,6 +14,7 @@ from fakes import (
     OpenAIError,
     bytes_response,
     citation,
+    make_openai_body,
     make_response,
     openai_json_response,
     real_openai_client,
@@ -37,6 +39,16 @@ PDF_BYTES, PNG_BYTES = b"%PDF-1.7 Bericht", b"\x89PNG Diagramm"
 FILES = {"cfile_1": PDF_BYTES, "cfile_2": PNG_BYTES}
 CITED = [citation("cfile_1", "bericht.pdf"), citation("cfile_2", "diagramm.png", "cntr_fake2")]
 ANSWER = {"text": "Fertig.", "annotations": CITED}
+# Einträge der Dateiliste eines Containers: (Datei-ID, Pfad, Herkunft)
+REPORT = ("cfile_1", "/mnt/data/bericht.pdf", "assistant")
+CSV = ("cfile_3", "/mnt/data/zahlen.csv", "assistant")
+UPLOAD = ("cfile_9", "/mnt/data/file-abc-werte.csv", "user")
+CSV_BYTES = b"1,2,3"
+
+
+def ran_code(*containers, text="Fertig.", **over):
+    """Antwort, die in diesen Containern Code ausgeführt hat."""
+    return {"text": text, "containers": list(containers), **over}
 
 
 def one_prompt_entry(**over):
@@ -157,6 +169,105 @@ def test_a_response_that_is_gone_while_reloading_a_file_keeps_the_answer(app):
     assert fetch(app, fake)[0] == "failed"
 
 
+# ---------- Ungenannte Dateien aus der Dateiliste (Issue #162) ----------
+def test_the_containers_are_named_once_and_in_order(app):
+    body = make_openai_body(containers=["cntr_b", "cntr_a", "cntr_b"])
+    assert app.openai_containers(body) == ["cntr_b", "cntr_a"]
+    assert app.openai_containers({"output": None}) == []
+
+
+def test_unnamed_files_of_the_model_are_saved_and_uploads_stay_out(app, home):
+    fake = FakeOpenAI(response_results=[ran_code("cntr_fake1", annotations=CITED[:1])],
+                      container_files={"cfile_1": PDF_BYTES, "cfile_3": CSV_BYTES},
+                      container_lists={"cntr_fake1": [CSV, REPORT, UPLOAD]})
+    row = fetch(app, fake)[1]
+    # zuerst die genannte, jede ID einmal, der Upload nie
+    assert [(f["id"], f["name"]) for f in row["files"]] == [("cfile_1", "bericht.pdf"), ("cfile_3", "zahlen.csv")]
+    assert (home / "data" / row["files"][1]["path"]).read_bytes() == CSV_BYTES
+    assert fake.container_calls == [("cntr_fake1", "cfile_1"), ("cntr_fake1", "cfile_3")]
+
+
+def test_each_container_is_listed_once_and_only_after_code_execution(app):
+    fake = FakeOpenAI()  # eine Antwort ohne Code-Ausführung
+    row = fetch(app, fake)[1]
+    assert fake.list_calls == [] and "files" not in row
+    fake = FakeOpenAI(response_results=[ran_code("cntr_fake1", "cntr_fake1", "cntr_fake2")],
+                      container_files={"cfile_3": CSV_BYTES},
+                      container_lists={"cntr_fake1": [], "cntr_fake2": [CSV]})
+    row = fetch(app, fake)[1]
+    assert fake.list_calls == ["cntr_fake1", "cntr_fake2"] and [f["name"] for f in row["files"]] == ["zahlen.csv"]
+    assert fake.container_calls == [("cntr_fake2", "cfile_3")]
+
+
+@pytest.mark.parametrize("listed, error", [([CSV], None), ([], "Keine Antwort"), (None, "Keine Antwort")])
+def test_only_a_found_file_makes_an_answer_without_text_complete(app, listed, error):
+    lists = {} if listed is None else {"cntr_fake1": listed}  # None: die Liste scheitert
+    fake = FakeOpenAI(response_results=[ran_code("cntr_fake1", text="")], container_files={"cfile_3": CSV_BYTES},
+                      container_lists=lists)
+    row = fetch(app, fake)[1]
+    if error:
+        assert row["error"].startswith(error)
+    else:
+        assert row["error"] is None and row["files"][0]["name"] == "zahlen.csv"
+
+
+def test_a_failing_list_keeps_the_answer_and_the_next_fetch_tries_again(app, caplog):
+    fake = FakeOpenAI(response_results=[ran_code("cntr_fake1")])  # die Liste fehlt: 404
+    state, row = fetch(app, fake)
+    assert state == "completed" and row["error"] is None and row["text"] == "Fertig."
+    [missing] = row["files"]
+    assert (missing["id"], missing["listing"]) == ("cntr_fake1", True) and "path" not in missing
+    assert "Container is expired" in missing["error"] and "20 Minuten" in missing["error"]
+    assert "Dateiliste des Containers cntr_fake1" in caplog.text
+    fake.container_lists["cntr_fake1"] = [CSV]
+    fake.container_files["cfile_3"] = CSV_BYTES
+    row = fetch(app, fake, known=[row])[1]  # die Zeile mit der gescheiterten Liste wird neu geholt
+    assert [f["name"] for f in row["files"]] == ["zahlen.csv"] and "error" not in row["files"][0]
+
+
+def test_a_saved_unnamed_file_stays_when_the_list_fails_later(app):
+    lost = ("cfile_4", "/mnt/data/rest.txt", "assistant")  # steht in der Liste, ist aber nicht zu holen
+    fake = FakeOpenAI(response_results=[ran_code("cntr_fake1")], container_files={"cfile_3": CSV_BYTES},
+                      container_lists={"cntr_fake1": [CSV, lost]})
+    row = fetch(app, fake)[1]
+    assert ["error" in f for f in row["files"]] == [False, True]
+    del fake.container_lists["cntr_fake1"]  # der Container ist inzwischen verfallen
+    again = fetch(app, fake, known=[row])[1]
+    assert [f["id"] for f in again["files"]] == ["cfile_3", "cntr_fake1"] and again["files"][0] == row["files"][0]
+
+
+def test_a_broken_list_entry_does_not_topple_the_answer(app):
+    """Im OpenAI-Forum belegt: Ein Pfad nennt zwei Dateien. Er kann auch fehlen."""
+    broken = ("cfile_5", "/mnt/data/hello.csv /mnt/data/hello_plot.png", "assistant")
+    nameless = ("cfile_6", None, "assistant")
+    fake = FakeOpenAI(response_results=[ran_code("cntr_fake1")], container_files={"cfile_6": CSV_BYTES},
+                      container_lists={"cntr_fake1": [broken, nameless]})
+    state, row = fetch(app, fake)
+    assert state == "completed" and row["error"] is None and row["text"] == "Fertig."
+    assert [(f["name"], "error" in f) for f in row["files"]] == [("hello_plot.png", True), ("cfile_6", False)]
+
+
+def test_the_real_sdk_reads_every_page_of_the_container_list(app):
+    pages = []
+    body = make_response("Fertig.", containers=["cntr_fake1"])
+
+    def handler(request):
+        path, after = request.url.path, request.url.params.get("after")
+        if path == "/v1/containers/cntr_fake1/files":
+            pages.append(after)
+            file_id, name = ("cfile_2", "b.csv") if after else ("cfile_1", "a.csv")
+            entry = {"id": file_id, "object": "container.file", "container_id": "cntr_fake1", "created_at": 1,
+                     "bytes": None, "path": f"/mnt/data/{name}", "source": "assistant"}
+            return openai_json_response({"object": "list", "data": [entry], "has_more": not after})
+        if path.endswith("/content"):
+            return bytes_response(CSV_BYTES)
+        return openai_json_response(body.model_dump(mode="json"))
+
+    state, [row], _, _ = app.fetch_openai_background(real_openai_client(handler), one_prompt_entry())
+    assert state == "completed" and [f["name"] for f in row["files"]] == ["a.csv", "b.csv"]
+    assert pages == [None, "cfile_1"]
+
+
 # ---------- Oberfläche ----------
 @ui
 def test_the_code_box_is_only_selectable_in_the_background_mode(use_openai, app):
@@ -215,6 +326,21 @@ def test_the_jobs_tab_saves_the_files_offers_them_and_names_a_missing_one(use_op
     assert any("„diagramm.png“ ist nicht verfügbar" in w.value and "20 Minuten" in w.value for w in at.warning)
     saved = read_history(home)[0]
     assert saved["state"] == "completed" and saved["rows"][0]["files"][0]["path"].endswith("cfile_1/bericht.pdf")
+
+
+@ui
+def test_the_jobs_tab_offers_an_unnamed_file_and_says_when_a_list_is_missing(use_openai, home):
+    write_history(home, [one_prompt_entry()])
+    use_openai(response_results=[ran_code("cntr_fake1", "cntr_fake2")], container_files={"cfile_3": CSV_BYTES},
+               container_lists={"cntr_fake1": [CSV]})  # die Liste von cntr_fake2 scheitert
+    at = new_openai_app(TAB_JOBS)
+    at.run()
+    assert not at.exception
+    [button] = [b.proto.label for b in at.get("download_button") if "herunterladen" in b.proto.label]
+    assert button.startswith("zahlen.csv")
+    [warning] = [w.value for w in at.warning if "Dateiliste" in w.value]
+    assert warning.startswith("Ungenannte Dateien fehlen vielleicht") and "Container is expired" in warning
+    assert read_history(home)[0]["rows"][0]["files"][0]["path"].endswith("cfile_3/zahlen.csv")
 
 
 @ui
