@@ -190,7 +190,7 @@ def check_chart(run):
 
 
 def check_uncited(runs):
-    found = [f"{name}: {f.get('path')} ({f.get('bytes')} B)" for name, run in runs.items() for f in uncited(run)]
+    found = [f"{name}: {f.get('path')}" for name, run in runs.items() for f in uncited(run)]
     if found:
         return DEVIATION, found
     errors = [error for run in runs.values() for error in run["errors"]]
@@ -262,8 +262,9 @@ def check_costs(runs):
     return MANUAL, [
         f"{len(containers)} Container angelegt, Speicher: {', '.join(sizes) or '?'}.",
         "Preisliste: 1 GB 0,03 USD je 20-Minuten-Sitzung, laut Fußnote auch minutengenau (mindestens 5 Minuten).",
-        f"Im Usage-Dashboard (platform.openai.com/usage) sind höchstens {len(containers) * 0.03:.2f} USD zu erwarten. "
-        "Mit dem Hilfetext am Kästchen „Dateien erzeugen lassen“ vergleichen.",
+        f"Zu erwarten sind höchstens {len(containers) * 0.03:.2f} USD. Nachsehen auf platform.openai.com unter Spend, "
+        "Reiter „Line items“, ohne API-Key-Filter (die Usage-API führt Sitzungen nur je Projekt). Die Anzeige kann "
+        "nachlaufen. Mit dem Hilfetext am Kästchen „Dateien erzeugen lassen“ vergleichen.",
     ]
 
 
