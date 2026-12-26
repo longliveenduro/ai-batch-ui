@@ -218,11 +218,12 @@ def _row_caption(r: Row, fin, costs):
 
 
 def _missing_file_text(f: RowFile) -> str:
-    """Die Warnung für eine erzeugte Datei, die sich nicht sichern ließ oder nicht mehr da ist: mit dem Grund, wenn
-    das Holen scheiterte."""
+    """Die Warnung für eine erzeugte Datei, die sich nicht sichern ließ oder nicht mehr da ist, oder für eine
+    gescheiterte Dateiliste (Issue #162): mit dem Grund, wenn das Holen scheiterte."""
     reason = f.get("error") or "Sie fehlt in data/artifacts/."
-    return (f"Die erzeugte Datei „{f.get('name') or f['id']}“ ist nicht verfügbar: {reason} "
-            "„Status prüfen / Ergebnisse laden“ versucht es erneut.")
+    what = ("Ungenannte Dateien fehlen vielleicht, die Dateiliste ist nicht verfügbar" if f.get("listing")
+            else f"Die erzeugte Datei „{f.get('name') or f['id']}“ ist nicht verfügbar")
+    return f"{what}: {reason} „Status prüfen / Ergebnisse laden“ versucht es erneut."
 
 
 def _show_preview(path: Path):

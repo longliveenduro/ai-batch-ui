@@ -429,8 +429,9 @@ _SPECS = (
                         label="Dateien erzeugen lassen (Code-Ausführung)",
                         help=("Gibt dem Modell das Werkzeug „Code Interpreter“: Es führt Python in einem Container bei "
                               "OpenAI aus und kann so PDF, Excel, Word, Diagramme und mehr erzeugen. Die App sichert "
-                              "die Dateien, die die Antwort nennt, beim Abfragen nach data/artifacts/ und bietet sie "
-                              "unter der Antwort zum Herunterladen an. Der Container verfällt 20 Minuten nach der "
+                              "beim Abfragen alle Dateien, die dabei entstehen (auch ungenannte, nicht die "
+                              "hochgeladenen), nach data/artifacts/ und bietet sie unter der Antwort zum "
+                              "Herunterladen an. Der Container verfällt 20 Minuten nach der "
                               "letzten Nutzung, eine bis dahin nicht gesicherte Datei ist verloren. Nenne im Prompt, "
                               "welche Datei entstehen soll. Nutzt das Modell das Werkzeug, entsteht je Antwort ein "
                               "eigener Container, den OpenAI zusätzlich berechnet (Preisliste „Containers“, Stand "
